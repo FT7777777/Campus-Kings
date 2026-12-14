@@ -277,4 +277,53 @@ final class DynastyTests: XCTestCase {
         XCTAssertTrue(d.history.last?.coachReview?.renewed == true)
         XCTAssertEqual(d,try Dynasty.loadSave(JSONEncoder().encode(d)))
     }
+
+    func testCoachingCarouselMovePreservesUniverseAndHistory() throws {
+        var d = Dynasty(league:league,user:"NBR",seed:17)
+        XCTAssertTrue(d.availableCoachingOffers.isEmpty)
+        XCTAssertFalse(d.acceptCoachingOffer("RWS"))
+        for _ in 0..<26 {
+            let game = try XCTUnwrap(d.season.next)
+            XCTAssertTrue(d.record(id:game.id,userPoints:100,opponentPoints:40))
+            d.advanceRound()
+        }
+        d.finishSeason()
+        XCTAssertTrue(d.advanceYear())
+        let offers = d.availableCoachingOffers
+        XCTAssertFalse(offers.isEmpty)
+        XCTAssertLessThanOrEqual(offers.count,8)
+        let offer = try XCTUnwrap(offers.first)
+        let universe = d.season.league
+        let history = d.history
+        let reputation = d.reputation
+        let old = d.school.id
+        XCTAssertEqual(d,try Dynasty.loadSave(JSONEncoder().encode(d)))
+        XCTAssertTrue(d.acceptCoachingOffer(offer.id))
+        XCTAssertEqual(d.school.id,offer.id)
+        XCTAssertEqual(d.season.league,universe)
+        XCTAssertEqual(d.history,history)
+        XCTAssertEqual(d.reputation,reputation)
+        XCTAssertEqual(d.contract,offer.contract)
+        XCTAssertEqual(d.coachingMoves?.last?.fromSchool,old)
+        XCTAssertEqual(d.coachingMoves?.last?.toSchool,offer.id)
+        XCTAssertTrue(d.recruits.allSatisfy { $0.rival != offer.id })
+        XCTAssertTrue(d.availableCoachingOffers.isEmpty)
+        XCTAssertFalse(d.acceptCoachingOffer(old))
+        XCTAssertEqual(d,try Dynasty.loadSave(JSONEncoder().encode(d)))
+    }
+    func testCoachingOffersExpireWhenSeasonStarts() throws {
+        var d = Dynasty(league:league,user:"NBR",seed:17)
+        for _ in 0..<26 {
+            let game = try XCTUnwrap(d.season.next)
+            XCTAssertTrue(d.record(id:game.id,userPoints:100,opponentPoints:40))
+            d.advanceRound()
+        }
+        d.finishSeason()
+        XCTAssertTrue(d.advanceYear())
+        let offer = try XCTUnwrap(d.availableCoachingOffers.first)
+        d.advanceRound()
+        XCTAssertTrue(d.availableCoachingOffers.isEmpty)
+        XCTAssertFalse(d.acceptCoachingOffer(offer.id))
+        XCTAssertEqual(d.school.id,"NBR")
+    }
 }

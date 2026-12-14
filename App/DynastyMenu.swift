@@ -20,6 +20,7 @@ struct DynastyMenu: View {
     @State private var reset = false
     @State private var error = false
     @State private var unreadable = false
+    @State private var proposedJob: CoachJobOffer? = nil
     var body: some View {
         Group {
             if let d = dynasty, let g = active, let opponent = d.season.league.school(g.home == d.season.user ? g.away:g.home) {
@@ -31,6 +32,13 @@ struct DynastyMenu: View {
         }.background(Color(red:0.045,green:0.065,blue:0.10)).preferredColorScheme(.dark)
         .onAppear { team = settings.homeID; if !saved.isEmpty { if let d = try? Dynasty.loadSave(saved) { dynasty = d } else { unreadable = true; error = true } } }
         .alert("Delete dynasty?",isPresented:$reset) { Button("Cancel",role:.cancel) {}; Button("Delete save",role:.destructive) { dynasty = nil; saved = Data(); unreadable = false; tab = 0 } } message: { Text("All dynasty history and recruiting progress will be lost. Exhibition and season saves are unaffected.") }
+        .alert("Accept coaching job?",isPresented:Binding(get:{proposedJob != nil},set:{if !$0 { proposedJob = nil }})) {
+            Button("Cancel",role:.cancel) { proposedJob = nil }
+            Button("Accept job") {
+                if let offer = proposedJob { change { _ = $0.acceptCoachingOffer(offer.id) }; tab = 7 }
+                proposedJob = nil
+            }
+        } message: { Text("Your career history and league rosters carry over. Regional recruiting pipelines stay with the former program.") }
         .alert("Dynasty save error",isPresented:$error) { Button("OK",role:.cancel) {} } message: { Text("The save could not be read or encoded. Existing saved data was not intentionally replaced.") }
     }
     private func commit(_ d:Dynasty) { guard let data = try? JSONEncoder().encode(d) else { error = true; return }; saved = data; dynasty = d }
@@ -56,6 +64,9 @@ struct DynastyMenu: View {
                 if let r = d.season.records()[d.school.id] { Text("Season \(r.wins)–\(r.losses)").font(.caption) }
                 Text("Career \(d.careerWins)–\(d.careerLosses)").font(.caption)
                 Text("Job security: \(d.jobStanding.rawValue)").font(.caption.bold()).foregroundStyle(d.jobStanding == .secure ? Color.green : Color.orange)
+                if !d.availableCoachingOffers.isEmpty {
+                    Button("\(d.availableCoachingOffers.count) coaching job offers") { tab = 7 }.buttonStyle(.borderedProminent).tint(.purple)
+                }
                 if let g = d.season.next {
                     Text("\(g.home == d.school.id ? "vs" : "at") \(d.season.league.school(g.home == d.school.id ? g.away:g.home)?.name ?? "Opponent")").font(.subheadline.bold())
                     Button("Play game") { active = g }.buttonStyle(.borderedProminent).tint(.orange)
@@ -68,7 +79,7 @@ struct DynastyMenu: View {
                     if d.market?.opened != true {
                         Button("Open transfer portal") { change { _ = $0.openPortal() }; tab = 5 }.buttonStyle(.borderedProminent).tint(.orange)
                     } else {
-                        Button("Sign class & next year") { change { _ = $0.advanceYear() }; tab = 3 }.buttonStyle(.borderedProminent).tint(.green)
+                        Button("Sign class & next year") { change { _ = $0.advanceYear() }; tab = 7 }.buttonStyle(.borderedProminent).tint(.green)
                     }
                     Text("Review retention, portal and scholarships before advancing.").font(.caption2).foregroundStyle(.secondary)
                 }
@@ -108,13 +119,36 @@ struct DynastyMenu: View {
             Text("Regular-season wins: \(d.regularSeasonWins) / \(contract.targetWins)").font(.caption)
             ProgressView(value:Double(min(d.regularSeasonWins,contract.targetWins)),total:Double(max(1,contract.targetWins))).tint(.green)
             Text(contract.expectsNationalBid ? "National tournament qualification required" : "National tournament qualification is a bonus").font(.caption)
-            Text("Salary is fictional. Job security is reviewed after each season; dismissals and job changes are not enabled yet.").font(.caption2).foregroundStyle(.secondary)
+            Text("Salary is fictional. Job security is reviewed after each season; dismissals are not enabled yet.").font(.caption2).foregroundStyle(.secondary)
+            Divider()
+            Text("Coaching carousel").font(.headline)
+            if d.availableCoachingOffers.isEmpty {
+                Text("Job offers appear after the offseason and must be accepted before playing or recruiting in the new season.").font(.caption2).foregroundStyle(.secondary)
+            } else {
+                ForEach(d.availableCoachingOffers) { offer in
+                    VStack(alignment:.leading,spacing:4) {
+                        HStack {
+                            Text(d.season.league.school(offer.id)?.fullName ?? offer.id).font(.subheadline.bold())
+                            Spacer()
+                            Button("Review offer") { proposedJob = offer }.buttonStyle(.borderedProminent).tint(.purple)
+                        }
+                        Text("\(offer.prestige)★ prestige • $\(offer.contract.salaryThousands)K / year • 3 seasons").font(.caption)
+                        Text("Previous record: \(offer.previousWins)–\(offer.previousLosses) • Win target: \(offer.contract.targetWins)").font(.caption2)
+                    }.padding(6).background(.white.opacity(0.06),in:RoundedRectangle(cornerRadius:6))
+                }
+            }
+            if let moves = d.coachingMoves, !moves.isEmpty {
+                Text("Career moves").font(.headline)
+                ForEach(moves.reversed()) { move in
+                    Text("\(move.year): \(d.season.league.school(move.fromSchool)?.name ?? move.fromSchool) → \(d.season.league.school(move.toSchool)?.name ?? move.toSchool)").font(.caption)
+                }
+            }
             Divider()
             Text("Annual performance reviews").font(.headline)
             ForEach(d.history.reversed()) { year in
                 if let review = year.coachReview {
                     VStack(alignment:.leading,spacing:4) {
-                        Text("\(review.year) • \(review.standing.rawValue)").font(.subheadline.bold())
+                        Text("\(review.year) • \(d.season.league.school(review.schoolID)?.name ?? review.schoolID) • \(review.standing.rawValue)").font(.subheadline.bold())
                         Text("\(review.regularWins) wins / \(review.targetWins) target • Reputation \(review.reputation)").font(.caption)
                         Text((review.nationalBid ? "National bid" : "No national bid") + (review.renewed ? " • Contract extended" : "")).font(.caption2)
                     }.padding(6).frame(maxWidth:.infinity,alignment:.leading).background(.white.opacity(0.06),in:RoundedRectangle(cornerRadius:6))

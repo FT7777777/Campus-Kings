@@ -67,6 +67,15 @@ public struct CoachContract: Codable, Equatable {
             expectsNationalBid:prestige >= 4)
     }
 }
+public struct CoachJobOffer: Identifiable, Codable, Equatable {
+    public let contract: CoachContract
+    public let previousWins: Int, previousLosses: Int, prestige: Int
+    public var id: String { contract.schoolID }
+}
+public struct CoachMove: Codable, Equatable, Identifiable {
+    public let year: Int, fromSchool: String, toSchool: String, salaryThousands: Int
+    public var id: Int { year }
+}
 public struct CoachReview: Codable, Equatable {
     public let schoolID: String, year: Int, regularWins: Int, targetWins: Int
     public let nationalBid: Bool, expectsNationalBid: Bool
@@ -90,12 +99,56 @@ public struct Dynasty: Codable, Equatable {
     public private(set) var coachingContract: CoachContract? = nil
     public private(set) var coachingReputation: Int? = nil
     public private(set) var coachingStanding: CoachStanding? = nil
+    public private(set) var coachingOffers: [CoachJobOffer]? = nil
+    public private(set) var coachingMoves: [CoachMove]? = nil
     public let seed: UInt64
     public var school: School { season.league.school(season.user)! }
     public var contract: CoachContract { coachingContract ?? .initial(school:school,year:year) }
     public var reputation: Int { coachingReputation ?? 40 }
     public var jobStanding: CoachStanding { coachingStanding ?? .secure }
     public var regularSeasonWins: Int { season.records(regularOnly:true)[season.user]?.wins ?? 0 }
+    public var availableCoachingOffers: [CoachJobOffer] {
+        guard season.round == 1, season.phase == .regular, points == 100,
+              board.isEmpty, market == nil, season.current.allSatisfy({ $0.winner == nil }) else { return [] }
+        return coachingOffers ?? []
+    }
+    private func makeCoachingOffers(in league:League,records:[String:TeamRecord],nextYear:Int) -> [CoachJobOffer] {
+        // A simplified vacancy market: struggling programs seek a new coach.
+        // Higher-prestige programs require stronger coaching reputations.
+        let candidates = league.schools.filter { team in
+            guard team.id != season.user, let record = records[team.id] else { return false }
+            let required = (team.prestige-1)*20
+            return reputation >= required && record.pct <= (reputation >= 70 ? 0.60 : 0.50)
+        }
+        let ranked = candidates.sorted { a,b in
+            if a.prestige != b.prestige { return a.prestige > b.prestige }
+            let ap = records[a.id]?.pct ?? 0, bp = records[b.id]?.pct ?? 0
+            return ap == bp ? a.id < b.id : ap < bp
+        }
+        return ranked.prefix(8).compactMap { team in
+            guard let record = records[team.id] else { return nil }
+            return CoachJobOffer(contract:.initial(school:team,year:nextYear),
+                previousWins:record.wins,previousLosses:record.losses,prestige:team.prestige)
+        }
+    }
+    @discardableResult public mutating func acceptCoachingOffer(_ schoolID:String) -> Bool {
+        guard let offer = availableCoachingOffers.first(where: { $0.id == schoolID }),
+              season.league.school(schoolID) != nil, schoolID != season.user else { return false }
+        let previous = season.user
+        let universe = season.league
+        let scheduleSeed = season.seed
+        season = Season(league:universe,user:schoolID,seed:scheduleSeed)
+        recruits = Self.makeClass(league:universe,year:year,seed:seed,user:schoolID)
+        coachingContract = offer.contract
+        coachingStanding = .secure
+        if coachingMoves == nil { coachingMoves = [] }
+        coachingMoves?.append(CoachMove(year:year,fromSchool:previous,toSchool:schoolID,
+            salaryThousands:offer.contract.salaryThousands))
+        coachingOffers = nil
+        // Pipelines belong to the former program, not the new employer.
+        pipelines = nil
+        return true
+    }
     public var recruitingClassSize: Int { season.league.schools.count * 6 }
     public var returningCount: Int { school.roster.filter { $0.year != .senior }.count }
     public var availableOffers: Int { max(0,13-returningCount-board.values.filter(\.offered).count-(market?.offers.count ?? 0)) }
@@ -121,7 +174,7 @@ public struct Dynasty: Codable, Equatable {
         let standing: CoachStanding = met ? .secure : (difference <= -5 || jobStanding != .secure ? .hotSeat : .underReview)
         let expired = year >= current.endYear
         // Interim one-year extensions keep the dynasty playable until
-        // the coaching carousel and dismissal system are implemented.
+        // the dismissal system is implemented.
         if expired {
             let term = standing == .secure ? 3 : 1
             let next = CoachContract.initial(school:nextSchool,year:year+1)
@@ -326,6 +379,7 @@ public struct Dynasty: Codable, Equatable {
     public mutating func advanceRound(depthCharts: [String:[String:String]] = [:]) {
         guard season.phase != .complete else { return }
         let completedRound = season.round
+        if completedRound == 1 { coachingOffers = nil }
         season.simulateRound(depthCharts:depthCharts)
         resolveVisits(round:completedRound)
         resolveEarlyCommitments(round:completedRound)
@@ -439,6 +493,7 @@ public struct Dynasty: Codable, Equatable {
         })
         let r = records[user]!
         let review = reviewCoachingSeason(nextSchool:newLeague.school(user)!)
+        coachingOffers = makeCoachingOffers(in:newLeague,records:records,nextYear:year+1)
         history.append(DynastyYear(year:year,wins:r.wins,losses:r.losses,champion:champion,conferenceChampion:conferenceChamps.contains(user),prestige:newLeague.school(user)!.prestige,graduates:old.roster.filter{$0.year == .senior}.map(\.name),signed:signed,missed:missed,walkOns:walkOns,marketReport:market == nil ? nil : report,recruitingRank:lastRecruitingRank,coachReview:review))
         year += 1; season = Season(league:newLeague,user:user,seed:seed &+ UInt64(year)); recruits = Self.makeClass(league:newLeague,year:year,seed:seed,user:user); board = [:]; points = 100; market = nil; return true
     }
@@ -506,6 +561,23 @@ extension Dynasty {
                   contract.schoolID == value.season.user && (2026...value.year).contains(contract.startYear)
                   && contract.endYear >= value.year && contract.endYear-contract.startYear <= 2
                   && (100...3000).contains(contract.salaryThousands) && (0...26).contains(contract.targetWins)
+              }) ?? true,
+              value.coachingOffers.map({ offers in
+                  offers.count <= 8 && Set(offers.map(\.id)).count == offers.count
+                  && offers.allSatisfy { offer in
+                      schoolIDs.contains(offer.id) && offer.id != value.season.user
+                      && offer.contract.startYear == value.year && offer.contract.endYear == value.year+2
+                      && (1...5).contains(offer.prestige) && (100...3000).contains(offer.contract.salaryThousands)
+                      && (0...26).contains(offer.contract.targetWins)
+                      && (0...37).contains(offer.previousWins) && (0...37).contains(offer.previousLosses)
+                  }
+              }) ?? true,
+              value.coachingMoves.map({ moves in
+                  Set(moves.map(\.year)).count == moves.count && moves.allSatisfy { move in
+                      (2026...value.year).contains(move.year) && schoolIDs.contains(move.fromSchool)
+                      && schoolIDs.contains(move.toSchool) && move.fromSchool != move.toSchool
+                      && (100...3000).contains(move.salaryThousands)
+                  }
               }) ?? true,
               value.nilSpent <= value.nilBudget else { throw SaveValidationError.invalid }
         return value
