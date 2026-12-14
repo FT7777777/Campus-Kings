@@ -25,7 +25,7 @@ struct CareerMenu: View {
         Group {
             if let game = activeGame, let c = career, let season = c.season, let school = c.school,
                let opponent = season.league.school(game.home == school.id ? game.away : game.home) {
-                GameView(home:school,away:opponent,settings:matchSettings(c),halfLength:120,lockedPlayer:Position.allCases.firstIndex(of:c.position),onCareerFinish:{ h,a,box in
+                GameView(home:school,away:opponent,settings:matchSettings(c),halfLength:120,stage:game.stage(expanded:season.isExpanded),lockedPlayer:Position.allCases.firstIndex(of:c.position),onCareerFinish:{ h,a,box in
                     change { _ = $0.record(id:game.id,teamPoints:h,opponentPoints:a,stats:box) }
                 },onExit:{ activeGame = nil })
                 .id(game.id)
@@ -73,12 +73,33 @@ struct CareerMenu: View {
                 VStack(alignment:.leading,spacing:8) {
                     Text(c.name).font(.title2.bold()); Text("\(c.position.rawValue) • \(c.height/12)'\(c.height%12)\" • \(c.overall) OVR").foregroundStyle(.orange)
                     Text(c.graduated ? "Graduated" : c.year == 0 ? "High school prospect • \(c.stars) stars" : "\(ClassYear.allCases[c.year-1].rawValue) • \(c.school?.fullName ?? "")").font(.caption)
+                    if c.year > 0 {
+                        VStack(alignment:.leading,spacing:4) {
+                            Text("COACH TRUST • \(c.coachTrust)/100").font(.caption.bold()).foregroundStyle(.orange)
+                            ProgressView(value:Double(c.coachTrust),total:100).tint(.orange)
+                            Text(c.role.rawValue + " • ~\(c.role.simulatedMinutes) simulated min/game").font(.caption.bold())
+                            Text("Production and positional competition affect simulated opportunities. Played games still use full player control.").font(.caption2).foregroundStyle(.secondary)
+                        }.padding(8).background(.white.opacity(0.06),in:RoundedRectangle(cornerRadius:8))
+                    }
                     Text("Training • \(c.workouts) available").font(.headline)
                     ForEach(TrainingSkill.allCases,id:\.self) { skill in
                         HStack {
-                            Text(skill.rawValue); Spacer(); Text("\(skill == .shooting ? c.shooting : skill == .speed ? c.speed : c.defense)").monospacedDigit()
+                            Text(skill.rawValue); Spacer(); Text("\(c.rating(skill))").monospacedDigit()
                             Button("+1") { change { _ = $0.train(skill) } }.buttonStyle(.bordered).disabled(c.workouts == 0 || c.graduated || (skill == .shooting ? c.shooting : skill == .speed ? c.speed : c.defense) >= 99)
                         }
+                    }
+                    if c.year > 0 {
+                        Text("Attribute upgrades • \(c.availableExperience) XP").font(.headline)
+                        ForEach(TrainingSkill.allCases,id:\.self) { skill in
+                            HStack {
+                                Text(skill.rawValue).font(.caption)
+                                Spacer()
+                                Button("+1 • \(c.upgradeCost(skill)) XP") { change { _ = $0.spendExperience(on:skill) } }
+                                    .buttonStyle(.bordered).font(.caption2)
+                                    .disabled(c.graduated || c.rating(skill) >= 99 || c.availableExperience < c.upgradeCost(skill))
+                            }
+                        }
+                        Text("XP is earned from game results; higher attributes cost more to improve.").font(.caption2).foregroundStyle(.secondary)
                     }
                     Text("Career totals • \(c.results.count) GP").font(.headline)
                     Text("\(c.total.points) PTS  •  \(c.total.rebounds) REB  •  \(c.total.assists) AST").font(.caption.monospacedDigit())

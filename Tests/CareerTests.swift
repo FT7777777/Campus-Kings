@@ -77,4 +77,44 @@ final class CareerTests: XCTestCase {
         XCTAssertEqual(career.schoolID,offer.id)
         XCTAssertEqual(career,try PlayerCareer.loadSave(JSONEncoder().encode(career)))
     }
+
+    func testExperiencePurchasesPersistAndUpdateAthlete() throws {
+        let l = League.generate()
+        var c = PlayerCareer(name:"Guard",position:.pg,height:73,focus:.shooting)
+        XCTAssertFalse(c.spendExperience(on:.shooting))
+        XCTAssertTrue(c.commit(to:c.offers(in:l)[0].id,in:l))
+        XCTAssertFalse(c.spendExperience(on:.shooting))
+        for _ in 0..<4 {
+            let game = try XCTUnwrap(c.season?.next)
+            var box = PlayerBox(); box.points = 24; box.makes = 12; box.attempts = 14; box.assists = 7
+            XCTAssertTrue(c.record(id:game.id,teamPoints:70,opponentPoints:60,stats:box))
+            c.advanceRound()
+        }
+        let old = c.shooting, xp = c.availableExperience, cost = c.upgradeCost(.shooting), workouts = c.workouts
+        XCTAssertTrue(c.spendExperience(on:.shooting))
+        XCTAssertEqual(c.shooting,old+1)
+        XCTAssertEqual(c.athlete?.shooting,old+1)
+        XCTAssertEqual(c.availableExperience,xp-cost)
+        XCTAssertEqual(c.workouts,workouts)
+        XCTAssertEqual(c,try PlayerCareer.loadSave(JSONEncoder().encode(c)))
+    }
+    func testCoachTrustRespondsToPerformance() throws {
+        let l = League.generate()
+        var good = PlayerCareer(name:"Guard",position:.pg,height:73,focus:.speed)
+        XCTAssertTrue(good.commit(to:good.offers(in:l)[0].id,in:l))
+        var poor = good
+        let initial = good.coachTrust
+        for _ in 0..<6 {
+            let game = try XCTUnwrap(good.season?.next)
+            var strong = PlayerBox(); strong.points = 20; strong.makes = 10; strong.attempts = 12; strong.assists = 8
+            var weak = PlayerBox(); weak.turnovers = 5
+            XCTAssertTrue(good.record(id:game.id,teamPoints:70,opponentPoints:60,stats:strong))
+            XCTAssertTrue(poor.record(id:game.id,teamPoints:60,opponentPoints:70,stats:weak))
+            good.advanceRound(); poor.advanceRound()
+        }
+        XCTAssertGreaterThan(good.coachTrust,initial)
+        XCTAssertLessThan(poor.coachTrust,initial)
+        XCTAssertGreaterThan(good.role.simulatedMinutes,poor.role.simulatedMinutes)
+        XCTAssertEqual(good.coachTrust,try PlayerCareer.loadSave(JSONEncoder().encode(good)).coachTrust)
+    }
 }

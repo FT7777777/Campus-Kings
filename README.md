@@ -62,6 +62,9 @@ Every push to the main branch triggers a separate source-code development prerel
 
 - Tournament broadcast: regular-season, conference, and national bracket stages use the actual classic/expanded schedule rounds. Championship finals display the winning school and a trophy/banner recognition card, including when the opponent wins. Final screens recognize a player of the game from the winning team's recorded box score (including reserves) using a deterministic impact formula. Two regression tests added. Trophy/banner display is presentation only; existing dynasty history tracks actual season titles. No persistent new award or animated championship ceremony yet.
 
+## 1.9 development — player career progression
+- Earned XP can now purchase permanent attribute upgrades independently of weekly workouts; cost increases with current rating, attributes remain capped at 99, and the career roster is updated immediately. Optional spent-XP tracking preserves older saves. Coach trust reflects competition at the player's position and their last six results of the current season. Four roles determine simulated statistical opportunities (12/22/30/36 projected minutes); manual player-locked games still start the career athlete and do not simulate bench intervals. Career games also inherit tournament presentation. Two new regression tests cover upgrade persistence and performance-based trust. Trust is a fictional game balance system rather than actual coaching data.
+
 ## Run on a Mac
 1. Extract the archive and open `CampusKings.xcodeproj` in Xcode with an iOS 17+ simulator runtime.
 2. Select the CampusKings scheme, choose a simulator and press Cmd+R. Use landscape orientation.
