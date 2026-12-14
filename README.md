@@ -44,6 +44,9 @@ Every push to the main branch triggers a separate source-code development prerel
 
 - Program legacy: graduating players enter the national Hall of Fame with a National Player of the Year award, two All-American seasons, or 2,000 recorded points. Inductees retain their graduating school and jersey. The user can retire up to eight currently unoccupied numbers at their school during preseason; future roster additions avoid those numbers. National and conference championship collections are preserved (older saves may lack conference champions outside the coached program). Award-based honors may include estimated scoring. Two regression tests added.
 
+## 1.7 development — live coaching playbooks
+- Pause team-controlled matches and select a playbook. Balanced, five-out spacing and high-low offense use distinct teammate positioning; man-to-man, 2-3 zone and ball pressure use distinct defensive targets. Zone defenders maintain areas with ball-side shading, while tighter pressure increases pursuit speed and stamina consumption. The selected player remains manually controlled. Existing defaults and player-career controls are preserved. Two regression tests added. Tactics are per-match; AI play calling, full-court pressing, timed screens and timeouts remain future work.
+
 ## Run on a Mac
 1. Extract the archive and open `CampusKings.xcodeproj` in Xcode with an iOS 17+ simulator runtime.
 2. Select the CampusKings scheme, choose a simulator and press Cmd+R. Use landscape orientation.

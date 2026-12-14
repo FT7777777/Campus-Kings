@@ -37,6 +37,7 @@ struct GameView: View {
     @State private var shooting = false
     @State private var sprinting = false
     @State private var showingBoxScore = false
+    @State private var showingPlaybook = false
     var body: some View {
         GeometryReader { proxy in
             let compact = proxy.size.height < 500
@@ -56,7 +57,10 @@ struct GameView: View {
                         VStack(spacing:12) {
                             Text(model.hud.finished ? "FINAL" : "PAUSED").font(.title.bold())
                             Text(model.hud.status).font(.headline)
-                            Button("Box score & rotations") { showingBoxScore = true }.buttonStyle(.bordered)
+                            HStack {
+                                Button("Box score & rotations") { showingBoxScore = true }.buttonStyle(.bordered)
+                                if lockedPlayer == nil && !model.hud.finished { Button("Playbook") { showingPlaybook = true }.buttonStyle(.bordered) }
+                            }
                             if !model.hud.finished { Button("Resume") { model.court.togglePause() }.buttonStyle(.borderedProminent) }
                             if onFinish == nil && onBoxFinish == nil && onCareerFinish == nil { Button("Rematch") { model.reset(); stick = .zero; shooting = false; sprinting = false }.buttonStyle(.bordered) }
                             Button(onFinish == nil && onBoxFinish == nil && onCareerFinish == nil ? "Return to teams" : (model.hud.finished ? "Return to hub" : "Abandon match"), action:onExit).buttonStyle(.bordered)
@@ -88,6 +92,7 @@ struct GameView: View {
             MatchBoxScore(court:model.court,homeName:model.home.name,awayName:model.away.name,
                 canManage:lockedPlayer == nil && !model.hud.finished)
         }
+        .sheet(isPresented:$showingPlaybook) { MatchPlaybookView(court:model.court) }
         .onDisappear { model.court.stopAudio() }
         .onChange(of:model.hud.paused) { _, paused in if paused { stick = .zero; shooting = false; sprinting = false } }
         .onChange(of:model.hud.finished) { _, finished in if finished { onFinish?(model.hud.home,model.hud.away); onBoxFinish?(model.hud.home,model.hud.away,RecordedGameBox(home:model.court.boxScore(for:.home),away:model.court.boxScore(for:.away))); onCareerFinish?(model.hud.home,model.hud.away,model.court.careerStats) } }
@@ -225,5 +230,52 @@ private struct MatchBoxScore: View {
                 .onAppear { refresh() }
                 .onChange(of:team) { _, _ in feedback = ""; refresh() }
         }.preferredColorScheme(.dark)
+    }
+}
+
+private struct MatchPlaybookView: View {
+    let court: CourtScene
+    @Environment(\.dismiss) private var dismiss
+    @State private var offense: OffensivePlaybook = .balanced
+    @State private var defense: DefensivePlaybook = .man
+    @State private var failed = false
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section("Offense") {
+                    Picker("Formation",selection:$offense) {
+                        ForEach(OffensivePlaybook.allCases,id:\.self) { Text($0.rawValue).tag($0) }
+                    }
+                    switch offense {
+                    case .balanced: Text("Traditional wings and two interior players.")
+                    case .spread: Text("Spread teammates around the perimeter to open driving lanes.")
+                    case .highLow: Text("Place a forward at the high post and a center near the rim.")
+                    }
+                }
+                Section("Defense") {
+                    Picker("Formation",selection:$defense) {
+                        ForEach(DefensivePlaybook.allCases,id:\.self) { Text($0.rawValue).tag($0) }
+                    }
+                    switch defense {
+                    case .man: Text("Each teammate follows their assigned opponent.")
+                    case .zone: Text("Two high defenders and three low defenders protect areas and shift toward the ball.")
+                    case .pressure: Text("Tighter man coverage and faster pursuit, at the cost of additional stamina.")
+                    }
+                }
+                Text("Changes affect AI teammate movement when you resume; you still control the selected player.").font(.caption)
+                if failed { Text("Pause an active team-controlled match to change tactics.").foregroundStyle(.red) }
+            }
+            .navigationTitle("Coaching playbook")
+            .toolbar {
+                ToolbarItem(placement:.cancellationAction) { Button("Cancel") { dismiss() } }
+                ToolbarItem(placement:.confirmationAction) {
+                    Button("Apply") {
+                        if court.setPlaybook(offense:offense,defense:defense) { dismiss() }
+                        else { failed = true }
+                    }
+                }
+            }
+        }
+        .onAppear { offense = court.homeOffense; defense = court.homeDefense }
     }
 }

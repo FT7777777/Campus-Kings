@@ -35,6 +35,12 @@ public struct PlayerBox: Codable, Equatable {
         attempts += other.attempts; makes += other.makes; freeThrowsAttempted += other.freeThrowsAttempted; freeThrowsMade += other.freeThrowsMade
     }
 }
+public enum OffensivePlaybook: String, CaseIterable, Codable {
+    case balanced = "Balanced", spread = "Five-out spacing", highLow = "High-low offense"
+}
+public enum DefensivePlaybook: String, CaseIterable, Codable {
+    case man = "Man-to-man", zone = "2-3 zone", pressure = "Ball pressure"
+}
 public struct Game {
     public static let width = 940.0, height = 500.0
     public private(set) var players: [Player] = []
@@ -54,6 +60,13 @@ public struct Game {
     public private(set) var substitutionCount = 0
     private var originalStarters: [Int:String] = [:]
     public var automaticHomeRotations = true
+    public private(set) var homeOffense: OffensivePlaybook = .balanced
+    public private(set) var homeDefense: DefensivePlaybook = .man
+    @discardableResult public mutating func setPlaybook(offense:OffensivePlaybook,defense:DefensivePlaybook) -> Bool {
+        guard !finished, lockedPlayer == nil else { return false }
+        homeOffense = offense; homeDefense = defense
+        return true
+    }
     public private(set) var pendingSubstitutions: [Int:String] = [:]
     /// Read-only snapshot for the match box score. IDs are unique even in a mirror match.
     public struct BoxScoreRow: Identifiable, Equatable {
@@ -244,10 +257,44 @@ public struct Game {
         rng ^= rng << 13; rng ^= rng >> 7; rng ^= rng << 17
         return Double(rng >> 11) / 9007199254740992.0
     }
-    private func formation(_ team: Team, attacking: Bool)->[Vec] {
-        let base: [Vec] = attacking ? [Vec(455,250),Vec(630,105),Vec(630,395),Vec(760,170),Vec(760,330)] : [Vec(570,250),Vec(680,130),Vec(680,370),Vec(795,190),Vec(795,310)]
+    /// Reference positions in court coordinates; home attacks right, away left.
+    public func formation(_ team: Team, attacking: Bool)->[Vec] {
+        let base: [Vec]
+        if attacking {
+            switch team == .home ? homeOffense : .balanced {
+            case .balanced: base = [Vec(455,250),Vec(630,105),Vec(630,395),Vec(760,170),Vec(760,330)]
+            case .spread: base = [Vec(455,250),Vec(650,65),Vec(650,435),Vec(820,45),Vec(820,455)]
+            case .highLow: base = [Vec(455,250),Vec(645,90),Vec(645,410),Vec(735,250),Vec(835,290)]
+            }
+        } else if team == .home && homeDefense == .zone {
+            base = [Vec(670,170),Vec(670,330),Vec(800,110),Vec(805,250),Vec(800,390)]
+        } else {
+            base = [Vec(570,250),Vec(680,130),Vec(680,370),Vec(795,190),Vec(795,310)]
+        }
         let right = attacking ? team == .home : team == .away
         return base.map { right ? $0 : Vec(940-$0.x,$0.y) }
+    }
+    /// Defensive targets depend on the selected scheme, not just a menu label.
+    public func defensiveTarget(for id:Int) -> Vec? {
+        guard players.indices.contains(id) else { return nil }
+        let team = players[id].team
+        let mark = players[team.other.rawValue*5+id%5].position
+        let towardHoop = (team.other.hoop-mark).unit
+        if team == .home && homeDefense == .zone {
+            let anchor = formation(team,attacking:false)[id%5]
+            let ballLocation = possession.map { players[$0].position } ?? ball
+            let shift = Vec(min(70,max(-70,(ballLocation.x-180)*0.18)),min(70,max(-70,(ballLocation.y-250)*0.28)))
+            let shifted = (anchor+shift).bounded()
+            // The nearest zone player shades the ball, while the others keep their areas.
+            let zones = formation(team,attacking:false)
+            let nearest = zones.indices.min { zones[$0].distance(ballLocation) < zones[$1].distance(ballLocation) }
+            if nearest == id%5 && shifted.distance(ballLocation) < 145 {
+                return (shifted*0.45+(ballLocation+(team.other.hoop-ballLocation).unit*42)*0.55).bounded()
+            }
+            return shifted
+        }
+        let spacing = team == .home && homeDefense == .pressure ? 24.0 : 48.0
+        return (mark+towardHoop*spacing).bounded()
     }
     private mutating func restartPossession(_ team: Team) {
         let start = team.rawValue*5
@@ -399,7 +446,8 @@ public struct Game {
         players[selected].position = (players[selected].position+direction*players[selected].speed*dt*(0.72+0.28*players[selected].stamina)*(running ? 1.32 : 1)).bounded()
         for i in players.indices {
             let drain = i == selected && running ? 0.095 : (i == selected && direction.length > 0.2 ? 0.009 : -0.014)
-            players[i].stamina = min(1,max(0.15,players[i].stamina-drain*dt))
+            let pressureDrain = players[i].team == .home && offense == .away && homeDefense == .pressure ? 0.032 : 0.0
+            players[i].stamina = min(1,max(0.15,players[i].stamina-(drain+pressureDrain)*dt))
         }
         for id in players.indices where id != selected {
             let team = players[id].team
@@ -412,9 +460,10 @@ public struct Game {
                 let shift = possession.map { (players[$0].position.x - (team == .home ? 455 : 485))*0.20 } ?? 0
                 move(id,toward:Vec(f.x+shift,f.y+sin(aiTimer+Double(id))*16),dt:dt,scale:0.57)
             } else {
-                let mark = players[team.other.rawValue*5+id%5].position
-                let towardHoop = (team.other.hoop-mark).unit
-                move(id,toward:mark+towardHoop*48,dt:dt,scale:0.67)
+                if let target = defensiveTarget(for:id) {
+                    let scale = team == .home && homeDefense == .pressure ? 0.83 : 0.67
+                    move(id,toward:target,dt:dt,scale:scale)
+                }
             }
         }
         // Resolve overlapping player bodies without moving anyone outside the court.

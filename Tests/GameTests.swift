@@ -220,4 +220,37 @@ final class GameTests: XCTestCase {
         XCTAssertEqual(g.boxScore(for:.home).filter { $0.started }.count,5)
         XCTAssertEqual(g.boxScore(for:.home).first { $0.rosterID == backup }?.started,false)
     }
+
+    func testPlaybooksChangeCourtSpacingAndDefensiveTargets() throws {
+        var g = Game()
+        let normal = g.formation(.home,attacking:true)
+        let man = try XCTUnwrap(g.defensiveTarget(for:1))
+        XCTAssertTrue(g.setPlaybook(offense:.spread,defense:.zone))
+        let spread = g.formation(.home,attacking:true)
+        XCTAssertGreaterThan(spread[4].y,normal[4].y)
+        XCTAssertGreaterThan(spread[3].x,normal[3].x)
+        XCTAssertNotEqual(g.defensiveTarget(for:1),man)
+        let zone = g.formation(.home,attacking:false)
+        XCTAssertEqual(zone.count,5)
+        XCTAssertEqual(zone[0].x,zone[1].x)
+        XCTAssertTrue(zone[2...4].allSatisfy { $0.x < zone[0].x })
+        XCTAssertTrue(g.setPlaybook(offense:.highLow,defense:.pressure))
+        let post = g.formation(.home,attacking:true)
+        XCTAssertEqual(post[3].y,250)
+        XCTAssertLessThan(post[4].distance(post[3]),200)
+        XCTAssertNotEqual(g.defensiveTarget(for:1),man)
+    }
+    func testPlaybookChangesAffectLiveMovementAndPreservePlayerCareer() {
+        var normal = Game(seed:17)
+        var spread = normal
+        XCTAssertTrue(spread.setPlaybook(offense:.spread,defense:.zone))
+        for _ in 0..<40 { normal.step(0.05); spread.step(0.05) }
+        XCTAssertNotEqual(normal.players[4].position,spread.players[4].position)
+        XCTAssertEqual(normal.gameClock,spread.gameClock)
+        XCTAssertTrue(spread.players.allSatisfy { (20...920).contains($0.position.x) && (20...480).contains($0.position.y) })
+        var career = Game(lockedPlayer:0)
+        XCTAssertFalse(career.setPlaybook(offense:.highLow,defense:.pressure))
+        XCTAssertEqual(career.homeOffense,.balanced)
+        XCTAssertEqual(career.homeDefense,.man)
+    }
 }

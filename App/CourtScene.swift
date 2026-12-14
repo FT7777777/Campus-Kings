@@ -148,6 +148,12 @@ final class CourtScene: SKScene {
     func boxScore(for team:Team) -> [Game.BoxScoreRow] { game.boxScore(for:team) }
     var pendingSubstitutions: [Int:String] { game.pendingSubstitutions }
     var automaticHomeRotations: Bool { game.automaticHomeRotations }
+    var homeOffense: OffensivePlaybook { game.homeOffense }
+    var homeDefense: DefensivePlaybook { game.homeDefense }
+    func setPlaybook(offense:OffensivePlaybook,defense:DefensivePlaybook) -> Bool {
+        guard pausedMatch else { return false }
+        return game.setPlaybook(offense:offense,defense:defense)
+    }
     func setAutomaticHomeRotations(_ enabled:Bool) {
         guard pausedMatch, !game.finished, !game.isPlayerLocked else { return }
         game.automaticHomeRotations = enabled
