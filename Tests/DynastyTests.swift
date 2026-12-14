@@ -515,4 +515,14 @@ final class DynastyTests: XCTestCase {
         let disabled = Dynasty(league:league,user:"NBR",seed:17)
         XCTAssertTrue(disabled.assistantCandidates(for:.medical).isEmpty)
     }
+
+    func testDynastyHonorsSurviveOffseason() throws {
+        var d = Dynasty(league:league,user:"NBR",seed:17)
+        d.finishSeason()
+        let honors = try XCTUnwrap(d.season.seasonHonors())
+        XCTAssertTrue(d.advanceYear())
+        XCTAssertEqual(d.history.last?.honors,honors)
+        XCTAssertNil(d.season.seasonHonors())
+        XCTAssertEqual(d,try Dynasty.loadSave(JSONEncoder().encode(d)))
+    }
 }

@@ -15,6 +15,20 @@ public struct TeamRecord: Equatable, Identifiable {
     public var ppg: Double { count == 0 ? 0 : Double(points)/Double(count) }
     public var oppg: Double { count == 0 ? 0 : Double(allowed)/Double(count) }
 }
+public struct SeasonScoringLine: Codable, Equatable, Identifiable {
+    public let id: String, name: String, schoolID: String, position: Position, year: ClassYear
+    public var games: Int, points: Int
+    public var ppg: Double { games == 0 ? 0 : Double(points)/Double(games) }
+}
+public struct BasketballAward: Codable, Equatable, Identifiable {
+    public let id: String, title: String
+    public let player: SeasonScoringLine
+}
+public struct SeasonHonors: Codable, Equatable {
+    public let champion: String, runnerUp: String
+    public let awards: [BasketballAward]
+    public let scoringLeaders: [SeasonScoringLine]
+}
 public enum InjuryType: String, Codable, CaseIterable {
     case ankle = "Ankle sprain", knee = "Knee strain", wrist = "Wrist sprain", muscle = "Muscle strain"
     case majorKnee = "Season-ending knee injury"
@@ -209,6 +223,81 @@ public struct Season: Codable, Equatable {
         league = League(schools:league.schools.map { $0.id == school.id ? school : $0 })
     }
     private mutating func add(_ r:Int,_ h:String,_ a:String,_ p:SeasonPhase,_ b:String) { games.append(SeasonGame(id:"\(r)-\(h)-\(a)",round:r,home:h,away:a,phase:p,bracket:b)) }
+    /// Estimated scoring lines reconstruct team scoring from saved game results.
+    /// They are NOT measured player box scores, even for manually played games.
+    public func estimatedScoring() -> [SeasonScoringLine] {
+        let schools = Dictionary(uniqueKeysWithValues:league.schools.map { ($0.id,$0) })
+        let injuries = Dictionary(grouping:injuryHistory ?? [],by: { $0.playerID })
+        var totals:[String:SeasonScoringLine] = [:]
+        for game in games {
+            guard let hp = game.homeScore, let ap = game.awayScore else { continue }
+            for (id,score) in [(game.home,hp),(game.away,ap)] {
+                guard let school = schools[id] else { continue }
+                let eligible = school.roster.filter { player in
+                    !(id == user && redshirts.contains(player.id)) &&
+                    !(injuries[player.id] ?? []).contains { $0.injuredRound < game.round && game.round < $0.returnRound }
+                }
+                guard !eligible.isEmpty else { continue }
+                var active = school
+                active.roster = eligible
+                let starters = Set(active.starters.map(\.id))
+                let weighted = eligible.map { p -> (player:Prospect,weight:Int) in
+                    var rng = SeasonRNG(state:(game.id+"|"+p.id).utf8.reduce(seed) { ($0 ^ UInt64($1)) &* 1099511628211 })
+                    return (p,max(1,p.shooting + rng.int(-15...15)) * (starters.contains(p.id) ? 3 : 1))
+                }
+                let totalWeight = weighted.reduce(0) { $0+$1.weight }
+                let shares = weighted.map { item in
+                    (player:item.player,points:score*item.weight/totalWeight,remainder:score*item.weight%totalWeight)
+                }.sorted { a,b in
+                    a.remainder == b.remainder ? a.player.id < b.player.id : a.remainder > b.remainder
+                }
+                let remaining = score - shares.reduce(0) { $0+$1.points }
+                for (index,item) in shares.enumerated() {
+                    let p = item.player
+                    var row = totals[p.id] ?? SeasonScoringLine(id:p.id,name:p.name,schoolID:id,position:p.position,year:p.year,games:0,points:0)
+                    row.games += 1
+                    row.points += item.points + (index < remaining ? 1 : 0)
+                    totals[p.id] = row
+                }
+            }
+        }
+        return totals.values.sorted { a,b in
+            if a.ppg != b.ppg { return a.ppg > b.ppg }
+            if a.points != b.points { return a.points > b.points }
+            return a.id < b.id
+        }
+    }
+    public func seasonHonors() -> SeasonHonors? {
+        guard phase == .complete, let champion,
+              let final = current.first, final.winner == champion else { return nil }
+        let runnerUp = final.home == champion ? final.away : final.home
+        let lines = estimatedScoring().filter { $0.games >= 13 }
+        let rec = records()
+        let schoolByID = Dictionary(uniqueKeysWithValues:league.schools.map { ($0.id,$0) })
+        // Reward scoring production and team success; no invented defensive stats.
+        let ranked = lines.sorted { a,b in
+            let av = a.ppg + 8*(rec[a.schoolID]?.pct ?? 0)
+            let bv = b.ppg + 8*(rec[b.schoolID]?.pct ?? 0)
+            if av != bv { return av > bv }
+            return a.id < b.id
+        }
+        var awards:[BasketballAward] = []
+        if let best = ranked.first { awards.append(BasketballAward(id:"national-poy",title:"National Player of the Year",player:best)) }
+        if let freshman = ranked.first(where: { $0.year == .freshman }) {
+            awards.append(BasketballAward(id:"national-foy",title:"Freshman of the Year",player:freshman))
+        }
+        for position in Position.allCases {
+            if let player = ranked.first(where: { $0.position == position }) {
+                awards.append(BasketballAward(id:"all-american-"+position.rawValue,title:"All-American • "+position.rawValue,player:player))
+            }
+        }
+        for conference in league.conferences {
+            if let player = ranked.first(where: { schoolByID[$0.schoolID]?.conference == conference }) {
+                awards.append(BasketballAward(id:"conference-"+conference,title:conference+" Player of the Year",player:player))
+            }
+        }
+        return SeasonHonors(champion:champion,runnerUp:runnerUp,awards:awards,scoringLeaders:Array(lines.prefix(25)))
+    }
     public func records(regularOnly: Bool = false) -> [String:TeamRecord] {
         var rec = Dictionary(uniqueKeysWithValues:league.schools.map { ($0.id,TeamRecord(id:$0.id)) })
         let conferencesByID = Dictionary(uniqueKeysWithValues:league.schools.map { ($0.id,$0.conference) })

@@ -126,4 +126,33 @@ final class SeasonTests: XCTestCase {
         XCTAssertEqual(a,try Season.loadSave(JSONEncoder().encode(a)))
         XCTAssertTrue(a.activeInjuries(for:a.user).isEmpty)
     }
+
+    func testEstimatedScoringConservesRecordedPoints() throws {
+        var s = Season(league:league,user:"NBR",seed:17,injuriesEnabled:true)
+        XCTAssertNil(s.seasonHonors())
+        let redshirt = try XCTUnwrap(league.school(s.user)?.roster.first { $0.year != .senior })
+        XCTAssertTrue(s.setRedshirt(redshirt.id,enabled:true))
+        for _ in 0..<10 { s.simulateRound() }
+        let lines = s.estimatedScoring()
+        XCTAssertFalse(lines.contains { $0.id == redshirt.id })
+        let records = s.records()
+        for team in league.schools {
+            XCTAssertEqual(lines.filter { $0.schoolID == team.id }.reduce(0) { $0+$1.points },records[team.id]?.points)
+        }
+        XCTAssertEqual(lines,try Season.loadSave(JSONEncoder().encode(s)).estimatedScoring())
+    }
+    func testCompletedSeasonHonorsAndConferenceCoverage() throws {
+        var s = Season(league:League.generateExpanded(),user:"X001",seed:42)
+        while s.phase != .complete { s.simulateRound() }
+        let honors = try XCTUnwrap(s.seasonHonors())
+        XCTAssertEqual(honors.champion,s.champion)
+        XCTAssertNotEqual(honors.champion,honors.runnerUp)
+        XCTAssertEqual(honors.awards.count,39)
+        XCTAssertEqual(Set(honors.awards.map(\.id)).count,39)
+        XCTAssertEqual(honors.awards.first { $0.id == "national-foy" }?.player.year,.freshman)
+        let allAmerican = honors.awards.filter { $0.id.hasPrefix("all-american-") }
+        XCTAssertEqual(Set(allAmerican.map(\.player.position)),Set(Position.allCases))
+        XCTAssertEqual(honors.scoringLeaders.count,25)
+        XCTAssertEqual(honors,try Season.loadSave(JSONEncoder().encode(s)).seasonHonors())
+    }
 }

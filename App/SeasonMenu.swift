@@ -65,13 +65,14 @@ struct SeasonMenu: View {
                 Button("New season",role:.destructive) { reset = true }.font(.caption)
             }.frame(maxWidth:.infinity,alignment:.leading).padding(.vertical,8) }.frame(width:geo.size.width*0.33)
             VStack(alignment:.leading,spacing:6) {
-                Picker("View",selection:$tab) { Text("Schedule").tag(0); Text("Standings").tag(1); Text("Top 25").tag(2); Text("Brackets").tag(3); Text("Injuries").tag(4) }.pickerStyle(.menu)
+                Picker("View",selection:$tab) { Text("Schedule").tag(0); Text("Standings").tag(1); Text("Top 25").tag(2); Text("Brackets").tag(3); Text("Injuries").tag(4); Text("Awards").tag(5) }.pickerStyle(.menu)
                 if tab == 1 { Picker("Conference",selection:$conference) { ForEach(s.league.conferences,id:\.self) { Text($0).tag($0) } }.pickerStyle(.menu) }
                 ScrollView { LazyVStack(alignment:.leading,spacing:4) {
                     if tab == 0 { ForEach(s.games.filter { $0.involves(s.user) }) { g in gameRow(g,s) } }
                     else if tab == 1 { ForEach(s.standings(conference)) { r in recordRow(r,s,rank:nil) } }
                     else if tab == 2 { ForEach(Array(s.rankings().prefix(25).enumerated()),id:\.offset) { pair in recordRow(pair.element,s,rank:pair.offset+1) } }
                     else if tab == 4 { CampaignInjuryReport(season:s) }
+                    else if tab == 5 { CampaignHonorsView(honors:s.seasonHonors(),league:s.league) }
                     else {
                         if s.nationalSeeds.isEmpty { Text("National field will be selected after the conference finals.").font(.caption).foregroundStyle(.secondary) }
                         ForEach(s.league.conferences,id:\.self) { c in
@@ -119,5 +120,38 @@ struct CampaignInjuryReport: View {
                 }
             }
         }
+    }
+}
+
+struct CampaignHonorsView: View {
+    let honors: SeasonHonors?
+    let league: League
+    var body: some View {
+        VStack(alignment:.leading,spacing:8) {
+            Text("SEASON HONORS").font(.headline)
+            if let honors {
+                Label("National champion: " + (league.school(honors.champion)?.fullName ?? honors.champion),systemImage:"trophy.fill")
+                    .font(.headline).foregroundStyle(.orange)
+                Text("Runner-up: " + (league.school(honors.runnerUp)?.fullName ?? honors.runnerUp)).font(.caption)
+                Text("Player scoring is estimated from team results, ratings and availability; not measured box scores. Awards combine estimated scoring and team success.").font(.caption2).foregroundStyle(.secondary)
+                ForEach(honors.awards) { award in
+                    VStack(alignment:.leading,spacing:3) {
+                        Text(award.title).font(.caption.bold()).foregroundStyle(.orange)
+                        Text(award.player.name + " • " + (league.school(award.player.schoolID)?.name ?? award.player.schoolID)).font(.subheadline.bold())
+                        Text(String(format:"%.1f estimated PPG • %d eligible games",award.player.ppg,award.player.games)).font(.caption2)
+                    }.padding(6).frame(maxWidth:.infinity,alignment:.leading).background(.white.opacity(0.06),in:RoundedRectangle(cornerRadius:6))
+                }
+                Text("National estimated scoring leaders").font(.headline)
+                ForEach(Array(honors.scoringLeaders.enumerated()),id:\.offset) { entry in
+                    HStack {
+                        Text("#\(entry.offset+1)  " + entry.element.name).font(.caption)
+                        Spacer()
+                        Text(String(format:"%.1f PPG",entry.element.ppg)).font(.caption.monospacedDigit())
+                    }
+                }
+            } else {
+                Text("Complete the national tournament to unlock season awards.").font(.caption)
+            }
+        }.padding(6)
     }
 }

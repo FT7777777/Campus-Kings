@@ -39,6 +39,9 @@ Every push to the main branch triggers a separate source-code development prerel
 
 - Medical staffing: injury-enabled dynasties can hire an athletic trainer using the existing $300K staff budget. Three skill tiers reduce per-round injury risk from 12% to 11%, 10%, or 9%, and shorten ordinary recovery by one or two rounds (minimum one round). Season-ending injuries remain season-ending. The program carries forward to the next season if retained and resets on coaching moves or dismissal. Two regression tests added. Rehabilitation is an automatic game mechanic, not individualized treatment or real medical advice.
 
+## 1.6 development — season awards and history
+- Reconstruct estimated player scoring from recorded team scores, healthy roster availability and shooting ratings. Integer allocation conserves every team's actual recorded points. These are estimated lines, not individual box scores or actual appearances. Completed seasons award National Player of the Year, Freshman of the Year, one All-American per position and each conference's Player of the Year, weighted by estimated scoring and team winning percentage, with at least 13 eligible games. The top 25 estimated scoring leaders and championship finalists are preserved in Dynasty annual history. Awards dashboards in Season and Dynasty modes. Three regression tests added. Actual individual box-score persistence and career statistical records remain future features.
+
 ## Run on a Mac
 1. Extract the archive and open `CampusKings.xcodeproj` in Xcode with an iOS 17+ simulator runtime.
 2. Select the CampusKings scheme, choose a simulator and press Cmd+R. Use landscape orientation.

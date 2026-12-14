@@ -91,7 +91,7 @@ struct DynastyMenu: View {
                 Button("Delete dynasty",role:.destructive) { reset = true }.font(.caption)
             }.frame(maxWidth:.infinity,alignment:.leading).padding(.vertical,8) }.frame(width:geo.size.width*0.31)
             VStack(alignment:.leading,spacing:6) {
-                Picker("Section",selection:$tab) { Text("Schedule").tag(0); Text("Recruit").tag(1); Text("Roster").tag(2); Text("History").tag(3); Text("Top 25").tag(4); Text("Portal / NIL").tag(5); Text("Signing classes").tag(6); Text("Coach career").tag(7); Text("Coaching staff").tag(8); Text("Injuries").tag(9) }.pickerStyle(.menu)
+                Picker("Section",selection:$tab) { Text("Schedule").tag(0); Text("Recruit").tag(1); Text("Roster").tag(2); Text("History").tag(3); Text("Top 25").tag(4); Text("Portal / NIL").tag(5); Text("Signing classes").tag(6); Text("Coach career").tag(7); Text("Coaching staff").tag(8); Text("Injuries").tag(9); Text("Awards").tag(10) }.pickerStyle(.menu)
                 if tab == 1 { recruitingHeader(d) }
                 if tab == 5 { portalHeader(d) }
                 ScrollView { LazyVStack(alignment:.leading,spacing:5) {
@@ -110,6 +110,19 @@ struct DynastyMenu: View {
                     else if tab == 7 { coachingDashboard(d) }
                     else if tab == 8 { staffDashboard(d) }
                     else if tab == 9 { CampaignInjuryReport(season:d.season) }
+                    else if tab == 10 {
+                        if d.season.phase == .complete { CampaignHonorsView(honors:d.season.seasonHonors(),league:d.season.league) }
+                        else { CampaignHonorsView(honors:d.history.last?.honors,league:d.season.league) }
+                        Text("Championship history").font(.headline)
+                        ForEach(d.history.reversed()) { year in
+                            VStack(alignment:.leading,spacing:3) {
+                                Text("\(year.year)–\((year.year+1)%100) • " + (d.season.league.school(year.champion)?.name ?? year.champion)).font(.subheadline.bold())
+                                if let winner = year.honors?.awards.first(where: { $0.id == "national-poy" }) {
+                                    Text("Player of the Year: " + winner.player.name).font(.caption2)
+                                }
+                            }
+                        }
+                    }
                     else if tab == 3 { if d.history.isEmpty { Text("Complete your first offseason to see career history.").font(.caption) }; ForEach(d.history.reversed()) { y in historyRow(y,d) } }
                     else { ForEach(Array(d.season.rankings().prefix(25).enumerated()),id:\.offset) { pair in HStack { Text("\(pair.offset+1)."); Text(d.season.league.school(pair.element.id)?.name ?? pair.element.id); Spacer(); Text("\(pair.element.wins)–\(pair.element.losses)") }.font(.caption).padding(6) } }
                 } }
@@ -383,6 +396,7 @@ struct DynastyMenu: View {
             if let players = y.redshirtedPlayers, !players.isEmpty { Text("Redshirted: \(players.joined(separator:", "))").font(.caption2).foregroundStyle(.green) }
             if let players = y.medicalRedshirtedPlayers, !players.isEmpty { Text("Medical redshirts: \(players.joined(separator:", "))").font(.caption2).foregroundStyle(.orange) }
             if let rank = y.recruitingRank { Text("National signing class: #\(rank)").font(.caption.bold()).foregroundStyle(.orange) }
+            if let winner = y.honors?.awards.first(where: { $0.id == "national-poy" }) { Text("National Player of the Year: " + winner.player.name).font(.caption2) }
             if let review = y.coachReview { Text("Coach review: \(review.standing.rawValue) • Reputation \(review.reputation)").font(.caption2) }
             if let report = y.marketReport {
                 Text("NIL reserved: $\(report.nilSpent)K").font(.caption2)
