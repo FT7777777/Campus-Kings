@@ -51,7 +51,7 @@ final class CourtScene: SKScene {
                 let shoe = SKShapeNode(rectOf:CGSize(width:7,height:12),cornerRadius:3); shoe.fillColor = ink; shoe.strokeColor = .darkGray; shoe.lineWidth = 1; shoe.name = side == -1 ? "leftShoe" : "rightShoe"; shoe.position = CGPoint(x:CGFloat(side)*9,y:-16); shoe.zPosition = -0.5; node.addChild(shoe)
                 let stripe = SKShapeNode(rectOf:CGSize(width:3,height:18),cornerRadius:1); stripe.fillColor = teamColor(trim); stripe.strokeColor = .clear; stripe.position.x = CGFloat(side)*11; node.addChild(stripe)
             }
-            let number = SKLabelNode(fontNamed:"AvenirNext-Bold"); number.text = "\(p.number)"; number.fontSize = 14; number.verticalAlignmentMode = .center; number.fontColor = ink; number.zPosition = 1; node.addChild(number)
+            let number = SKLabelNode(fontNamed:"AvenirNext-Bold"); number.name = "jerseyNumber"; number.text = "\(p.number)"; number.fontSize = 14; number.verticalAlignmentMode = .center; number.fontColor = ink; number.zPosition = 1; node.addChild(number)
             addChild(node); playerNodes.append(node)
         }
         selection.strokeColor = .yellow; selection.lineWidth = 3; selection.fillColor = .clear; selection.zPosition = 4; addChild(selection)
@@ -115,6 +115,7 @@ final class CourtScene: SKScene {
     private func render() {
         for p in game.players where p.id < playerNodes.count {
             let node = playerNodes[p.id]; node.position = CGPoint(x:p.position.x,y:p.position.y)
+            (node.childNode(withName:"jerseyNumber") as? SKLabelNode)?.text = "\(p.number)"
             let moving = previousPositions.indices.contains(p.id) && p.position.distance(previousPositions[p.id]) > 0.4
             let stride = moving && !reducedMotion ? sin(motionPhase+CGFloat(p.id))*3 : 0
             node.childNode(withName:"leftShoe")?.position.y = -16+stride

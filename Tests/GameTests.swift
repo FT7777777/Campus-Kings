@@ -81,4 +81,57 @@ final class GameTests: XCTestCase {
             }
         }
     }
+
+    func testSubstitutionPreservesIdentityAndStatistics() {
+        let school = League.generate().schools[0]
+        var g = Game(home:school)
+        g.automaticRotations = false
+        let starter = school.starters[0].id
+        let reserve = school.bench().first { $0.position == .pg }!.id
+        XCTAssertTrue(g.substitute(slot:0,rosterID:reserve))
+        XCTAssertEqual(g.players[0].rosterID,reserve)
+        XCTAssertEqual(g.players[0].id,0)
+        XCTAssertEqual(g.statistics(for:starter),PlayerBox())
+        XCTAssertTrue(g.substitute(slot:0,rosterID:starter))
+        g.step(0.05)
+        XCTAssertFalse(g.substitute(slot:0,rosterID:reserve))
+        g.registerFoul(defender:5,shooter:0,shots:1)
+        g.shoot(timing:1)
+        let oldStats = g.statistics(for:starter)
+        let oldSeconds = g.secondsPlayed(for:starter)
+        XCTAssertTrue(g.substitute(slot:0,rosterID:reserve))
+        XCTAssertEqual(g.statistics(for:starter),oldStats)
+        XCTAssertEqual(g.secondsPlayed(for:starter),oldSeconds)
+        XCTAssertEqual(g.statistics(for:reserve),PlayerBox())
+        XCTAssertTrue(g.substitute(slot:0,rosterID:starter))
+        XCTAssertEqual(g.statistics(for:starter),oldStats)
+        XCTAssertEqual(g.secondsPlayed(for:starter),oldSeconds)
+        XCTAssertEqual(g.substitutionCount,4)
+    }
+    func testLockedCareerAndWrongPositionCannotSubstitute() {
+        let school = League.generate().schools[0]
+        let reserve = school.bench().first { $0.position == .pg }!.id
+        var career = Game(home:school,lockedPlayer:0)
+        XCTAssertFalse(career.substitute(slot:0,rosterID:reserve))
+        var regular = Game(home:school)
+        XCTAssertFalse(regular.substitute(slot:1,rosterID:reserve))
+        XCTAssertFalse(regular.substitute(slot:-1,rosterID:reserve))
+        XCTAssertFalse(regular.substitute(slot:0,rosterID:"missing"))
+        XCTAssertEqual(regular.substitutionCount,0)
+    }
+    func testFatiguedStarterRotatesAtPossessionReset() {
+        let school = League.generate().schools[0]
+        var g = Game(home:school)
+        let original = g.players[0].rosterID!
+        g.input = Vec(1,0); g.sprinting = true
+        for _ in 0..<120 { g.step(0.05) }
+        XCTAssertLessThan(g.players[0].stamina,0.58)
+        g.registerFoul(defender:5,shooter:0,shots:1)
+        g.shoot(timing:1)
+        XCTAssertNotEqual(g.players[0].rosterID,original)
+        XCTAssertGreaterThan(g.substitutionCount,0)
+        XCTAssertNotNil(g.statistics(for:original))
+        XCTAssertGreaterThan(g.secondsPlayed(for:original) ?? 0,0)
+        XCTAssertEqual(g.players.count,10)
+    }
 }

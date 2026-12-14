@@ -24,6 +24,7 @@ public struct Player {
     public var name: String = ""
     public var defense: Double = 0.65
     public var stamina = 1.0, fouls = 0
+    public var rosterID: String? = nil
 }
 public struct PlayerBox: Codable, Equatable {
     public var points = 0, rebounds = 0, assists = 0, steals = 0, turnovers = 0, fouls = 0
@@ -42,6 +43,20 @@ public struct Game {
     public private(set) var selected = 0
     public let lockedPlayer: Int?
     public private(set) var playerStats = Array(repeating: PlayerBox(), count: 10)
+    /// The ten player indices are court slots, not permanent athlete identities.
+    public struct Reserve {
+        public var player: Player
+        public var stats: PlayerBox
+        public var seconds: Double
+    }
+    public private(set) var reserves: [Int:[Reserve]] = [:]
+    public private(set) var playingSeconds = Array(repeating: 0.0, count: 10)
+    public private(set) var substitutionCount = 0
+    private var substitutionWindow = false
+    public var automaticRotations = true
+    public var canSubstitute: Bool {
+        lockedPlayer == nil && !finished && substitutionWindow && flight == nil && freeThrowShooter == nil && shotMeter == nil
+    }
     private var lastPasser: Int? = nil, assistReceiver: Int? = nil
     private var assistTime = 0.0
     private var pendingPasser: Int? = nil
@@ -100,7 +115,58 @@ public struct Game {
             players[i].defense = min(0.99,max(0.35,players[i].defense + offset))
             players[i].speed *= 1 + offset
         }
+        for team in Team.allCases {
+            guard let school = team == .home ? home : away else { continue }
+            let chart = school.depthChart(overrides: team == .home ? homeLineup : awayLineup)
+            for (i, pos) in Position.allCases.enumerated() {
+                let slot = team.rawValue * 5 + i
+                guard let depth = chart[pos], let starter = depth.first else { continue }
+                players[slot].rosterID = starter.id
+                reserves[slot] = depth.dropFirst().map { athlete in
+                    let offset = team == .away ? difficulty.opponentRatingOffset : 0
+                    let player = Player(id:slot, team:team, number:athlete.number, position:.zero,
+                        shooting:min(0.99,max(0.35,Double(athlete.shooting)/100 + offset)),
+                        speed:(100 + Double(athlete.speed)*1.35)*(1+offset), name:athlete.name,
+                        defense:min(0.99,max(0.35,Double(athlete.defense)/100 + offset)), rosterID:athlete.id)
+                    return Reserve(player:player,stats:PlayerBox(),seconds:0)
+                }
+            }
+        }
         restartPossession(.home)
+    }
+    /// Swap a same-position reserve into a court slot only during a possession reset.
+    /// A career-locked match deliberately keeps its original lineup.
+    @discardableResult
+    public mutating func substitute(slot:Int, rosterID:String) -> Bool {
+        guard canSubstitute, players.indices.contains(slot), var depth = reserves[slot],
+              let index = depth.firstIndex(where: { $0.player.rosterID == rosterID }) else { return false }
+        let outgoing = Reserve(player:players[slot],stats:playerStats[slot],seconds:playingSeconds[slot])
+        var incoming = depth[index]
+        incoming.player.position = outgoing.player.position
+        depth[index] = outgoing
+        reserves[slot] = depth
+        players[slot] = incoming.player
+        playerStats[slot] = incoming.stats
+        playingSeconds[slot] = incoming.seconds
+        substitutionCount += 1
+        return true
+    }
+    private mutating func rotateAtStoppage() {
+        guard automaticRotations, canSubstitute else { return }
+        for slot in players.indices {
+            guard players[slot].stamina < 0.58,
+                  let candidate = reserves[slot]?.filter({ $0.player.stamina >= players[slot].stamina + 0.20 }).max(by: { $0.player.stamina < $1.player.stamina }),
+                  let id = candidate.player.rosterID else { continue }
+            substitute(slot:slot,rosterID:id)
+        }
+    }
+    public func statistics(for rosterID:String) -> PlayerBox? {
+        if let index = players.firstIndex(where: { $0.rosterID == rosterID }) { return playerStats[index] }
+        return reserves.values.flatMap { $0 }.first(where: { $0.player.rosterID == rosterID })?.stats
+    }
+    public func secondsPlayed(for rosterID:String) -> Double? {
+        if let index = players.firstIndex(where: { $0.rosterID == rosterID }) { return playingSeconds[index] }
+        return reserves.values.flatMap { $0 }.first(where: { $0.player.rosterID == rosterID })?.seconds
     }
     private mutating func random()->Double {
         rng ^= rng << 13; rng ^= rng >> 7; rng ^= rng << 17
@@ -115,9 +181,12 @@ public struct Game {
         let start = team.rawValue*5
         for t in Team.allCases { let f = formation(t,attacking:t == team); for i in 0..<5 { players[t.rawValue*5+i].position = f[i] } }
         offenseTeam = team; shotMeter = nil; freeThrowShooter = nil; freeThrowsRemaining = 0; sprinting = false; passCooldown = 0; possession = start; ball = players[start].position; selected = lockedPlayer ?? 0; flight = nil; lastPasser = nil; assistReceiver = nil; pendingPasser = nil; assistTime = 0; shotClock = 30; aiTimer = 0; input = .zero
+        substitutionWindow = true
+        rotateAtStoppage()
         status = "\(teamName(team)) ball"
     }
     private mutating func changePossession(_ id: Int, message: String) {
+        substitutionWindow = false
         let oldTeam = offenseTeam
         offenseTeam = players[id].team
         shotMeter = nil
@@ -146,12 +215,14 @@ public struct Game {
         startPass(p,target.id)
     }
     private mutating func startPass(_ from:Int,_ to:Int) {
+        substitutionWindow = false
         pendingPasser = from; lastPasser = nil; assistReceiver = nil; assistTime = 0
         let a = players[from].position, b = players[to].position
         flight = Flight(start:a,end:b,elapsed:0,duration:max(0.16,a.distance(b)/650),kind:.pass(to)); possession = nil; status = "Pass"
     }
     public mutating func beginShot() {
         guard shotMeter == nil, canShoot else { return }
+        substitutionWindow = false
         shotMeter = 0
     }
     public mutating func cancelShot() { shotMeter = nil }
@@ -171,6 +242,7 @@ public struct Game {
         return players.filter {$0.team != player.team}.map { max(0,1-$0.position.distance(player.position)/80) * (0.65 + $0.defense*0.35/0.65) }.max().map { min(1,$0) } ?? 0
     }
     private mutating func startShot(_ p:Int,timing:Double = 0.65) {
+        substitutionWindow = false
         let player = players[p], hoop = player.team.hoop, distance = player.position.distance(hoop)
         let contest = pressure(p)
         let three = distance >= 213 || (abs(player.position.y-250) >= 205 && abs(player.position.x-hoop.x) <= 58)
@@ -189,6 +261,7 @@ public struct Game {
         players.filter {$0.team != players[id].team}.min { $0.position.distance(players[id].position) < $1.position.distance(players[id].position) }?.id
     }
     mutating func registerFoul(defender:Int,shooter:Int,shots:Int) {
+        substitutionWindow = false
         players[defender].fouls += 1; playerStats[defender].fouls += 1
         if players[defender].team == .home { homeFouls += 1 } else { awayFouls += 1 }
         shotMeter = nil; flight = nil; input = .zero
@@ -230,13 +303,16 @@ public struct Game {
     public mutating func step(_ raw:Double) {
         guard !finished, raw.isFinite, raw > 0 else { return }
         let dt = min(0.05,raw)
+        substitutionWindow = false
         if let meter = shotMeter { shotMeter = min(1,meter + dt/0.85) }
         if freeThrowShooter != nil {
             freeThrowTimer += dt
             if !isHomeFreeThrow && freeThrowTimer >= 1.1 { takeFreeThrow(timing:0.65) }
             return
         }
-        if flight == nil { assistTime = max(0,assistTime-dt) }; gameClock = max(0,gameClock-dt); stealCooldown = max(0,stealCooldown-dt); passCooldown = max(0,passCooldown-dt); aiTimer += dt
+        if flight == nil { assistTime = max(0,assistTime-dt) }; let elapsed = min(gameClock,dt); gameClock = max(0,gameClock-dt);
+        for slot in players.indices { playingSeconds[slot] += elapsed }
+        for slot in Array(reserves.keys) { if var depth = reserves[slot] { for i in depth.indices { depth[i].player.stamina = min(1,depth[i].player.stamina+elapsed*0.035) }; reserves[slot] = depth } }; stealCooldown = max(0,stealCooldown-dt); passCooldown = max(0,passCooldown-dt); aiTimer += dt
         if gameClock <= 0 && flight == nil {
             if half == 1 { half = 2; homeFouls = 0; awayFouls = 0; for i in players.indices { players[i].stamina = min(1,players[i].stamina+0.35) }; gameClock = halfLength; restartPossession(.away); status = "Second half" }
             else if homeScore == awayScore { half += 1; gameClock = min(60,halfLength); restartPossession(half%2 == 0 ? .away : .home); status = "Overtime" }
