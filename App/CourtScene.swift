@@ -145,6 +145,15 @@ final class CourtScene: SKScene {
     func defend() { if !pausedMatch {game.defend(); render()} }
     func switchPlayer() { if !pausedMatch {game.switchPlayer(); render()} }
     func togglePause() { guard !game.finished else {return}; pausedMatch.toggle(); if pausedMatch { audio.stop() } else { audio.startCrowd() }; game.input = .zero; game.sprinting = false; game.cancelShot(); lastTime = 0; render() }
+    func boxScore(for team:Team) -> [Game.BoxScoreRow] { game.boxScore(for:team) }
+    var pendingSubstitutions: [Int:String] { game.pendingSubstitutions }
+    func requestSubstitution(slot:Int,rosterID:String) -> Bool {
+        guard pausedMatch else { return false }
+        let accepted = game.requestSubstitution(slot:slot,rosterID:rosterID)
+        if accepted { render() }
+        return accepted
+    }
+    func cancelSubstitution(slot:Int) { game.cancelSubstitution(slot:slot) }
     func stopAudio() { audio.stop() }
     func pauseIfActive() { if !pausedMatch && !game.finished {togglePause()} }
     func resetMatch() { game = Game(seed:UInt64.random(in:1...UInt64.max),halfLength:halfLength,home:home,away:away,homeLineup:homeLineup,awayLineup:awayLineup,lockedPlayer:lockedPlayer,difficulty:difficulty); pausedMatch = false; lastTime = 0; lastPresentation = MatchPresentation(game); previousPositions = game.players.map { $0.position }; audio.startCrowd(); render() }

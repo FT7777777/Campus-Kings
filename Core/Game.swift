@@ -52,6 +52,50 @@ public struct Game {
     public private(set) var reserves: [Int:[Reserve]] = [:]
     public private(set) var playingSeconds = Array(repeating: 0.0, count: 10)
     public private(set) var substitutionCount = 0
+    public private(set) var pendingSubstitutions: [Int:String] = [:]
+    /// Read-only snapshot for the match box score. IDs are unique even in a mirror match.
+    public struct BoxScoreRow: Identifiable, Equatable {
+        public let id: String, rosterID: String?
+        public let slot: Int, name: String, number: Int, active: Bool
+        public let energy: Int, seconds: Int
+        public let stats: PlayerBox
+    }
+    public func boxScore(for team: Team) -> [BoxScoreRow] {
+        let slots = players.indices.filter { players[$0].team == team }
+        return slots.flatMap { slot -> [BoxScoreRow] in
+            func row(_ p:Player,_ stats:PlayerBox,_ seconds:Double,_ active:Bool) -> BoxScoreRow {
+                BoxScoreRow(id:"\(slot):\(p.rosterID ?? "default")",rosterID:p.rosterID,slot:slot,
+                    name:p.name.isEmpty ? "Player \(p.number)" : p.name,number:p.number,active:active,
+                    energy:Int(p.stamina*100),seconds:Int(seconds),stats:stats)
+            }
+            return [row(players[slot],playerStats[slot],playingSeconds[slot],true)] +
+                (reserves[slot] ?? []).map { row($0.player,$0.stats,$0.seconds,false) }
+        }
+    }
+    /// Queue a home-team reserve for the next possession reset. A new request
+    /// replaces the previous one at that position; live play is never interrupted.
+    @discardableResult
+    public mutating func requestSubstitution(slot:Int, rosterID:String) -> Bool {
+        guard !finished, lockedPlayer == nil, (0..<5).contains(slot),
+              reserves[slot]?.contains(where: { $0.player.rosterID == rosterID }) == true else { return false }
+        if canSubstitute {
+            pendingSubstitutions.removeValue(forKey:slot)
+            return substitute(slot:slot,rosterID:rosterID)
+        }
+        pendingSubstitutions[slot] = rosterID
+        return true
+    }
+    public mutating func cancelSubstitution(slot:Int) {
+        pendingSubstitutions.removeValue(forKey:slot)
+    }
+    private mutating func applyQueuedSubstitutions() -> Set<Int> {
+        var changed = Set<Int>()
+        for slot in pendingSubstitutions.keys.sorted() {
+            if let id = pendingSubstitutions[slot], substitute(slot:slot,rosterID:id) { changed.insert(slot) }
+        }
+        pendingSubstitutions.removeAll()
+        return changed
+    }
     private var substitutionWindow = false
     public var automaticRotations = true
     public var canSubstitute: Bool {
@@ -151,9 +195,9 @@ public struct Game {
         substitutionCount += 1
         return true
     }
-    private mutating func rotateAtStoppage() {
+    private mutating func rotateAtStoppage(excluding manualSlots:Set<Int> = []) {
         guard automaticRotations, canSubstitute else { return }
-        for slot in players.indices {
+        for slot in players.indices where !manualSlots.contains(slot) {
             guard players[slot].stamina < 0.58,
                   let candidate = reserves[slot]?.filter({ $0.player.stamina >= players[slot].stamina + 0.20 }).max(by: { $0.player.stamina < $1.player.stamina }),
                   let id = candidate.player.rosterID else { continue }
@@ -182,7 +226,8 @@ public struct Game {
         for t in Team.allCases { let f = formation(t,attacking:t == team); for i in 0..<5 { players[t.rawValue*5+i].position = f[i] } }
         offenseTeam = team; shotMeter = nil; freeThrowShooter = nil; freeThrowsRemaining = 0; sprinting = false; passCooldown = 0; possession = start; ball = players[start].position; selected = lockedPlayer ?? 0; flight = nil; lastPasser = nil; assistReceiver = nil; pendingPasser = nil; assistTime = 0; shotClock = 30; aiTimer = 0; input = .zero
         substitutionWindow = true
-        rotateAtStoppage()
+        let manuallyChanged = applyQueuedSubstitutions()
+        rotateAtStoppage(excluding:manuallyChanged)
         status = "\(teamName(team)) ball"
     }
     private mutating func changePossession(_ id: Int, message: String) {

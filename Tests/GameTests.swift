@@ -134,4 +134,43 @@ final class GameTests: XCTestCase {
         XCTAssertGreaterThan(g.secondsPlayed(for:original) ?? 0,0)
         XCTAssertEqual(g.players.count,10)
     }
+
+    func testQueuedSubstitutionWaitsForResetAndCanBeCanceled() {
+        let school = League.generate().schools[0]
+        var g = Game(home:school)
+        g.automaticRotations = false
+        let starter = g.players[0].rosterID!
+        let reserve = school.bench().first { $0.position == .pg }!.id
+        g.step(0.05)
+        XCTAssertTrue(g.requestSubstitution(slot:0,rosterID:reserve))
+        XCTAssertEqual(g.pendingSubstitutions[0],reserve)
+        XCTAssertEqual(g.players[0].rosterID,starter)
+        g.cancelSubstitution(slot:0)
+        XCTAssertTrue(g.pendingSubstitutions.isEmpty)
+        XCTAssertTrue(g.requestSubstitution(slot:0,rosterID:reserve))
+        g.registerFoul(defender:5,shooter:0,shots:1)
+        g.shoot(timing:1)
+        XCTAssertEqual(g.players[0].rosterID,reserve)
+        XCTAssertTrue(g.pendingSubstitutions.isEmpty)
+        XCTAssertEqual(g.substitutionCount,1)
+    }
+    func testBoxScoreIncludesEveryAthleteAndPreservesTotals() {
+        let league = League.generate(), home = league.schools[0], away = league.schools[1]
+        var g = Game(home:home,away:away)
+        g.automaticRotations = false
+        let starter = g.players[0].rosterID!
+        let reserve = home.bench().first { $0.position == .pg }!.id
+        g.registerFoul(defender:5,shooter:0,shots:1)
+        g.shoot(timing:1)
+        XCTAssertTrue(g.requestSubstitution(slot:0,rosterID:reserve))
+        let rows = g.boxScore(for:.home)
+        XCTAssertEqual(rows.count,home.roster.count)
+        XCTAssertEqual(rows.filter { $0.active }.count,5)
+        XCTAssertEqual(Set(rows.map(\.id)).count,rows.count)
+        XCTAssertEqual(rows.reduce(0) { $0 + $1.stats.points },g.homeScore)
+        XCTAssertEqual(rows.first { $0.rosterID == starter }?.active,false)
+        XCTAssertEqual(rows.first { $0.rosterID == reserve }?.active,true)
+        XCTAssertEqual(g.boxScore(for:.away).count,away.roster.count)
+        XCTAssertFalse(g.requestSubstitution(slot:5,rosterID:away.bench()[0].id))
+    }
 }

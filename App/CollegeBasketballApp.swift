@@ -35,6 +35,7 @@ struct GameView: View {
     @State private var stick = CGSize.zero
     @State private var shooting = false
     @State private var sprinting = false
+    @State private var showingBoxScore = false
     var body: some View {
         GeometryReader { proxy in
             let compact = proxy.size.height < 500
@@ -54,6 +55,7 @@ struct GameView: View {
                         VStack(spacing:12) {
                             Text(model.hud.finished ? "FINAL" : "PAUSED").font(.title.bold())
                             Text(model.hud.status).font(.headline)
+                            Button("Box score & rotations") { showingBoxScore = true }.buttonStyle(.bordered)
                             if !model.hud.finished { Button("Resume") { model.court.togglePause() }.buttonStyle(.borderedProminent) }
                             if onFinish == nil && onCareerFinish == nil { Button("Rematch") { model.reset(); stick = .zero; shooting = false; sprinting = false }.buttonStyle(.bordered) }
                             Button(onFinish == nil && onCareerFinish == nil ? "Return to teams" : (model.hud.finished ? "Return to hub" : "Abandon match"), action:onExit).buttonStyle(.bordered)
@@ -81,6 +83,10 @@ struct GameView: View {
                 }.padding(.horizontal,12).padding(.bottom,compact ? 2 : 10)
             }.padding(.top,4)
         }.background(Color(red:0.045,green:0.065,blue:0.10)).foregroundStyle(.white).preferredColorScheme(.dark)
+        .sheet(isPresented:$showingBoxScore) {
+            MatchBoxScore(court:model.court,homeName:model.home.name,awayName:model.away.name,
+                canManage:lockedPlayer == nil && !model.hud.finished)
+        }
         .onDisappear { model.court.stopAudio() }
         .onChange(of:model.hud.paused) { _, paused in if paused { stick = .zero; shooting = false; sprinting = false } }
         .onChange(of:model.hud.finished) { _, finished in if finished { onFinish?(model.hud.home,model.hud.away); onCareerFinish?(model.hud.home,model.hud.away,model.court.careerStats) } }
@@ -137,5 +143,68 @@ struct GameView: View {
             let divisor = max(radius,hypot(x,y)); stick = CGSize(width:x/divisor*radius,height:y/divisor*radius)
             model.court.setInput(Vec(Double(x/divisor),Double(-y/divisor)))
         }.onEnded { _ in stick = .zero; model.court.setInput(.zero) }).accessibilityLabel("Movement joystick")
+    }
+}
+
+private struct MatchBoxScore: View {
+    let court: CourtScene
+    let homeName: String, awayName: String
+    let canManage: Bool
+    @Environment(\.dismiss) private var dismiss
+    @State private var team: Team = .home
+    @State private var rows: [Game.BoxScoreRow] = []
+    @State private var pending: [Int:String] = [:]
+    @State private var feedback = ""
+    private func refresh() {
+        rows = court.boxScore(for:team)
+        pending = court.pendingSubstitutions
+    }
+    var body: some View {
+        NavigationStack {
+            VStack(alignment:.leading,spacing:8) {
+                Picker("Team",selection:$team) {
+                    Text(homeName).tag(Team.home)
+                    Text(awayName).tag(Team.away)
+                }.pickerStyle(.segmented)
+                if canManage && team == .home {
+                    Text("Select a reserve to substitute at the next possession reset. Play resumes from the pause menu.")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+                if !feedback.isEmpty { Text(feedback).font(.caption).foregroundStyle(.orange) }
+                ScrollView {
+                    LazyVStack(alignment:.leading,spacing:8) {
+                        ForEach(rows) { row in
+                            HStack {
+                                VStack(alignment:.leading,spacing:3) {
+                                    Text("#\(row.number) \(row.name)").font(.headline)
+                                    Text("\(Position.allCases[row.slot % 5].rawValue) • \(row.active ? "On court" : "Bench") • Energy \(row.energy)% • \(row.seconds/60):\(String(format:"%02d",row.seconds%60))")
+                                        .font(.caption).foregroundStyle(.secondary)
+                                    Text("PTS \(row.stats.points)   REB \(row.stats.rebounds)   AST \(row.stats.assists)   STL \(row.stats.steals)")
+                                        .font(.caption.monospacedDigit())
+                                    Text("FG \(row.stats.makes)/\(row.stats.attempts)   FT \(row.stats.freeThrowsMade)/\(row.stats.freeThrowsAttempted)   TO \(row.stats.turnovers)   PF \(row.stats.fouls)")
+                                        .font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+                                }
+                                Spacer()
+                                if canManage && team == .home && !row.active, let id = row.rosterID {
+                                    if pending[row.slot] == id {
+                                        Button("Cancel") { court.cancelSubstitution(slot:row.slot); feedback = "Request canceled."; refresh() }
+                                            .buttonStyle(.bordered)
+                                    } else {
+                                        Button("Sub in") {
+                                            let accepted = court.requestSubstitution(slot:row.slot,rosterID:id)
+                                            refresh()
+                                            feedback = accepted ? (pending[row.slot] == id ? "Substitution queued." : "Substitution made.") : "Substitution unavailable."
+                                        }.buttonStyle(.borderedProminent)
+                                    }
+                                }
+                            }.padding(8).background(.white.opacity(0.06),in:RoundedRectangle(cornerRadius:8))
+                        }
+                    }
+                }
+            }.padding().navigationTitle("Box score & rotations").navigationBarTitleDisplayMode(.inline)
+                .toolbar { ToolbarItem(placement:.confirmationAction) { Button("Done") { dismiss() } } }
+                .onAppear { refresh() }
+                .onChange(of:team) { _, _ in feedback = ""; refresh() }
+        }.preferredColorScheme(.dark)
     }
 }
