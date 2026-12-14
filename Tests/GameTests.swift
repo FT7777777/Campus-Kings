@@ -173,4 +173,51 @@ final class GameTests: XCTestCase {
         XCTAssertEqual(g.boxScore(for:.away).count,away.roster.count)
         XCTAssertFalse(g.requestSubstitution(slot:5,rosterID:away.bench()[0].id))
     }
+
+    func testFiveFoulReplacementAndNoReentryWhenBackupAvailable() {
+        let school = League.generate().schools[0]
+        var g = Game(home:school)
+        g.automaticRotations = false
+        let original = g.players[0].rosterID!
+        for _ in 0..<5 {
+            g.registerFoul(defender:0,shooter:5,shots:1)
+            for _ in 0..<23 { g.step(0.05) }
+        }
+        XCTAssertNotEqual(g.players[0].rosterID,original)
+        XCTAssertEqual(g.statistics(for:original)?.fouls,5)
+        XCTAssertFalse(g.requestSubstitution(slot:0,rosterID:original))
+        XCTAssertEqual(g.boxScore(for:.home).first { $0.rosterID == original }?.active,false)
+    }
+    func testFirstHalfFoulTroubleTriggersOptionalRotation() {
+        let school = League.generate().schools[0]
+        var g = Game(home:school)
+        let original = g.players[0].rosterID!
+        for _ in 0..<2 {
+            g.registerFoul(defender:0,shooter:5,shots:1)
+            for _ in 0..<23 { g.step(0.05) }
+        }
+        XCTAssertNotEqual(g.players[0].rosterID,original)
+        var manual = Game(home:school)
+        manual.automaticHomeRotations = false
+        for _ in 0..<2 {
+            manual.registerFoul(defender:0,shooter:5,shots:1)
+            for _ in 0..<23 { manual.step(0.05) }
+        }
+        XCTAssertEqual(manual.players[0].rosterID,original)
+    }
+    func testBenchPointsUseOriginalStarterStatus() {
+        let school = League.generate().schools[0]
+        var g = Game(home:school)
+        g.automaticRotations = false
+        let original = g.players[0].rosterID!
+        let backup = school.bench().first { $0.position == .pg }!.id
+        XCTAssertTrue(g.substitute(slot:0,rosterID:backup))
+        g.registerFoul(defender:5,shooter:0,shots:3)
+        for _ in 0..<3 { g.shoot(timing:1) }
+        XCTAssertTrue(g.substitute(slot:0,rosterID:original))
+        XCTAssertEqual(g.benchPoints(for:.home),g.homeScore)
+        XCTAssertEqual(g.starterPoints(for:.home),0)
+        XCTAssertEqual(g.boxScore(for:.home).filter { $0.started }.count,5)
+        XCTAssertEqual(g.boxScore(for:.home).first { $0.rosterID == backup }?.started,false)
+    }
 }

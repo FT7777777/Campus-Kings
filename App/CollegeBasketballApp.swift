@@ -155,9 +155,11 @@ private struct MatchBoxScore: View {
     @State private var rows: [Game.BoxScoreRow] = []
     @State private var pending: [Int:String] = [:]
     @State private var feedback = ""
+    @State private var automatic = true
     private func refresh() {
         rows = court.boxScore(for:team)
         pending = court.pendingSubstitutions
+        automatic = court.automaticHomeRotations
     }
     var body: some View {
         NavigationStack {
@@ -166,7 +168,15 @@ private struct MatchBoxScore: View {
                     Text(homeName).tag(Team.home)
                     Text(awayName).tag(Team.away)
                 }.pickerStyle(.segmented)
+                HStack {
+                    Text("Starter points: \(rows.filter { $0.started }.reduce(0) { $0 + $1.stats.points })")
+                    Spacer()
+                    Text("Bench points: \(rows.filter { !$0.started }.reduce(0) { $0 + $1.stats.points })")
+                }.font(.caption.bold())
                 if canManage && team == .home {
+                    Toggle("Automatic home rotations",isOn:Binding(get:{automatic},set:{ value in
+                        court.setAutomaticHomeRotations(value); refresh()
+                    })).font(.caption)
                     Text("Select a reserve to substitute at the next possession reset. Play resumes from the pause menu.")
                         .font(.caption).foregroundStyle(.secondary)
                 }
@@ -176,7 +186,15 @@ private struct MatchBoxScore: View {
                         ForEach(rows) { row in
                             HStack {
                                 VStack(alignment:.leading,spacing:3) {
-                                    Text("#\(row.number) \(row.name)").font(.headline)
+                                    HStack {
+                                        Text("#\(row.number) \(row.name)").font(.headline)
+                                        if row.stats.fouls >= 5 {
+                                            Text(row.active ? "5+ FOULS" : "FOULED OUT").font(.caption2.bold()).foregroundStyle(.red)
+                                        } else if row.stats.fouls >= 2 {
+                                            Text("\(row.stats.fouls) PF").font(.caption2.bold()).foregroundStyle(.orange)
+                                        }
+                                    }
+                                    Text(row.started ? "Original starter" : "Original reserve").font(.caption2).foregroundStyle(.secondary)
                                     Text("\(Position.allCases[row.slot % 5].rawValue) • \(row.active ? "On court" : "Bench") • Energy \(row.energy)% • \(row.seconds/60):\(String(format:"%02d",row.seconds%60))")
                                         .font(.caption).foregroundStyle(.secondary)
                                     Text("PTS \(row.stats.points)   REB \(row.stats.rebounds)   AST \(row.stats.assists)   STL \(row.stats.steals)")
@@ -185,7 +203,7 @@ private struct MatchBoxScore: View {
                                         .font(.caption.monospacedDigit()).foregroundStyle(.secondary)
                                 }
                                 Spacer()
-                                if canManage && team == .home && !row.active, let id = row.rosterID {
+                                if canManage && team == .home && !row.active && row.stats.fouls < 5, let id = row.rosterID {
                                     if pending[row.slot] == id {
                                         Button("Cancel") { court.cancelSubstitution(slot:row.slot); feedback = "Request canceled."; refresh() }
                                             .buttonStyle(.bordered)

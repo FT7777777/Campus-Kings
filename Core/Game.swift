@@ -52,11 +52,13 @@ public struct Game {
     public private(set) var reserves: [Int:[Reserve]] = [:]
     public private(set) var playingSeconds = Array(repeating: 0.0, count: 10)
     public private(set) var substitutionCount = 0
+    private var originalStarters: [Int:String] = [:]
+    public var automaticHomeRotations = true
     public private(set) var pendingSubstitutions: [Int:String] = [:]
     /// Read-only snapshot for the match box score. IDs are unique even in a mirror match.
     public struct BoxScoreRow: Identifiable, Equatable {
         public let id: String, rosterID: String?
-        public let slot: Int, name: String, number: Int, active: Bool
+        public let slot: Int, name: String, number: Int, active: Bool, started: Bool
         public let energy: Int, seconds: Int
         public let stats: PlayerBox
     }
@@ -66,18 +68,25 @@ public struct Game {
             func row(_ p:Player,_ stats:PlayerBox,_ seconds:Double,_ active:Bool) -> BoxScoreRow {
                 BoxScoreRow(id:"\(slot):\(p.rosterID ?? "default")",rosterID:p.rosterID,slot:slot,
                     name:p.name.isEmpty ? "Player \(p.number)" : p.name,number:p.number,active:active,
+                    started:originalStarters[slot] == p.rosterID,
                     energy:Int(p.stamina*100),seconds:Int(seconds),stats:stats)
             }
             return [row(players[slot],playerStats[slot],playingSeconds[slot],true)] +
                 (reserves[slot] ?? []).map { row($0.player,$0.stats,$0.seconds,false) }
         }
     }
+    public func benchPoints(for team:Team) -> Int {
+        boxScore(for:team).filter { !$0.started }.reduce(0) { $0 + $1.stats.points }
+    }
+    public func starterPoints(for team:Team) -> Int {
+        boxScore(for:team).filter { $0.started }.reduce(0) { $0 + $1.stats.points }
+    }
     /// Queue a home-team reserve for the next possession reset. A new request
     /// replaces the previous one at that position; live play is never interrupted.
     @discardableResult
     public mutating func requestSubstitution(slot:Int, rosterID:String) -> Bool {
         guard !finished, lockedPlayer == nil, (0..<5).contains(slot),
-              reserves[slot]?.contains(where: { $0.player.rosterID == rosterID }) == true else { return false }
+              reserves[slot]?.contains(where: { $0.player.rosterID == rosterID && $0.player.fouls < 5 }) == true else { return false }
         if canSubstitute {
             pendingSubstitutions.removeValue(forKey:slot)
             return substitute(slot:slot,rosterID:rosterID)
@@ -166,6 +175,7 @@ public struct Game {
                 let slot = team.rawValue * 5 + i
                 guard let depth = chart[pos], let starter = depth.first else { continue }
                 players[slot].rosterID = starter.id
+                originalStarters[slot] = starter.id
                 reserves[slot] = depth.dropFirst().map { athlete in
                     let offset = team == .away ? difficulty.opponentRatingOffset : 0
                     let player = Player(id:slot, team:team, number:athlete.number, position:.zero,
@@ -183,7 +193,7 @@ public struct Game {
     @discardableResult
     public mutating func substitute(slot:Int, rosterID:String) -> Bool {
         guard canSubstitute, players.indices.contains(slot), var depth = reserves[slot],
-              let index = depth.firstIndex(where: { $0.player.rosterID == rosterID }) else { return false }
+              let index = depth.firstIndex(where: { $0.player.rosterID == rosterID && $0.player.fouls < 5 }) else { return false }
         let outgoing = Reserve(player:players[slot],stats:playerStats[slot],seconds:playingSeconds[slot])
         var incoming = depth[index]
         incoming.player.position = outgoing.player.position
@@ -196,12 +206,30 @@ public struct Game {
         return true
     }
     private mutating func rotateAtStoppage(excluding manualSlots:Set<Int> = []) {
-        guard automaticRotations, canSubstitute else { return }
+        guard canSubstitute else { return }
         for slot in players.indices where !manualSlots.contains(slot) {
-            guard players[slot].stamina < 0.58,
-                  let candidate = reserves[slot]?.filter({ $0.player.stamina >= players[slot].stamina + 0.20 }).max(by: { $0.player.stamina < $1.player.stamina }),
-                  let id = candidate.player.rosterID else { continue }
-            substitute(slot:slot,rosterID:id)
+            let outgoing = players[slot]
+            let eligible = (reserves[slot] ?? []).filter { $0.player.fouls < 5 }
+            // Mandatory replacement when a same-position reserve is eligible.
+            // An exhausted position is retained until cross-position rotations exist.
+            if outgoing.fouls >= 5 {
+                if let id = eligible.max(by: { $0.player.stamina < $1.player.stamina })?.player.rosterID {
+                    substitute(slot:slot,rosterID:id)
+                }
+                continue
+            }
+            guard automaticRotations, outgoing.team == .away || automaticHomeRotations else { continue }
+            let foulTrouble = outgoing.fouls >= (half == 1 ? 2 : 4)
+            let options = eligible.filter {
+                if foulTrouble && $0.player.fouls < outgoing.fouls && $0.player.stamina >= 0.45 { return true }
+                return outgoing.stamina < 0.58 && $0.player.stamina >= outgoing.stamina + 0.20
+            }
+            if let id = options.max(by: { a,b in
+                if foulTrouble && a.player.fouls != b.player.fouls { return a.player.fouls > b.player.fouls }
+                return a.player.stamina < b.player.stamina
+            })?.player.rosterID {
+                substitute(slot:slot,rosterID:id)
+            }
         }
     }
     public func statistics(for rosterID:String) -> PlayerBox? {

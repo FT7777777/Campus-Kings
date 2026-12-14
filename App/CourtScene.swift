@@ -147,6 +147,11 @@ final class CourtScene: SKScene {
     func togglePause() { guard !game.finished else {return}; pausedMatch.toggle(); if pausedMatch { audio.stop() } else { audio.startCrowd() }; game.input = .zero; game.sprinting = false; game.cancelShot(); lastTime = 0; render() }
     func boxScore(for team:Team) -> [Game.BoxScoreRow] { game.boxScore(for:team) }
     var pendingSubstitutions: [Int:String] { game.pendingSubstitutions }
+    var automaticHomeRotations: Bool { game.automaticHomeRotations }
+    func setAutomaticHomeRotations(_ enabled:Bool) {
+        guard pausedMatch, !game.finished, !game.isPlayerLocked else { return }
+        game.automaticHomeRotations = enabled
+    }
     func requestSubstitution(slot:Int,rosterID:String) -> Bool {
         guard pausedMatch else { return false }
         let accepted = game.requestSubstitution(slot:slot,rosterID:rosterID)
