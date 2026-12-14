@@ -473,4 +473,46 @@ final class DynastyTests: XCTestCase {
         XCTAssertFalse(d.medicalRedshirt("unknown"))
         XCTAssertTrue(d.season.medicalRedshirts.isEmpty)
     }
+
+    func testMedicalStaffHiringAndRehabilitation() throws {
+        var d = Dynasty(league:league,user:"NBR",seed:17,injuriesEnabled:true)
+        let trainer = try XCTUnwrap(d.assistantCandidates(for:.medical).last)
+        XCTAssertTrue(d.hireAssistant(trainer.id,role:.medical))
+        XCTAssertEqual(d.assistantSpending,140)
+        XCTAssertEqual(d.medicalTier,3)
+        XCTAssertEqual(d.season.injuryRiskPercent,9)
+        XCTAssertEqual(d.season.rehabilitationBonus,2)
+        XCTAssertEqual(d,try Dynasty.loadSave(JSONEncoder().encode(d)))
+        XCTAssertTrue(d.releaseAssistant(.medical))
+        XCTAssertEqual(d.season.injuryRiskPercent,12)
+        XCTAssertEqual(d.season.rehabilitationBonus,0)
+        XCTAssertTrue(d.hireAssistant(trainer.id,role:.medical))
+        d.advanceRound()
+        XCTAssertFalse(d.releaseAssistant(.medical))
+        d.finishSeason()
+        XCTAssertTrue(d.advanceYear())
+        XCTAssertEqual(d.season.medicalStaffTier,3)
+        XCTAssertEqual(d,try Dynasty.loadSave(JSONEncoder().encode(d)))
+    }
+    func testMedicalStaffReducesOrdinaryInjuryBurden() throws {
+        var normalCount = 0, trainedCount = 0, normalAbsence = 0, trainedAbsence = 0
+        for seed in 1...8 {
+            var baseline = Season(league:league,user:"NBR",seed:UInt64(seed),injuriesEnabled:true)
+            var trained = baseline
+            trained.configureMedicalStaff(tier:3)
+            for _ in 0..<26 { baseline.simulateRound(); trained.simulateRound() }
+            let ordinary = (baseline.injuryHistory ?? []).filter { $0.schoolID == baseline.user && $0.type != .majorKnee }
+            let improved = (trained.injuryHistory ?? []).filter { $0.schoolID == trained.user && $0.type != .majorKnee }
+            normalCount += ordinary.count
+            trainedCount += improved.count
+            normalAbsence += ordinary.reduce(0) { $0+$1.returnRound-$1.injuredRound-1 }
+            trainedAbsence += improved.reduce(0) { $0+$1.returnRound-$1.injuredRound-1 }
+            XCTAssertTrue((trained.injuryHistory ?? []).filter { $0.type == .majorKnee }.allSatisfy { $0.returnRound == 38 })
+        }
+        XCTAssertGreaterThan(normalCount,0)
+        XCTAssertLessThanOrEqual(trainedCount,normalCount)
+        XCTAssertLessThan(trainedAbsence,normalAbsence)
+        let disabled = Dynasty(league:league,user:"NBR",seed:17)
+        XCTAssertTrue(disabled.assistantCandidates(for:.medical).isEmpty)
+    }
 }

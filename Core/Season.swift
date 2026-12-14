@@ -81,6 +81,13 @@ public struct Season: Codable, Equatable {
         return true
     }
     public var injuriesAreEnabled: Bool { injuriesEnabled == true }
+    public private(set) var medicalStaffTier: Int? = nil
+    public var injuryRiskPercent: Int { 12 - (medicalStaffTier ?? 0) }
+    public var rehabilitationBonus: Int { (medicalStaffTier ?? 0) >= 3 ? 2 : (medicalStaffTier ?? 0) > 0 ? 1 : 0 }
+    mutating func configureMedicalStaff(tier:Int) {
+        guard canEditRedshirts else { return }
+        medicalStaffTier = injuriesAreEnabled && (1...3).contains(tier) ? tier : nil
+    }
     public func activeInjuries(for schoolID:String) -> [PlayerInjury] {
         guard phase != .complete else { return [] }
         return (injuryHistory ?? []).filter { $0.schoolID == schoolID && $0.injuredRound < round && round < $0.returnRound }
@@ -101,7 +108,7 @@ public struct Season: Codable, Equatable {
         let participants = Set(played.flatMap { [$0.home,$0.away] })
         for team in league.schools where participants.contains(team.id) {
             var rng = SeasonRNG(state:team.id.utf8.reduce(seed &+ UInt64(round) &* 503) { ($0 ^ UInt64($1)) &* 1099511628211 })
-            guard rng.int(1...100) <= 12 else { continue }
+            guard rng.int(1...100) <= (team.id == user ? injuryRiskPercent : 12) else { continue }
             let healthy = availableSchool(team.id)?.roster ?? []
             // Never remove the final available player at a position.
             let candidates = healthy.filter { player in healthy.filter { $0.position == player.position }.count > 1 }
@@ -109,7 +116,8 @@ public struct Season: Codable, Equatable {
             let player = candidates[rng.int(0...(candidates.count-1))]
             let types: [InjuryType] = [.ankle,.knee,.wrist,.muscle]
             let ordinaryType = types[rng.int(0...(types.count-1))]
-            let ordinaryReturn = round+1+rng.int(1...5)
+            let ordinaryDuration = rng.int(1...5)
+            let ordinaryReturn = round+1+max(1,ordinaryDuration-(team.id == user ? rehabilitationBonus : 0))
             // Keep the ordinary-injury RNG sequence stable; a small fraction
             // of early injuries instead end the player's season.
             let major = round <= 7 && rng.int(1...100) <= 10
@@ -380,6 +388,7 @@ extension Season {
         guard league.school(user) != nil, (1...lastRound).contains(round), games.count <= maximumGames,
               Set(games.map(\.id)).count == games.count else { throw SaveValidationError.invalid }
         let schoolIDs = Set(league.schools.map(\.id))
+        guard medicalStaffTier.map({ injuriesAreEnabled && (1...3).contains($0) }) ?? true else { throw SaveValidationError.invalid }
         if !redshirts.isEmpty {
             guard let school = league.school(user), redshirts.isSubset(of:Set(school.roster.filter { $0.year != .senior }.map(\.id))) else { throw SaveValidationError.invalid }
             let eligible = school.roster.filter { !redshirts.contains($0.id) }

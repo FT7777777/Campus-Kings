@@ -59,6 +59,7 @@ public enum CoachStanding: String, Codable, Equatable {
 }
 public enum AssistantRole: String, CaseIterable, Codable {
     case recruiting = "Recruiting coordinator", development = "Player development", scouting = "Scouting coordinator"
+    case medical = "Athletic trainer"
 }
 public struct AssistantCoach: Identifiable, Codable, Equatable {
     public let id: String, name: String, role: AssistantRole
@@ -157,15 +158,20 @@ public struct Dynasty: Codable, Equatable {
         guard let staff = assistant(for:.scouting) else { return 5 }
         return max(2,5-max(1,(staff.skill-35)/20))
     }
+    public var medicalTier: Int {
+        guard season.injuriesAreEnabled, let trainer = assistant(for:.medical) else { return 0 }
+        return trainer.skill >= 85 ? 3 : trainer.skill >= 65 ? 2 : 1
+    }
     public func assistantCandidates(for role:AssistantRole) -> [AssistantCoach] {
-        let first = ["Jordan","Cameron","Morgan","Riley","Taylor","Avery","Parker","Casey","Quinn"]
-        let last = ["Bennett","Hayes","Carter","Ellis","Grant","Brooks","Mills","Reed","Warren"]
+        if role == .medical && !season.injuriesAreEnabled { return [] }
+        let first = ["Jordan","Cameron","Morgan","Riley","Taylor","Avery","Parker","Casey","Quinn","Drew","Robin","Blair"]
+        let last = ["Bennett","Hayes","Carter","Ellis","Grant","Brooks","Mills","Reed","Warren","Foster","Shaw","Lane"]
         let roleIndex = AssistantRole.allCases.firstIndex(of:role) ?? 0
         let code = season.user.utf8.reduce(seed &+ UInt64(year)) { ($0 ^ UInt64($1)) &* 1099511628211 }
         return (0..<3).map { tier in
             let index = roleIndex*3+tier
-            let firstName = first[(Int(code % 9)+index)%9]
-            let lastName = last[(Int((code >> 8) % 9)+index*2)%9]
+            let firstName = role == .medical ? first[9+tier] : first[(Int(code % 9)+index)%9]
+            let lastName = role == .medical ? last[9+tier] : last[(Int((code >> 8) % 9)+index*2)%9]
             let skill = [48,68,85][tier] + Int((code >> (index*3))%5)
             return AssistantCoach(id:"A-\(year)-\(season.user)-\(roleIndex)-\(tier)",name:firstName+" "+lastName,
                 role:role,salaryThousands:[60,100,140][tier],hiredYear:year,skill:skill)
@@ -177,11 +183,13 @@ public struct Dynasty: Codable, Equatable {
               candidate.salaryThousands <= assistantFunds else { return false }
         if assistants == nil { assistants = [] }
         assistants?.append(candidate)
+        if role == .medical { season.configureMedicalStaff(tier:medicalTier) }
         return true
     }
     @discardableResult public mutating func releaseAssistant(_ role:AssistantRole) -> Bool {
         guard canManageStaff, assistant(for:role) != nil else { return false }
         assistants?.removeAll { $0.role == role }
+        if role == .medical { season.configureMedicalStaff(tier:0) }
         return true
     }
     public var regularSeasonWins: Int { season.records(regularOnly:true)[season.user]?.wins ?? 0 }
@@ -617,7 +625,7 @@ public struct Dynasty: Codable, Equatable {
             assistants = staff
         }
         history.append(DynastyYear(year:year,wins:r.wins,losses:r.losses,champion:champion,conferenceChampion:conferenceChamps.contains(user),prestige:newLeague.school(user)!.prestige,graduates:old.roster.filter{$0.year == .senior}.map(\.name),signed:signed,missed:missed,walkOns:walkOns,marketReport:market == nil ? nil : report,recruitingRank:lastRecruitingRank,coachReview:review,redshirtedPlayers:redshirted.isEmpty ? nil : old.roster.filter { redshirted.contains($0.id) }.map(\.name),medicalRedshirtedPlayers:season.medicalRedshirts.isEmpty ? nil : old.roster.filter { season.medicalRedshirts.contains($0.id) }.map(\.name)))
-        year += 1; season = Season(league:newLeague,user:user,seed:seed &+ UInt64(year),injuriesEnabled:season.injuriesAreEnabled); recruits = Self.makeClass(league:newLeague,year:year,seed:seed,user:user); board = [:]; points = 100; market = nil; return true
+        year += 1; season = Season(league:newLeague,user:user,seed:seed &+ UInt64(year),injuriesEnabled:season.injuriesAreEnabled); season.configureMedicalStaff(tier:medicalTier); recruits = Self.makeClass(league:newLeague,year:year,seed:seed,user:user); board = [:]; points = 100; market = nil; return true
     }
     private static func copy(_ p:Prospect,year:ClassYear,number:Int,growth:Int) -> Prospect {
         Prospect(id:p.id,name:p.name,number:number,position:p.position,year:year,height:p.height,shooting:min(99,p.shooting+growth),speed:min(99,p.speed+growth),defense:min(99,p.defense+growth),potential:p.potential)
@@ -705,6 +713,7 @@ extension Dynasty {
                   }
               }) ?? true,
               (!value.needsCoachingJob || (value.season.round == 1 && value.season.phase == .regular && !value.availableCoachingOffers.isEmpty && value.history.last?.coachReview?.standing == .dismissed)),
+              (value.season.medicalStaffTier ?? 0) == value.medicalTier,
               value.assistants.map({ staff in
                   staff.count <= AssistantRole.allCases.count && Set(staff.map(\.role)).count == staff.count
                   && Set(staff.map(\.id)).count == staff.count

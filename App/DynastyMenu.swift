@@ -122,7 +122,7 @@ struct DynastyMenu: View {
             Text("Annual staff budget: $\(d.assistantSpending)K / $\(Dynasty.assistantBudget)K").font(.subheadline.bold())
             ProgressView(value:Double(d.assistantSpending),total:Double(Dynasty.assistantBudget)).tint(.orange)
             Text("Hire or release assistants in preseason before playing or recruiting. Skills improve after each completed season. Assistant hires reset when you change universities.").font(.caption2).foregroundStyle(.secondary)
-            ForEach(AssistantRole.allCases,id:\.self) { role in
+            ForEach(AssistantRole.allCases.filter { $0 != .medical || d.season.injuriesAreEnabled },id:\.self) { role in
                 VStack(alignment:.leading,spacing:5) {
                     Text(role.rawValue).font(.subheadline.bold()).foregroundStyle(.orange)
                     if let coach = d.assistant(for:role) {
@@ -151,6 +151,7 @@ struct DynastyMenu: View {
                     case .recruiting: Text("Recruiting bonus: +\(d.recruitingStaffBonus) interest").font(.caption2)
                     case .development: Text("Offseason player growth bonus: +\(d.developmentStaffBonus)").font(.caption2)
                     case .scouting: Text("Initial scouting uncertainty: ±\(d.scoutingStaffRadius)").font(.caption2)
+                    case .medical: Text("Round injury risk: \(d.season.injuryRiskPercent)% • Ordinary recovery shortened by up to \(d.season.rehabilitationBonus) rounds").font(.caption2)
                     }
                 }.padding(8).background(.white.opacity(0.06),in:RoundedRectangle(cornerRadius:6))
             }
