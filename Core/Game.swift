@@ -63,6 +63,43 @@ public struct Game {
     public private(set) var substitutionCount = 0
     private var originalStarters: [Int:String] = [:]
     public var automaticHomeRotations = true
+    public private(set) var homeTimeoutsRemaining = 4
+    public private(set) var timeoutActive = false
+    public var canCallTimeout: Bool {
+        guard !finished, !timeoutActive, lockedPlayer == nil, homeTimeoutsRemaining > 0,
+              gameClock > 0, shotClock > 0, flight == nil, freeThrowShooter == nil,
+              shotMeter == nil, let p = possession else { return false }
+        return players[p].team == .home
+    }
+    /// A charged coaching stoppage, not the ordinary pause menu.
+    @discardableResult public mutating func callTimeout() -> Bool {
+        guard canCallTimeout else { return false }
+        homeTimeoutsRemaining -= 1
+        timeoutActive = true
+        screen = nil; trapTimer = 0
+        input = .zero; sprinting = false
+        for i in players.indices {
+            players[i].stamina = min(1,players[i].stamina+0.22)
+        }
+        for slot in Array(reserves.keys) {
+            if var depth = reserves[slot] {
+                for i in depth.indices { depth[i].player.stamina = min(1,depth[i].player.stamina+0.22) }
+                reserves[slot] = depth
+            }
+        }
+        substitutionWindow = true
+        let changed = applyQueuedSubstitutions()
+        rotateAtStoppage(excluding:changed)
+        status = "Timeout • " + homeName
+        return true
+    }
+    @discardableResult public mutating func endTimeout() -> Bool {
+        guard timeoutActive else { return false }
+        timeoutActive = false
+        substitutionWindow = true
+        status = homeName + " ball"
+        return true
+    }
     public private(set) var homeOffense: OffensivePlaybook = .balanced
     public private(set) var homeDefense: DefensivePlaybook = .man
     private struct ScreenAction {
@@ -202,8 +239,8 @@ public struct Game {
     private var lastPasser: Int? = nil, assistReceiver: Int? = nil
     private var assistTime = 0.0
     private var pendingPasser: Int? = nil
-    public var canShoot: Bool { !finished && (isHomeFreeThrow || (freeThrowShooter == nil && flight == nil && possession.map { players[$0].team == .home && (lockedPlayer == nil || $0 == lockedPlayer) } == true)) }
-    public var canPass: Bool { !finished && freeThrowShooter == nil && shotMeter == nil && flight == nil && possession.map { players[$0].team == .home } == true }
+    public var canShoot: Bool { !finished && !timeoutActive && (isHomeFreeThrow || (freeThrowShooter == nil && flight == nil && possession.map { players[$0].team == .home && (lockedPlayer == nil || $0 == lockedPlayer) } == true)) }
+    public var canPass: Bool { !finished && !timeoutActive && freeThrowShooter == nil && shotMeter == nil && flight == nil && possession.map { players[$0].team == .home } == true }
     public var isPlayerLocked: Bool { lockedPlayer != nil }
     public private(set) var homeScore = 0, awayScore = 0
     public private(set) var half = 1
@@ -411,14 +448,14 @@ public struct Game {
         aiTimer = 0; status = message
     }
     public mutating func switchPlayer() {
-        guard lockedPlayer == nil, !finished, freeThrowShooter == nil, offenseTeam == .away else { return }
+        guard lockedPlayer == nil, !finished, !timeoutActive, freeThrowShooter == nil, offenseTeam == .away else { return }
         if let p = possession {
             let choices = players.filter { $0.team == .home && $0.id != selected }
             selected = choices.min { $0.position.distance(players[p].position) < $1.position.distance(players[p].position) }?.id ?? selected
         } else { selected = (selected+1)%5 }
     }
     public mutating func pass() {
-        guard !finished, freeThrowShooter == nil, shotMeter == nil, let p = possession, players[p].team == .home, flight == nil else { return }
+        guard !finished, !timeoutActive, freeThrowShooter == nil, shotMeter == nil, let p = possession, players[p].team == .home, flight == nil else { return }
         if let lockedPlayer, p != lockedPlayer { startPass(p,lockedPlayer); return }
         let candidates = players.filter { $0.team == .home && $0.id != p }
         let direction = input.length > 0.15 ? input.unit : (Team.home.hoop-players[p].position).unit
@@ -504,7 +541,7 @@ public struct Game {
         status = made ? "Free throw made" : "Free throw missed"
     }
     public mutating func defend() {
-        guard !finished, freeThrowShooter == nil, stealCooldown <= 0, let p = possession, players[p].team == .away else { return }
+        guard !finished, !timeoutActive, freeThrowShooter == nil, stealCooldown <= 0, let p = possession, players[p].team == .away else { return }
         stealCooldown = 0.9
         if players[selected].position.distance(players[p].position) < 48 {
             let roll = random()
@@ -518,7 +555,7 @@ public struct Game {
         players[id].position = (players[id].position+delta.unit*step).bounded()
     }
     public mutating func step(_ raw:Double) {
-        guard !finished, raw.isFinite, raw > 0 else { return }
+        guard !finished, !timeoutActive, raw.isFinite, raw > 0 else { return }
         let dt = min(0.05,raw)
         substitutionWindow = false
         if let meter = shotMeter { shotMeter = min(1,meter + dt/0.85) }

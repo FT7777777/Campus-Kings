@@ -324,4 +324,70 @@ final class GameTests: XCTestCase {
         XCTAssertTrue(g.setPlaybook(offense:.balanced,defense:.man))
         XCTAssertTrue(g.pressTrapSlots(handler:5,position:Vec(800,60)).isEmpty)
     }
+
+    func testTimeoutFreezesClocksAndRecoversEnergy() {
+        var g = Game(seed:17)
+        g.input = Vec(0,1); g.sprinting = true
+        for _ in 0..<35 { g.step(0.05) }
+        let energy = g.players[g.selected].stamina
+        let clock = g.gameClock, shot = g.shotClock, possession = g.possession
+        let score = g.homeScore
+        XCTAssertTrue(g.callTimeout())
+        XCTAssertEqual(g.homeTimeoutsRemaining,3)
+        XCTAssertTrue(g.timeoutActive)
+        XCTAssertGreaterThan(g.players[g.selected].stamina,energy)
+        XCTAssertFalse(g.callTimeout())
+        XCTAssertFalse(g.canPass)
+        XCTAssertFalse(g.canShoot)
+        g.pass(); g.shoot(); g.defend()
+        for _ in 0..<60 { g.step(0.05) }
+        XCTAssertEqual(g.gameClock,clock)
+        XCTAssertEqual(g.shotClock,shot)
+        XCTAssertEqual(g.possession,possession)
+        XCTAssertEqual(g.homeScore,score)
+        XCTAssertTrue(g.setPlaybook(offense:.highLow,defense:.zone))
+        XCTAssertTrue(g.endTimeout())
+        XCTAssertFalse(g.timeoutActive)
+        g.step(0.05)
+        XCTAssertLessThan(g.gameClock,clock)
+        XCTAssertLessThan(g.shotClock,shot)
+    }
+    func testTimeoutBudgetAndEligibility() {
+        var g = Game()
+        for remaining in stride(from:3,through:0,by:-1) {
+            XCTAssertTrue(g.callTimeout())
+            XCTAssertEqual(g.homeTimeoutsRemaining,remaining)
+            XCTAssertTrue(g.endTimeout())
+        }
+        XCTAssertFalse(g.callTimeout())
+        XCTAssertFalse(g.endTimeout())
+        var career = Game(lockedPlayer:0)
+        XCTAssertFalse(career.callTimeout())
+        var passing = Game()
+        passing.pass()
+        XCTAssertFalse(passing.callTimeout())
+        var defense = Game(halfLength:2)
+        for _ in 0..<41 { defense.step(0.05) }
+        XCTAssertEqual(defense.possession,5)
+        XCTAssertFalse(defense.callTimeout())
+        var freeThrow = Game()
+        freeThrow.registerFoul(defender:5,shooter:0,shots:2)
+        XCTAssertFalse(freeThrow.callTimeout())
+    }
+    func testTimeoutEnablesImmediateSubstitution() throws {
+        let league = League.generate()
+        let home = league.schools[0], away = league.schools[1]
+        var g = Game(home:home,away:away)
+        g.automaticHomeRotations = false
+        let slot = try XCTUnwrap((0..<5).first { !(g.reserves[$0] ?? []).isEmpty })
+        let reserve = try XCTUnwrap(g.reserves[slot]?.first?.player.rosterID)
+        g.step(0.05)
+        XCTAssertFalse(g.canSubstitute)
+        XCTAssertTrue(g.callTimeout())
+        XCTAssertTrue(g.canSubstitute)
+        XCTAssertTrue(g.requestSubstitution(slot:slot,rosterID:reserve))
+        XCTAssertEqual(g.players[slot].rosterID,reserve)
+        XCTAssertTrue(g.endTimeout())
+        XCTAssertEqual(g.homeTimeoutsRemaining,3)
+    }
 }

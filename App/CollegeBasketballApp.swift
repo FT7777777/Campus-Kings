@@ -24,6 +24,7 @@ struct HUD: Equatable {
     var careerStats = PlayerBox(), requestPass = false
     var canCallScreen = false, canRollPass = false
     var screenPhase: ScreenPhase? = nil
+    var homeTimeouts = 4, timeoutActive = false, canCallTimeout = true
     var clock: String { String(format: "%d:%02d",seconds/60,seconds%60) }
     var period: String { half <= 2 ? "H\(half)" : "OT\(half-2)" }
 }
@@ -51,19 +52,29 @@ struct GameView: View {
                         Text(model.hud.freeThrows > 0 ? "FT \(model.hud.freeThrows) LEFT" : "SHOT \(model.hud.shot)").font(.system(.caption,design:.monospaced)).foregroundStyle(model.hud.shot <= 5 ? Color.red : Color.orange)
                     }.frame(maxWidth: .infinity)
                     teamScore(model.away.name.uppercased(),model.hud.away,Color(teamHex:model.away.primary))
+                    if lockedPlayer == nil {
+                        Button { model.court.callTimeout() } label: {
+                            VStack(spacing:2) {
+                                Text("TIMEOUT").font(.system(size:9,weight:.heavy))
+                                Text("\(model.hud.homeTimeouts)").font(.headline.monospacedDigit())
+                            }.frame(minWidth:54,minHeight:44)
+                        }.buttonStyle(.bordered).disabled(!model.hud.canCallTimeout || model.hud.finished)
+                        .accessibilityLabel("Call timeout, \(model.hud.homeTimeouts) remaining")
+                    }
                     Button { model.court.togglePause() } label: { Image(systemName: model.hud.paused ? "play.fill" : "pause.fill").frame(width:44,height:44) }.accessibilityLabel(model.hud.paused ? "Resume" : "Pause")
                 }.padding(.horizontal,12)
                 ZStack {
                     SpriteView(scene:model.court,options:[.ignoresSiblingOrder]).frame(maxWidth:.infinity,maxHeight:.infinity)
                     if model.hud.paused || model.hud.finished {
                         VStack(spacing:12) {
-                            Text(model.hud.finished ? "FINAL" : "PAUSED").font(.title.bold())
+                            Text(model.hud.finished ? "FINAL" : model.hud.timeoutActive ? "TEAM TIMEOUT" : "PAUSED").font(.title.bold())
                             Text(model.hud.status).font(.headline)
+                            if model.hud.timeoutActive { Text("Energy recovered • \(model.hud.homeTimeouts) timeouts left • Set rotations and tactics").font(.caption).foregroundStyle(.orange) }
                             HStack {
                                 Button("Box score & rotations") { showingBoxScore = true }.buttonStyle(.bordered)
                                 if lockedPlayer == nil && !model.hud.finished { Button("Playbook") { showingPlaybook = true }.buttonStyle(.bordered) }
                             }
-                            if !model.hud.finished { Button("Resume") { model.court.togglePause() }.buttonStyle(.borderedProminent) }
+                            if !model.hud.finished { Button(model.hud.timeoutActive ? "End timeout" : "Resume") { model.court.togglePause() }.buttonStyle(.borderedProminent) }
                             if onFinish == nil && onBoxFinish == nil && onCareerFinish == nil { Button("Rematch") { model.reset(); stick = .zero; shooting = false; sprinting = false }.buttonStyle(.bordered) }
                             Button(onFinish == nil && onBoxFinish == nil && onCareerFinish == nil ? "Return to teams" : (model.hud.finished ? "Return to hub" : "Abandon match"), action:onExit).buttonStyle(.bordered)
                         }.padding(24).background(.black.opacity(0.86),in:RoundedRectangle(cornerRadius:16))
