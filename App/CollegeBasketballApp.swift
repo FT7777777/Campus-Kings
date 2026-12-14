@@ -1,0 +1,141 @@
+import UIKit
+import SwiftUI
+import SpriteKit
+
+@main struct CampusKingsApp: App {
+    var body: some Scene { WindowGroup { LeagueMenu() } }
+}
+
+final class MatchController: ObservableObject {
+    @Published var hud = HUD()
+    let court: CourtScene
+    let home: School, away: School
+    let leftHanded: Bool
+    init(home: School, away: School, settings: ExhibitionSettings, halfLength: Double = 120, lockedPlayer: Int? = nil) { self.home = home; self.away = away; leftHanded = settings.leftHanded ?? false; court = CourtScene(size: CGSize(width: 940,height: 500), home: home, away: away, homeLineup: settings.depthCharts[home.id] ?? [:], awayLineup: settings.depthCharts[away.id] ?? [:], halfLength: halfLength, lockedPlayer:lockedPlayer, difficulty:settings.difficulty ?? .standard, courtStyle:settings.courtStyle ?? .classic, settings:settings); hud.seconds = Int(halfLength); hud.status = "\(home.name) ball"; court.scaleMode = .aspectFit; court.onHUD = { [weak self] value in self?.hud = value } }
+    func reset() { court.resetMatch() }
+}
+struct HUD: Equatable {
+    var home = 0, away = 0, half = 1, seconds = 120, shot = 30, makes = 0, attempts = 0, turnovers = 0
+    var status = "Northbridge ball", offense = true, finished = false, paused = false
+    var stamina = 100, homeFouls = 0, awayFouls = 0, freeThrows = 0, ftMade = 0, ftAttempts = 0, steals = 0
+    var meter: Double? = nil
+    var feedback = ""
+    var canShoot = true, canPass = true, canDefend = false
+    var careerStats = PlayerBox(), requestPass = false
+    var clock: String { String(format: "%d:%02d",seconds/60,seconds%60) }
+    var period: String { half <= 2 ? "H\(half)" : "OT\(half-2)" }
+}
+struct GameView: View {
+    @StateObject private var model: MatchController
+    let onExit: () -> Void
+    let onFinish: ((Int,Int) -> Void)?
+    let onCareerFinish: ((Int,Int,PlayerBox) -> Void)?
+    let lockedPlayer: Int?
+    init(home: School, away: School, settings: ExhibitionSettings, halfLength: Double = 120, onFinish: ((Int,Int) -> Void)? = nil, lockedPlayer: Int? = nil, onCareerFinish: ((Int,Int,PlayerBox) -> Void)? = nil, onExit: @escaping () -> Void) { _model = StateObject(wrappedValue: MatchController(home: home, away: away, settings: settings, halfLength: halfLength, lockedPlayer:lockedPlayer)); self.onExit = onExit; self.onFinish = onFinish; self.lockedPlayer = lockedPlayer; self.onCareerFinish = onCareerFinish }
+    @State private var stick = CGSize.zero
+    @State private var shooting = false
+    @State private var sprinting = false
+    var body: some View {
+        GeometryReader { proxy in
+            let compact = proxy.size.height < 500
+            VStack(spacing: compact ? 4 : 10) {
+                HStack(spacing: 12) {
+                    teamScore(model.home.name.uppercased(),model.hud.home,Color(teamHex:model.home.primary))
+                    VStack(spacing: 2) {
+                        Text("\(model.hud.period)  •  \(model.hud.clock)").font(.system(.headline,design:.monospaced)).bold()
+                        Text(model.hud.freeThrows > 0 ? "FT \(model.hud.freeThrows) LEFT" : "SHOT \(model.hud.shot)").font(.system(.caption,design:.monospaced)).foregroundStyle(model.hud.shot <= 5 ? Color.red : Color.orange)
+                    }.frame(maxWidth: .infinity)
+                    teamScore(model.away.name.uppercased(),model.hud.away,Color(teamHex:model.away.primary))
+                    Button { model.court.togglePause() } label: { Image(systemName: model.hud.paused ? "play.fill" : "pause.fill").frame(width:44,height:44) }.accessibilityLabel(model.hud.paused ? "Resume" : "Pause")
+                }.padding(.horizontal,12)
+                ZStack {
+                    SpriteView(scene:model.court,options:[.ignoresSiblingOrder]).frame(maxWidth:.infinity,maxHeight:.infinity)
+                    if model.hud.paused || model.hud.finished {
+                        VStack(spacing:12) {
+                            Text(model.hud.finished ? "FINAL" : "PAUSED").font(.title.bold())
+                            Text(model.hud.status).font(.headline)
+                            if !model.hud.finished { Button("Resume") { model.court.togglePause() }.buttonStyle(.borderedProminent) }
+                            if onFinish == nil && onCareerFinish == nil { Button("Rematch") { model.reset(); stick = .zero; shooting = false; sprinting = false }.buttonStyle(.bordered) }
+                            Button(onFinish == nil && onCareerFinish == nil ? "Return to teams" : (model.hud.finished ? "Return to hub" : "Abandon match"), action:onExit).buttonStyle(.bordered)
+                        }.padding(24).background(.black.opacity(0.86),in:RoundedRectangle(cornerRadius:16))
+                    }
+                }.clipShape(RoundedRectangle(cornerRadius:8)).padding(.horizontal,8)
+                HStack(spacing: 10) {
+                    if !model.leftHanded { joystick(size:compact ? 76 : 106); sprintControl } else { actionControls }
+                    VStack(alignment:.leading,spacing:4) {
+                        Text(model.hud.status).font(.caption.bold()).lineLimit(2)
+                        if lockedPlayer != nil { Text("PTS \(model.hud.careerStats.points)  REB \(model.hud.careerStats.rebounds)  AST \(model.hud.careerStats.assists)  STL \(model.hud.careerStats.steals)").font(.system(size:10,design:.monospaced)).foregroundStyle(.orange) }; Text("FG \(model.hud.makes)/\(model.hud.attempts)  FT \(model.hud.ftMade)/\(model.hud.ftAttempts)  TO \(model.hud.turnovers)").font(.system(size:10,design:.monospaced)).foregroundStyle(.secondary)
+                        Text("FOULS \(model.hud.homeFouls)–\(model.hud.awayFouls)   ENERGY \(model.hud.stamina)%").font(.system(size:10,design:.monospaced)).foregroundStyle(.secondary)
+                        if let meter = model.hud.meter {
+                            GeometryReader { g in
+                                ZStack(alignment:.leading) {
+                                    Capsule().fill(.white.opacity(0.14))
+                                    Capsule().fill(.orange).frame(width:g.size.width*CGFloat(meter))
+                                    Rectangle().fill(.green).frame(width:4).offset(x:g.size.width*0.68-2)
+                                }
+                            }.frame(height:7).accessibilityLabel("Shot timing meter")
+                        } else if !model.hud.feedback.isEmpty { Text(model.hud.feedback).font(.caption2).foregroundStyle(.orange).lineLimit(1) }
+                        if !compact { Text("Hold SHOOT, release at green • Hold sprint to run").font(.caption2).foregroundStyle(.secondary) }
+                    }.frame(maxWidth:.infinity,alignment:.leading)
+                    if model.leftHanded { sprintControl; joystick(size:compact ? 76 : 106) } else { actionControls }
+                }.padding(.horizontal,12).padding(.bottom,compact ? 2 : 10)
+            }.padding(.top,4)
+        }.background(Color(red:0.045,green:0.065,blue:0.10)).foregroundStyle(.white).preferredColorScheme(.dark)
+        .onDisappear { model.court.stopAudio() }
+        .onChange(of:model.hud.paused) { _, paused in if paused { stick = .zero; shooting = false; sprinting = false } }
+        .onChange(of:model.hud.finished) { _, finished in if finished { onFinish?(model.hud.home,model.hud.away); onCareerFinish?(model.hud.home,model.hud.away,model.court.careerStats) } }
+        .onReceive(NotificationCenter.default.publisher(for:UIApplication.willResignActiveNotification)) { _ in model.court.pauseIfActive(); stick = .zero; shooting = false; sprinting = false }
+    }
+    private var actionControls: some View {
+        VStack(spacing:5) {
+                        HStack(spacing:6) {
+                            action(model.hud.requestPass ? "CALL" : "PASS",color:.blue,enabled:model.hud.canPass) { model.court.pass() }
+                            shootControl
+                        }
+                        HStack(spacing:6) {
+                            action("SWITCH",color:.gray,enabled:model.hud.canDefend && lockedPlayer == nil) { model.court.switchPlayer() }
+                            action("STEAL",color:.red,enabled:model.hud.canDefend) { model.court.defend() }
+                        }
+                    }
+    }
+    private var shootControl: some View {
+        Text(shooting ? "RELEASE" : "SHOOT").font(.system(size:11,weight:.heavy)).frame(width:64,height:44)
+            .background(Color.orange.opacity(model.hud.canShoot ? 0.85 : 0.18),in:RoundedRectangle(cornerRadius:8))
+            .foregroundStyle(model.hud.canShoot ? Color.white : Color.gray)
+            .gesture(DragGesture(minimumDistance:0).onChanged { _ in
+                guard !shooting, model.hud.canShoot, !model.hud.paused, !model.hud.finished else { return }
+                shooting = true; model.court.beginShot()
+            }.onEnded { _ in
+                if shooting { shooting = false; model.court.releaseShot() }
+            })
+            .accessibilityLabel("Hold and release to shoot").accessibilityAddTraits(.isButton)
+            .accessibilityAction { model.court.shoot() }
+    }
+    private var sprintControl: some View {
+        Text("RUN").font(.system(size:10,weight:.heavy)).frame(width:44,height:44)
+            .background(Color.green.opacity(sprinting ? 0.85 : 0.28),in:RoundedRectangle(cornerRadius:8))
+            .gesture(DragGesture(minimumDistance:0).onChanged { _ in
+                guard !model.hud.paused, !model.hud.finished else { return }; sprinting = true; model.court.setSprint(true)
+            }.onEnded { _ in sprinting = false; model.court.setSprint(false) })
+            .accessibilityLabel("Hold to sprint")
+    }
+    private func teamScore(_ name:String,_ score:Int,_ color:Color)->some View {
+        VStack(alignment:.center,spacing:2) { Text(name).font(.system(size:10,weight:.heavy)).lineLimit(1).minimumScaleFactor(0.65); Text("\(score)").font(.system(size:27,weight:.heavy,design:.monospaced)).foregroundStyle(color) }.frame(maxWidth:.infinity)
+    }
+    private func action(_ name:String,color:Color,enabled:Bool,perform:@escaping ()->Void)->some View {
+        Button(action:perform) { Text(name).font(.system(size:11,weight:.heavy)).frame(width:64,height:44).background(color.opacity(enabled ? 0.85 : 0.18),in:RoundedRectangle(cornerRadius:8)) }.buttonStyle(.plain).disabled(!enabled || model.hud.paused || model.hud.finished).foregroundStyle(enabled ? .white : .gray)
+    }
+    private func joystick(size:CGFloat)->some View {
+        ZStack {
+            Circle().fill(.white.opacity(0.09)).overlay(Circle().stroke(.white.opacity(0.28),lineWidth:2))
+            Image(systemName:"plus").foregroundStyle(.white.opacity(0.2))
+            Circle().fill(.white.opacity(0.65)).frame(width:size*0.36,height:size*0.36).offset(stick)
+        }.frame(width:size,height:size).contentShape(Circle())
+        .gesture(DragGesture(minimumDistance:0,coordinateSpace:.local).onChanged { v in
+            guard !model.hud.paused, !model.hud.finished else { return }
+            let x = v.location.x-size/2, y = v.location.y-size/2, radius = size*0.32
+            let divisor = max(radius,hypot(x,y)); stick = CGSize(width:x/divisor*radius,height:y/divisor*radius)
+            model.court.setInput(Vec(Double(x/divisor),Double(-y/divisor)))
+        }.onEnded { _ in stick = .zero; model.court.setInput(.zero) }).accessibilityLabel("Movement joystick")
+    }
+}

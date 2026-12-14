@@ -1,0 +1,350 @@
+import Foundation
+
+public struct Vec: Equatable {
+    public var x: Double, y: Double
+    public init(_ x: Double, _ y: Double) { self.x = x; self.y = y }
+    public static let zero = Vec(0,0)
+    public static func + (a: Vec,b: Vec)->Vec { Vec(a.x+b.x,a.y+b.y) }
+    public static func - (a: Vec,b: Vec)->Vec { Vec(a.x-b.x,a.y-b.y) }
+    public static func * (a: Vec,b: Double)->Vec { Vec(a.x*b,a.y*b) }
+    public var length: Double { hypot(x,y) }
+    public var unit: Vec { length > 0.0001 ? self * (1/length) : .zero }
+    public func distance(_ b: Vec)->Double { (self-b).length }
+    public func bounded()->Vec { Vec(min(920,max(20,x)),min(480,max(20,y))) }
+}
+public enum Team: Int, CaseIterable { case home, away
+    public var other: Team { self == .home ? .away : .home }
+    public var hoop: Vec { Vec(self == .home ? 888 : 52,250) }
+    public var name: String { self == .home ? "Northbridge" : "Redwood State" }
+}
+public struct Player {
+    public let id: Int, team: Team, number: Int
+    public var position: Vec
+    public var shooting: Double, speed: Double
+    public var name: String = ""
+    public var defense: Double = 0.65
+    public var stamina = 1.0, fouls = 0
+}
+public struct PlayerBox: Codable, Equatable {
+    public var points = 0, rebounds = 0, assists = 0, steals = 0, turnovers = 0, fouls = 0
+    public var attempts = 0, makes = 0, freeThrowsAttempted = 0, freeThrowsMade = 0
+    public init() {}
+    public mutating func add(_ other: PlayerBox) {
+        points += other.points; rebounds += other.rebounds; assists += other.assists; steals += other.steals; turnovers += other.turnovers; fouls += other.fouls
+        attempts += other.attempts; makes += other.makes; freeThrowsAttempted += other.freeThrowsAttempted; freeThrowsMade += other.freeThrowsMade
+    }
+}
+public struct Game {
+    public static let width = 940.0, height = 500.0
+    public private(set) var players: [Player] = []
+    public private(set) var possession: Int? = 0
+    public private(set) var ball = Vec.zero
+    public private(set) var selected = 0
+    public let lockedPlayer: Int?
+    public private(set) var playerStats = Array(repeating: PlayerBox(), count: 10)
+    private var lastPasser: Int? = nil, assistReceiver: Int? = nil
+    private var assistTime = 0.0
+    private var pendingPasser: Int? = nil
+    public var canShoot: Bool { !finished && (isHomeFreeThrow || (freeThrowShooter == nil && flight == nil && possession.map { players[$0].team == .home && (lockedPlayer == nil || $0 == lockedPlayer) } == true)) }
+    public var canPass: Bool { !finished && freeThrowShooter == nil && shotMeter == nil && flight == nil && possession.map { players[$0].team == .home } == true }
+    public var isPlayerLocked: Bool { lockedPlayer != nil }
+    public private(set) var homeScore = 0, awayScore = 0
+    public private(set) var half = 1
+    public private(set) var gameClock: Double
+    public private(set) var shotClock = 30.0
+    public private(set) var status = "Northbridge ball"
+    public private(set) var finished = false
+    public private(set) var attempts = 0, makes = 0, turnovers = 0
+    public var input = Vec.zero
+    public var sprinting = false
+    public private(set) var shotMeter: Double? = nil
+    public private(set) var homeFouls = 0, awayFouls = 0, freeThrowsMade = 0, freeThrowsAttempted = 0, steals = 0
+    public private(set) var lastShotFeedback = ""
+    public private(set) var freeThrowsRemaining = 0
+    public private(set) var freeThrowShooter: Int? = nil
+    public var isHomeFreeThrow: Bool { freeThrowShooter.map { players[$0].team == .home && (lockedPlayer == nil || $0 == lockedPlayer) } ?? false }
+    private var freeThrowTimer = 0.0
+    private var passCooldown = 0.0
+    private var offenseTeam: Team = .home
+    private let halfLength: Double
+    public let homeName: String, awayName: String
+    private func teamName(_ team: Team) -> String { team == .home ? homeName : awayName }
+    private var rng: UInt64
+    private var aiTimer = 0.0, stealCooldown = 0.0
+    /// Cosmetic height only; does not change collisions or shot outcomes.
+    public var ballHeight: Double {
+        guard let flight else { return 0 }
+        let t = min(1, max(0, flight.elapsed / flight.duration))
+        let arc = 4 * t * (1-t)
+        switch flight.kind {
+        case .shot: return 50 * arc
+        case .pass: return 9 * arc
+        case .rebound: return 15 * arc
+        }
+    }
+    private var flight: Flight?
+    private struct Flight { var start: Vec, end: Vec, elapsed: Double, duration: Double; var kind: Kind }
+    private enum Kind { case pass(Int), shot(Int, Int, Bool), rebound(Team) }
+    public init(seed: UInt64 = 42, halfLength: Double = 120, home: School? = nil, away: School? = nil, homeLineup: [String:String] = [:], awayLineup: [String:String] = [:], lockedPlayer: Int? = nil, difficulty: Difficulty = .standard) {
+        self.lockedPlayer = lockedPlayer.flatMap { (0..<5).contains($0) ? $0 : nil }
+        homeName = home?.name ?? Team.home.name; awayName = away?.name ?? Team.away.name
+        self.rng = seed == 0 ? 42 : seed; self.halfLength = max(1,halfLength); self.gameClock = max(1,halfLength)
+        for team in Team.allCases { for i in 0..<5 {
+            let school = team == .home ? home : away
+            let athlete = school?.lineup(overrides: team == .home ? homeLineup : awayLineup)[i]
+            players.append(Player(id: players.count, team: team, number: athlete?.number ?? [3,11,21,32,44][i], position: .zero, shooting: athlete.map { Double($0.shooting)/100 } ?? [0.75,0.83,0.69,0.60,0.53][i], speed: athlete.map { 100 + Double($0.speed)*1.35 } ?? [205,195,185,175,165][i], name: athlete?.name ?? "", defense: athlete.map { Double($0.defense)/100 } ?? 0.65))
+        }}
+        for i in players.indices where players[i].team == .away {
+            let offset = difficulty.opponentRatingOffset
+            players[i].shooting = min(0.99,max(0.35,players[i].shooting + offset))
+            players[i].defense = min(0.99,max(0.35,players[i].defense + offset))
+            players[i].speed *= 1 + offset
+        }
+        restartPossession(.home)
+    }
+    private mutating func random()->Double {
+        rng ^= rng << 13; rng ^= rng >> 7; rng ^= rng << 17
+        return Double(rng >> 11) / 9007199254740992.0
+    }
+    private func formation(_ team: Team, attacking: Bool)->[Vec] {
+        let base: [Vec] = attacking ? [Vec(455,250),Vec(630,105),Vec(630,395),Vec(760,170),Vec(760,330)] : [Vec(570,250),Vec(680,130),Vec(680,370),Vec(795,190),Vec(795,310)]
+        let right = attacking ? team == .home : team == .away
+        return base.map { right ? $0 : Vec(940-$0.x,$0.y) }
+    }
+    private mutating func restartPossession(_ team: Team) {
+        let start = team.rawValue*5
+        for t in Team.allCases { let f = formation(t,attacking:t == team); for i in 0..<5 { players[t.rawValue*5+i].position = f[i] } }
+        offenseTeam = team; shotMeter = nil; freeThrowShooter = nil; freeThrowsRemaining = 0; sprinting = false; passCooldown = 0; possession = start; ball = players[start].position; selected = lockedPlayer ?? 0; flight = nil; lastPasser = nil; assistReceiver = nil; pendingPasser = nil; assistTime = 0; shotClock = 30; aiTimer = 0; input = .zero
+        status = "\(teamName(team)) ball"
+    }
+    private mutating func changePossession(_ id: Int, message: String) {
+        let oldTeam = offenseTeam
+        offenseTeam = players[id].team
+        shotMeter = nil
+        possession = id; ball = players[id].position; flight = nil
+        if oldTeam != players[id].team { shotClock = 30 }
+        if oldTeam != players[id].team { lastPasser = nil; assistReceiver = nil; assistTime = 0 }
+        if players[id].team == .home && lockedPlayer == nil { selected = id }
+        aiTimer = 0; status = message
+    }
+    public mutating func switchPlayer() {
+        guard lockedPlayer == nil, !finished, freeThrowShooter == nil, offenseTeam == .away else { return }
+        if let p = possession {
+            let choices = players.filter { $0.team == .home && $0.id != selected }
+            selected = choices.min { $0.position.distance(players[p].position) < $1.position.distance(players[p].position) }?.id ?? selected
+        } else { selected = (selected+1)%5 }
+    }
+    public mutating func pass() {
+        guard !finished, freeThrowShooter == nil, shotMeter == nil, let p = possession, players[p].team == .home, flight == nil else { return }
+        if let lockedPlayer, p != lockedPlayer { startPass(p,lockedPlayer); return }
+        let candidates = players.filter { $0.team == .home && $0.id != p }
+        let direction = input.length > 0.15 ? input.unit : (Team.home.hoop-players[p].position).unit
+        let target = candidates.max { a,b in
+            let av = (a.position-players[p].position).unit, bv = (b.position-players[p].position).unit
+            return av.x*direction.x+av.y*direction.y < bv.x*direction.x+bv.y*direction.y
+        }!
+        startPass(p,target.id)
+    }
+    private mutating func startPass(_ from:Int,_ to:Int) {
+        pendingPasser = from; lastPasser = nil; assistReceiver = nil; assistTime = 0
+        let a = players[from].position, b = players[to].position
+        flight = Flight(start:a,end:b,elapsed:0,duration:max(0.16,a.distance(b)/650),kind:.pass(to)); possession = nil; status = "Pass"
+    }
+    public mutating func beginShot() {
+        guard shotMeter == nil, canShoot else { return }
+        shotMeter = 0
+    }
+    public mutating func cancelShot() { shotMeter = nil }
+    public mutating func releaseShot() {
+        guard let meter = shotMeter else { return }; shotMeter = nil
+        shoot(timing: max(0, 1 - abs(meter - 0.68) / 0.45))
+    }
+    public mutating func shoot(timing: Double = 0.65) {
+        guard !finished else { return }
+        let quality = timing.isFinite ? min(1,max(0,timing)) : 0
+        if isHomeFreeThrow { takeFreeThrow(timing: quality); return }
+        guard canShoot, let p = possession else { return }
+        startShot(p,timing:quality)
+    }
+    private func pressure(_ p: Int)->Double {
+        let player = players[p]
+        return players.filter {$0.team != player.team}.map { max(0,1-$0.position.distance(player.position)/80) * (0.65 + $0.defense*0.35/0.65) }.max().map { min(1,$0) } ?? 0
+    }
+    private mutating func startShot(_ p:Int,timing:Double = 0.65) {
+        let player = players[p], hoop = player.team.hoop, distance = player.position.distance(hoop)
+        let contest = pressure(p)
+        let three = distance >= 213 || (abs(player.position.y-250) >= 205 && abs(player.position.x-hoop.x) <= 58)
+        let chance = min(0.97,max(0.02,player.shooting + 0.28 - distance/530 - contest*0.38 + (timing-0.65)*0.35 - (1-player.stamina)*0.20))
+        lastShotFeedback = timing > 0.88 ? "Excellent release" : timing > 0.55 ? "Good release" : "Poor release"
+        if contest > 0.55 { lastShotFeedback += " • contested" }
+        if contest > 0.55 && random() < 0.075, let defender = nearestOpponent(to:p) {
+            registerFoul(defender: defender, shooter:p, shots:three ? 3 : 2); return
+        }
+        let made = random() < chance
+        if player.team == .home { attempts += 1 }; playerStats[p].attempts += 1
+        players[p].stamina = max(0.15,player.stamina-0.025)
+        flight = Flight(start:player.position,end:hoop,elapsed:0,duration:max(0.42,min(1.05,distance/360)),kind:.shot(p,three ? 3 : 2,made)); possession = nil; status = three ? "Three-point attempt" : "Shot attempt"
+    }
+    private func nearestOpponent(to id:Int)->Int? {
+        players.filter {$0.team != players[id].team}.min { $0.position.distance(players[id].position) < $1.position.distance(players[id].position) }?.id
+    }
+    mutating func registerFoul(defender:Int,shooter:Int,shots:Int) {
+        players[defender].fouls += 1; playerStats[defender].fouls += 1
+        if players[defender].team == .home { homeFouls += 1 } else { awayFouls += 1 }
+        shotMeter = nil; flight = nil; input = .zero
+        if shots > 0 {
+            freeThrowShooter = shooter; freeThrowsRemaining = shots; freeThrowTimer = 0
+            possession = shooter; offenseTeam = players[shooter].team
+            let hoop = players[shooter].team.hoop
+            players[shooter].position = Vec(hoop.x + (players[shooter].team == .home ? -153 : 153),250)
+            ball = players[shooter].position
+            if isHomeFreeThrow { selected = shooter }
+            status = "Shooting foul • \(shots) free throws"
+        } else { status = "Reach-in foul"; shotClock = max(20,shotClock); aiTimer = 0 }
+    }
+    private mutating func takeFreeThrow(timing:Double) {
+        guard let p = freeThrowShooter, freeThrowsRemaining > 0 else { return }
+        let team = players[p].team
+        let made = random() < min(0.98,max(0.15,0.40+players[p].shooting*0.47+(timing-0.65)*0.33))
+        playerStats[p].freeThrowsAttempted += 1; if made { playerStats[p].freeThrowsMade += 1; playerStats[p].points += 1 }
+        if team == .home { freeThrowsAttempted += 1; if made { freeThrowsMade += 1 } }
+        if made { if team == .home { homeScore += 1 } else { awayScore += 1 } }
+        freeThrowsRemaining -= 1; freeThrowTimer = 0; shotMeter = nil
+        if freeThrowsRemaining == 0 { restartPossession(team.other) }
+        status = made ? "Free throw made" : "Free throw missed"
+    }
+    public mutating func defend() {
+        guard !finished, freeThrowShooter == nil, stealCooldown <= 0, let p = possession, players[p].team == .away else { return }
+        stealCooldown = 0.9
+        if players[selected].position.distance(players[p].position) < 48 {
+            let roll = random()
+            if roll < 0.40 { steals += 1; playerStats[selected].steals += 1; playerStats[p].turnovers += 1; changePossession(selected,message:"Steal!") }
+            else if roll < 0.65 { registerFoul(defender:selected,shooter:p,shots:homeFouls >= 6 ? 2 : 0) }
+            else { status = "Steal attempt" }
+        } else { status = "Too far to steal" }
+    }
+    private mutating func move(_ id:Int,toward target:Vec,dt:Double,scale:Double=1) {
+        let delta = target-players[id].position, step = min(delta.length,players[id].speed*dt*scale*(0.72+0.28*players[id].stamina))
+        players[id].position = (players[id].position+delta.unit*step).bounded()
+    }
+    public mutating func step(_ raw:Double) {
+        guard !finished, raw.isFinite, raw > 0 else { return }
+        let dt = min(0.05,raw)
+        if let meter = shotMeter { shotMeter = min(1,meter + dt/0.85) }
+        if freeThrowShooter != nil {
+            freeThrowTimer += dt
+            if !isHomeFreeThrow && freeThrowTimer >= 1.1 { takeFreeThrow(timing:0.65) }
+            return
+        }
+        if flight == nil { assistTime = max(0,assistTime-dt) }; gameClock = max(0,gameClock-dt); stealCooldown = max(0,stealCooldown-dt); passCooldown = max(0,passCooldown-dt); aiTimer += dt
+        if gameClock <= 0 && flight == nil {
+            if half == 1 { half = 2; homeFouls = 0; awayFouls = 0; for i in players.indices { players[i].stamina = min(1,players[i].stamina+0.35) }; gameClock = halfLength; restartPossession(.away); status = "Second half" }
+            else if homeScore == awayScore { half += 1; gameClock = min(60,halfLength); restartPossession(half%2 == 0 ? .away : .home); status = "Overtime" }
+            else { finished = true; status = homeScore > awayScore ? "\(homeName) wins!" : "\(awayName) wins!" }; return
+        }
+        let offense = offenseTeam
+        shotClock = max(0,shotClock-dt)
+        if shotClock <= 0 && flight == nil { if offense == .home {turnovers += 1}; if let p = possession { playerStats[p].turnovers += 1 }; restartPossession(offense.other); status = "Shot clock violation"; return }
+        let direction = input.length > 1 ? input.unit : input
+        let running = sprinting && direction.length > 0.2 && players[selected].stamina > 0.25
+        players[selected].position = (players[selected].position+direction*players[selected].speed*dt*(0.72+0.28*players[selected].stamina)*(running ? 1.32 : 1)).bounded()
+        for i in players.indices {
+            let drain = i == selected && running ? 0.095 : (i == selected && direction.length > 0.2 ? 0.009 : -0.014)
+            players[i].stamina = min(1,max(0.15,players[i].stamina-drain*dt))
+        }
+        for id in players.indices where id != selected {
+            let team = players[id].team
+            if let f = flight, case .rebound = f.kind { move(id,toward:f.end,dt:dt,scale:0.82) }
+            else if id == possession {
+                let hoop = team.hoop, target = Vec(hoop.x+(team == .away ? 1 : -1)*(110+Double(id%5)*8), 250 + sin(aiTimer*1.4)*90)
+                move(id,toward:target,dt:dt,scale:0.72)
+            } else if team == offense {
+                let f = formation(team,attacking:true)[id%5]
+                let shift = possession.map { (players[$0].position.x - (team == .home ? 455 : 485))*0.20 } ?? 0
+                move(id,toward:Vec(f.x+shift,f.y+sin(aiTimer+Double(id))*16),dt:dt,scale:0.57)
+            } else {
+                let mark = players[team.other.rawValue*5+id%5].position
+                let towardHoop = (team.other.hoop-mark).unit
+                move(id,toward:mark+towardHoop*48,dt:dt,scale:0.67)
+            }
+        }
+        // Resolve overlapping player bodies without moving anyone outside the court.
+        for i in players.indices { for j in (i+1)..<players.count {
+            let delta = players[j].position-players[i].position, d = delta.length
+            if d < 32 {
+                let normal = d > 0.001 ? delta.unit : Vec(1,0)
+                let correction = normal*((32-d)*0.5)
+                players[i].position = (players[i].position-correction).bounded()
+                players[j].position = (players[j].position+correction).bounded()
+            }
+        }}
+        if var f = flight {
+            f.elapsed += dt; let progress = min(1,f.elapsed/f.duration)
+            if case .pass(let receiver) = f.kind {
+                f.end = players[receiver].position
+            }
+            ball = f.start+(f.end-f.start)*progress
+            if case .pass(let receiver) = f.kind, progress > 0.18, progress < 0.94,
+               let interceptor = players.filter({$0.team != players[receiver].team && $0.position.distance(ball) < 20}).min(by:{$0.position.distance(ball) < $1.position.distance(ball)}), random() < dt*3.5 {
+                if offense == .home { turnovers += 1 } else { steals += 1 }; if let passer = pendingPasser { playerStats[passer].turnovers += 1 }; playerStats[interceptor.id].steals += 1; pendingPasser = nil
+                changePossession(interceptor.id,message:"Pass intercepted!"); return
+            }
+            if progress >= 1 {
+                flight = nil
+                switch f.kind {
+                case .pass(let id): changePossession(id,message:"Pass complete"); lastPasser = pendingPasser; assistReceiver = id; assistTime = 4; pendingPasser = nil
+                case .rebound(let shootingTeam):
+                    let id = players.min { $0.position.distance(ball) < $1.position.distance(ball) }!.id
+                    playerStats[id].rebounds += 1; lastPasser = nil; assistReceiver = nil; assistTime = 0
+                    changePossession(id,message:players[id].team == shootingTeam ? "Offensive rebound" : "Defensive rebound")
+                    shotClock = players[id].team == shootingTeam ? 20 : 30
+                case .shot(let shooter,let points,let made):
+                    let team = players[shooter].team
+                    if made {
+                        playerStats[shooter].points += points; playerStats[shooter].makes += 1
+                        if assistTime > 0, assistReceiver == shooter, let passer = lastPasser, passer != shooter { playerStats[passer].assists += 1 }
+                        if team == .home {homeScore += points; makes += 1} else {awayScore += points}
+                        restartPossession(team.other); status = "\(teamName(team)) +\(points)"
+                    } else {
+                        let landing = (team.hoop+Vec(team == .home ? -65 : 65,(random()-0.5)*100)).bounded()
+                        flight = Flight(start:ball,end:landing,elapsed:0,duration:0.3,kind:.rebound(team)); status = "Missed shot"
+                    }
+                }
+            } else { flight = f }
+        } else if let p = possession {
+            ball = players[p].position + Vec(9,0)
+            if players[p].team == .away || (lockedPlayer != nil && p != selected) {
+                let team = players[p].team
+                let distance = players[p].position.distance(team.hoop)
+                if (distance < 180 && pressure(p) < 0.7 && aiTimer > 2.3) || aiTimer > 8 || shotClock < 1.5 { startShot(p,timing:0.55+random()*0.35) }
+                else if aiTimer > 3.2 && passCooldown <= 0 {
+                    let candidates = players.filter {$0.team == team && $0.id != p}
+                    if let target = candidates.max(by: { a,b in
+                        (a.shooting-pressure(a.id)*0.65-a.position.distance(team.hoop)/650) < (b.shooting-pressure(b.id)*0.65-b.position.distance(team.hoop)/650)
+                    }) { passCooldown = 4; startPass(p,target.id) }
+                }
+            } else if aiTimer > 1.0 && players.filter({$0.team == .away}).contains(where:{$0.position.distance(players[p].position) < 24}) {
+                aiTimer = 0
+                if random() < 0.12, let nearest = players.filter({$0.team == .away}).min(by:{$0.position.distance(players[p].position) < $1.position.distance(players[p].position)}) { turnovers += 1; playerStats[p].turnovers += 1; playerStats[nearest.id].steals += 1; changePossession(nearest.id,message:"Turnover") }
+            }
+        }
+    }
+}
+
+/// Snapshot comparison for presentation cues; independent of the renderer and RNG.
+public enum MatchCue: String, Hashable { case score, whistle, horn, turnover }
+public struct MatchPresentation: Equatable {
+    public var score: Int, fouls: Int, half: Int, turnovers: Int, finished: Bool
+    public init(score: Int = 0, fouls: Int = 0, half: Int = 1, turnovers: Int = 0, finished: Bool = false) {
+        self.score = score; self.fouls = fouls; self.half = half; self.turnovers = turnovers; self.finished = finished
+    }
+    public init(_ game: Game) { self.init(score: game.homeScore + game.awayScore, fouls: game.homeFouls + game.awayFouls, half: game.half, turnovers: game.turnovers + game.steals, finished: game.finished) }
+    public func cues(since old: Self) -> [MatchCue] {
+        var result: [MatchCue] = []
+        if score > old.score { result.append(.score) }
+        if half == old.half && fouls > old.fouls { result.append(.whistle) }
+        if half > old.half || (finished && !old.finished) { result.append(.horn) }
+        if turnovers > old.turnovers { result.append(.turnover) }
+        return result
+    }
+}

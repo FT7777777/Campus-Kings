@@ -1,0 +1,162 @@
+import SwiftUI
+
+struct DynastyMenu: View {
+    let league: League, settings: ExhibitionSettings
+    let onExit: () -> Void
+    @AppStorage("dynasty.save.v1") private var saved = Data()
+    @AppStorage("dynasty.half.minutes") private var minutes = 10
+    @State private var dynasty: Dynasty?
+    @State private var team = "NBR"
+    @State private var active: SeasonGame?
+    @State private var tab = 0
+    @State private var position = "All"
+    @State private var targetsOnly = false
+    @State private var reset = false
+    @State private var error = false
+    @State private var unreadable = false
+    var body: some View {
+        Group {
+            if let d = dynasty, let g = active, let opponent = d.season.league.school(g.home == d.season.user ? g.away:g.home) {
+                GameView(home:d.school,away:opponent,settings:settings,halfLength:Double(minutes*60),onFinish:{ h,a in
+                    guard var current = dynasty, current.record(id:g.id,userPoints:h,opponentPoints:a) else { return }; commit(current)
+                }) { active = nil }.id("\(d.year)-\(g.id)")
+            } else if let d = dynasty { dashboard(d) }
+            else { setup }
+        }.background(Color(red:0.045,green:0.065,blue:0.10)).preferredColorScheme(.dark)
+        .onAppear { team = settings.homeID; if !saved.isEmpty { if let d = try? Dynasty.loadSave(saved) { dynasty = d } else { unreadable = true; error = true } } }
+        .alert("Delete dynasty?",isPresented:$reset) { Button("Cancel",role:.cancel) {}; Button("Delete save",role:.destructive) { dynasty = nil; saved = Data(); unreadable = false; tab = 0 } } message: { Text("All dynasty history and recruiting progress will be lost. Exhibition and season saves are unaffected.") }
+        .alert("Dynasty save error",isPresented:$error) { Button("OK",role:.cancel) {} } message: { Text("The save could not be read or encoded. Existing saved data was not intentionally replaced.") }
+    }
+    private func commit(_ d:Dynasty) { guard let data = try? JSONEncoder().encode(d) else { error = true; return }; saved = data; dynasty = d }
+    private func change(_ action:(inout Dynasty)->Void) { guard var d = dynasty else { return }; action(&d); commit(d) }
+    private var setup: some View {
+        ScrollView { VStack(alignment:.leading,spacing:12) {
+            Button("Main menu",action:onExit).buttonStyle(.bordered)
+            Text("DYNASTY MODE").font(.largeTitle.bold()); Text("Build a program. Recruit. Repeat.").foregroundStyle(.orange)
+            Picker("Your school",selection:$team) { ForEach(league.schools) { Text($0.fullName).tag($0.id) } }.pickerStyle(.menu)
+            Picker("Half length",selection:$minutes) { ForEach([2,5,10,20],id:\.self) { Text("\($0) min").tag($0) } }.pickerStyle(.segmented)
+            if unreadable { Button("Discard unreadable save",role:.destructive) { reset = true }.buttonStyle(.bordered) }
+            else { Button("Start coaching") { commit(Dynasty(league:league,user:team,seed:UInt64.random(in:1...UInt64.max))) }.buttonStyle(.borderedProminent) }
+            Text("One local dynasty save. Scholarships and player development resolve at the end of each season.").font(.caption).foregroundStyle(.secondary)
+        }.frame(maxWidth:480,alignment:.leading).padding(20).frame(maxWidth:.infinity) }
+    }
+    private func dashboard(_ d:Dynasty) -> some View {
+        GeometryReader { geo in HStack(alignment:.top,spacing:12) {
+            ScrollView { VStack(alignment:.leading,spacing:8) {
+                Button("Main menu",action:onExit).buttonStyle(.bordered)
+                Text(d.school.name).font(.title2.bold()).lineLimit(1).minimumScaleFactor(0.6)
+                Text("\(d.year)–\(String((d.year+1)%100)) • \(d.school.prestige)/5 prestige").font(.caption).foregroundStyle(.orange)
+                Text(d.season.label).font(.headline)
+                if let r = d.season.records()[d.school.id] { Text("Season \(r.wins)–\(r.losses)").font(.caption) }
+                Text("Career \(d.careerWins)–\(d.careerLosses)").font(.caption)
+                if let g = d.season.next {
+                    Text("\(g.home == d.school.id ? "vs" : "at") \(d.season.league.school(g.home == d.school.id ? g.away:g.home)?.name ?? "Opponent")").font(.subheadline.bold())
+                    Button("Play game") { active = g }.buttonStyle(.borderedProminent).tint(.orange)
+                }
+                if d.season.phase != .complete {
+                    Button(d.season.next == nil ? "Advance round" : "Simulate round") { change { $0.advanceRound(depthCharts:settings.depthCharts) } }.buttonStyle(.borderedProminent)
+                    Button("Sim to offseason") { change { $0.finishSeason(depthCharts:settings.depthCharts) } }.buttonStyle(.bordered)
+                } else {
+                    Text("Champion: \(d.season.league.school(d.season.champion ?? "")?.name ?? "—")").font(.caption.bold()).foregroundStyle(.orange)
+                    if d.market?.opened != true {
+                        Button("Open transfer portal") { change { _ = $0.openPortal() }; tab = 5 }.buttonStyle(.borderedProminent).tint(.orange)
+                    } else {
+                        Button("Sign class & next year") { change { _ = $0.advanceYear() }; tab = 3 }.buttonStyle(.borderedProminent).tint(.green)
+                    }
+                    Text("Review retention, portal and scholarships before advancing.").font(.caption2).foregroundStyle(.secondary)
+                }
+                Picker("Half length",selection:$minutes) { ForEach([2,5,10,20],id:\.self) { Text("\($0)m").tag($0) } }.pickerStyle(.menu)
+                Text("Progress auto-saves after each action.").font(.caption2).foregroundStyle(.secondary)
+                Button("Delete dynasty",role:.destructive) { reset = true }.font(.caption)
+            }.frame(maxWidth:.infinity,alignment:.leading).padding(.vertical,8) }.frame(width:geo.size.width*0.31)
+            VStack(alignment:.leading,spacing:6) {
+                Picker("Section",selection:$tab) { Text("Schedule").tag(0); Text("Recruit").tag(1); Text("Roster").tag(2); Text("History").tag(3); Text("Top 25").tag(4); Text("Portal / NIL").tag(5) }.pickerStyle(.menu)
+                if tab == 1 { recruitingHeader(d) }
+                if tab == 5 { portalHeader(d) }
+                ScrollView { LazyVStack(alignment:.leading,spacing:5) {
+                    if tab == 0 { ForEach(d.season.games.filter{$0.involves(d.school.id)}) { g in
+                        HStack { Text("R\(g.round)").font(.caption2); Text("\(g.home == d.school.id ? "vs" : "at") \(d.season.league.school(g.home == d.school.id ? g.away:g.home)?.name ?? "—")").font(.caption); Spacer(); if let h = g.homeScore, let a = g.awayScore { Text("\(a)–\(h)").foregroundStyle(g.winner == d.school.id ? Color.green:Color.red) } else { Text("—") } }.padding(6).background(.white.opacity(0.06),in:RoundedRectangle(cornerRadius:5))
+                    } }
+                    else if tab == 1 { ForEach(d.recruits.filter { (position == "All" || $0.player.position.rawValue == position) && (!targetsOnly || d.board[$0.id] != nil) }) { r in recruitRow(r,d) } }
+                    else if tab == 2 { ForEach(d.school.roster) { p in rosterRow(p,d) } }
+                    else if tab == 5 { ForEach(d.market?.candidates ?? []) { p in portalRow(p,d) } }
+                    else if tab == 3 { if d.history.isEmpty { Text("Complete your first offseason to see career history.").font(.caption) }; ForEach(d.history.reversed()) { y in historyRow(y,d) } }
+                    else { ForEach(Array(d.season.rankings().prefix(25).enumerated()),id:\.offset) { pair in HStack { Text("\(pair.offset+1)."); Text(d.season.league.school(pair.element.id)?.name ?? pair.element.id); Spacer(); Text("\(pair.element.wins)–\(pair.element.losses)") }.font(.caption).padding(6) } }
+                } }
+            }.padding(.vertical,8).frame(maxWidth:.infinity)
+        }.padding(.horizontal,12) }
+    }
+    private func recruitingHeader(_ d:Dynasty) -> some View {
+        VStack(alignment:.leading,spacing:4) {
+            HStack { Text("\(d.points)/100 points").foregroundStyle(.orange); Spacer(); Text("\(d.availableOffers) offers left • \(d.returningCount) returning") }.font(.caption.bold())
+            HStack { Picker("Position",selection:$position) { Text("All").tag("All"); ForEach(Position.allCases,id:\.rawValue) { Text($0.rawValue).tag($0.rawValue) } }.pickerStyle(.menu); Toggle("Targets only",isOn:$targetsOnly).toggleStyle(.switch).font(.caption) }
+            Text("Scout 10 • Contact 20 • Offers free • NIL available: $\(d.nilRemaining)K • Signings resolve in offseason.").font(.caption2).foregroundStyle(.secondary)
+        }
+    }
+    private func recruitRow(_ r:Recruit,_ d:Dynasty) -> some View {
+        let e = d.effort(r.id)
+        return VStack(alignment:.leading,spacing:5) {
+            HStack { Text(r.player.name).font(.subheadline.bold()); Spacer(); Text(String(repeating:"★",count:r.stars)).foregroundStyle(.orange).font(.caption) }
+            Text("\(r.player.position.rawValue) • \(r.region) • \(r.player.heightLabel) • Interest \(d.interest(r))% • Rival \(r.rival)").font(.caption2)
+            if e.scouted { Text("OVR \(r.player.overall) • POT \(r.player.potential) • SHO \(r.player.shooting) SPD \(r.player.speed) DEF \(r.player.defense) • Target interest \(r.difficulty)%").font(.caption2).foregroundStyle(.secondary) }
+            nilControls(r.id,d)
+            HStack(spacing:5) {
+                Button(e.scouted ? "Scouted" : "Scout") { change { _ = $0.scout(r.id) } }.disabled(e.scouted || d.points < 10)
+                Button("Contact \(e.contact)/200") { change { _ = $0.contact(r.id) } }.disabled(d.points < 20 || e.contact >= 200)
+                Button(e.offered ? "Withdraw" : "Offer") { change { if e.offered { $0.withdraw(r.id) } else { _ = $0.offer(r.id) } } }.disabled(!e.offered && d.availableOffers == 0).tint(e.offered ? .green:.blue)
+            }.font(.caption2).buttonStyle(.bordered)
+        }.padding(6).background(.white.opacity(0.06),in:RoundedRectangle(cornerRadius:6))
+    }
+    private func nilControls(_ id:String,_ d:Dynasty) -> some View {
+        let amount = d.nilPledge(id)
+        return HStack(spacing:6) {
+            Text("NIL $\(amount)K").font(.caption2).foregroundStyle(.orange)
+            Button("−$10K") { change { _ = $0.setNIL(id,amount:amount-10) } }.disabled(amount == 0)
+            Button("+$10K") { change { _ = $0.setNIL(id,amount:amount+10) } }.disabled(amount >= 60 || d.nilRemaining < 10)
+        }.font(.caption2).buttonStyle(.bordered)
+    }
+    private func rosterRow(_ p:Prospect,_ d:Dynasty) -> some View {
+        VStack(alignment:.leading,spacing:4) {
+            HStack { Text("#\(p.number) \(p.name)").font(.subheadline.bold()); Spacer(); Text("OVR \(p.overall) / POT \(p.potential)").font(.caption) }
+            Text("\(p.position.rawValue) • \(p.year.rawValue) • \(p.heightLabel)").font(.caption2)
+            if p.year != .senior {
+                Text("Happiness \(d.happiness(p))% • " + (d.atRisk(p) ? "Transfer risk" : "Likely staying") + (d.school.starters.contains(where:{$0.id == p.id}) ? " • Projected starter" : " • Projected reserve")).font(.caption).foregroundStyle(d.atRisk(p) ? Color.orange : Color.green)
+                HStack { nilControls(p.id,d); Button("Meet (10 pts)") { change { _ = $0.meetPlayer(p.id) } }.disabled(d.points < 10 || d.market?.meetings.contains(p.id) == true).font(.caption2).buttonStyle(.bordered) }
+            } else { Text("Graduating").font(.caption2).foregroundStyle(.secondary) }
+        }.padding(6).background(.white.opacity(0.06),in:RoundedRectangle(cornerRadius:6))
+    }
+    private func portalHeader(_ d:Dynasty) -> some View {
+        VStack(alignment:.leading,spacing:5) {
+            Text("NIL reserved $\(d.nilSpent)K / $\(d.nilBudget)K • $\(d.nilRemaining)K free").font(.caption.bold()).foregroundStyle(.orange)
+            Text("\(d.availableOffers) shared scholarship slots • \(d.school.roster.filter{d.atRisk($0)}.count) at risk").font(.caption)
+            Text("Use Roster to retain players and Recruit to allocate NIL to freshmen. All pledges are fictional and reset yearly.").font(.caption2).foregroundStyle(.secondary)
+            if d.market?.opened != true { Text("Portal opens after the national championship.").font(.caption) }
+            else { Text("\(d.market?.candidates.count ?? 0) candidates • Offers settle when you advance the year.").font(.caption) }
+        }
+    }
+    private func portalRow(_ p:PortalPlayer,_ d:Dynasty) -> some View {
+        let offered = d.market?.offers.contains(p.id) == true
+        return VStack(alignment:.leading,spacing:4) {
+            HStack { Text(p.player.name).font(.subheadline.bold()); Spacer(); Text("OVR \(p.player.overall)").font(.caption) }
+            Text("\(p.player.position.rawValue) • \(p.player.year.rawValue) • From \(d.season.league.school(p.source)?.name ?? p.source)").font(.caption2)
+            Text("Interest \(d.portalInterest(p))% / Target \(p.targetInterest)%").font(.caption).foregroundStyle(d.portalInterest(p) >= p.targetInterest ? Color.green : Color.orange)
+            HStack { nilControls(p.id,d); Button(offered ? "Withdraw" : "Offer") { change { if offered { $0.withdrawTransfer(p.id) } else { _ = $0.offerTransfer(p.id) } } }.disabled(!offered && d.availableOffers == 0).font(.caption2).buttonStyle(.bordered) }
+        }.padding(6).background(.white.opacity(0.06),in:RoundedRectangle(cornerRadius:6))
+    }
+    private func historyRow(_ y:DynastyYear,_ d:Dynasty) -> some View {
+        VStack(alignment:.leading,spacing:4) {
+            Text("\(y.year)–\(String((y.year+1)%100)) • \(y.wins)–\(y.losses) • Prestige \(y.prestige)/5").font(.headline)
+            Text("Champion: \(d.season.league.school(y.champion)?.name ?? y.champion)" + (y.conferenceChampion ? " • Conference champion" : "")).font(.caption).foregroundStyle(.orange)
+            Text("Graduated: \(y.graduates.joined(separator:", "))").font(.caption2)
+            Text("Signed: \(y.signed.isEmpty ? "None" : y.signed.joined(separator:", "))").font(.caption2).foregroundStyle(.green)
+            Text("Missed: \(y.missed.isEmpty ? "None" : y.missed.joined(separator:", "))").font(.caption2)
+            Text("Walk-ons: \(y.walkOns.count)").font(.caption2)
+            if let report = y.marketReport {
+                Text("NIL reserved: $\(report.nilSpent)K").font(.caption2)
+                Text("Transfers in: \(report.arrived.joined(separator:", "))").font(.caption2).foregroundStyle(.green)
+                Text("Transfers out: \(report.departed.joined(separator:", "))").font(.caption2).foregroundStyle(.orange)
+                Text("Missed: \(report.missed.joined(separator:", ")) • Retention support: \(report.retained.joined(separator:", "))").font(.caption2)
+            }
+        }.padding(8).frame(maxWidth:.infinity,alignment:.leading).background(.white.opacity(0.06),in:RoundedRectangle(cornerRadius:6))
+    }
+}

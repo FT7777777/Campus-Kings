@@ -1,0 +1,217 @@
+import Foundation
+
+public struct Recruit: Identifiable, Codable, Equatable {
+    public let player: Prospect, stars: Int, region: String, rival: String
+    public let difficulty: Int
+    public var id: String { player.id }
+}
+public struct RecruitingEffort: Codable, Equatable {
+    public var scouted = false, offered = false, contact = 0
+}
+public struct PortalPlayer: Identifiable, Codable, Equatable {
+    public let player: Prospect, source: String, targetInterest: Int
+    public var id: String { player.id }
+}
+public struct OffseasonReport: Codable, Equatable {
+    public var arrived: [String] = [], departed: [String] = [], missed: [String] = [], retained: [String] = []
+    public var nilSpent = 0
+}
+public struct RosterMarket: Codable, Equatable {
+    public var opened = false, candidates: [PortalPlayer] = [], offers: Set<String> = []
+    public var pledges: [String:Int] = [:], meetings: Set<String> = []
+}
+public struct DynastyYear: Identifiable, Codable, Equatable {
+    public let year: Int, wins: Int, losses: Int, champion: String, conferenceChampion: Bool, prestige: Int
+    public let graduates: [String], signed: [String], missed: [String], walkOns: [String]
+    public var marketReport: OffseasonReport? = nil
+    public var id: Int { year }
+}
+public struct Dynasty: Codable, Equatable {
+    public private(set) var year = 2026, season: Season, recruits: [Recruit], board: [String:RecruitingEffort] = [:], points = 100, history: [DynastyYear] = []
+    public private(set) var market: RosterMarket? = nil
+    public let seed: UInt64
+    public var school: School { season.league.school(season.user)! }
+    public var returningCount: Int { school.roster.filter { $0.year != .senior }.count }
+    public var availableOffers: Int { max(0,13-returningCount-board.values.filter(\.offered).count-(market?.offers.count ?? 0)) }
+    public var careerWins: Int { history.map(\.wins).reduce(0,+) + (season.records()[season.user]?.wins ?? 0) }
+    public var careerLosses: Int { history.map(\.losses).reduce(0,+) + (season.records()[season.user]?.losses ?? 0) }
+    public init(league: League, user: String, seed: UInt64 = 2027) {
+        self.seed = seed; season = Season(league:league,user:user,seed:seed)
+        recruits = Self.makeClass(league:league,year:2026,seed:seed,user:season.user)
+    }
+    public func effort(_ id: String) -> RecruitingEffort { board[id] ?? RecruitingEffort() }
+    public func interest(_ recruit: Recruit) -> Int {
+        let regionBonus = recruit.region == school.conference ? 12 : 0
+        return min(100, max(0, 15 + school.prestige*7 + regionBonus + effort(recruit.id).contact/2 + nilPledge(recruit.id)/2 - recruit.stars*5))
+    }
+    // All amounts are thousands of fictional dollars.
+    public var nilBudget: Int { 80 + school.prestige*40 }
+    public var nilSpent: Int { market?.pledges.values.reduce(0,+) ?? 0 }
+    public var nilRemaining: Int { nilBudget-nilSpent }
+    public func nilPledge(_ id:String) -> Int { market?.pledges[id] ?? 0 }
+    @discardableResult public mutating func setNIL(_ id:String, amount:Int) -> Bool {
+        guard (0...60).contains(amount), amount % 10 == 0, amount <= nilRemaining + nilPledge(id),
+              school.roster.contains(where:{$0.id == id && $0.year != .senior}) || recruits.contains(where:{$0.id == id}) || market?.candidates.contains(where:{$0.id == id}) == true else { return false }
+        if market == nil { market = RosterMarket() }
+        if amount == 0 { market?.pledges.removeValue(forKey:id) } else { market?.pledges[id] = amount }
+        return true
+    }
+    private func baseHappiness(_ p:Prospect, team:School) -> Int {
+        let starter = team.starters.contains(where:{$0.id == p.id})
+        let winRate = season.records()[team.id]?.pct ?? 0.5
+        let depthPenalty = starter ? 0 : (p.overall >= 70 ? 26 : 16)
+        let ambition = max(0,p.potential-p.overall)/2 + max(0,p.overall-72)/2
+        return min(100,max(0,72 + Int(winRate*20) - depthPenalty - ambition - (5-team.prestige)*3))
+    }
+    public func happiness(_ p:Prospect) -> Int {
+        min(100,baseHappiness(p,team:school)+nilPledge(p.id)/2+(market?.meetings.contains(p.id) == true ? 15 : 0))
+    }
+    public func atRisk(_ p:Prospect) -> Bool { p.year != .senior && happiness(p) < 55 }
+    @discardableResult public mutating func meetPlayer(_ id:String) -> Bool {
+        guard points >= 10, school.roster.contains(where:{$0.id == id && $0.year != .senior}), market?.meetings.contains(id) != true else { return false }
+        if market == nil { market = RosterMarket() }; points -= 10; market?.meetings.insert(id); return true
+    }
+    @discardableResult public mutating func openPortal() -> Bool {
+        guard season.phase == .complete, market?.opened != true else { return false }
+        if market == nil { market = RosterMarket() }
+        var candidates:[PortalPlayer] = []
+        for team in season.league.schools where team.id != school.id {
+            let returning = team.roster.filter { $0.year != .senior }
+            let scored: [(Prospect, Int)] = returning.map { p in (p, baseHappiness(p,team:team)) }
+            let eligible = scored.sorted { a,b in
+                if a.1 == b.1 { return a.0.id < b.0.id }; return a.1 < b.1
+            }
+            if let (p,h) = eligible.first, h < 72 {
+                candidates.append(PortalPlayer(player:p,source:team.id,targetInterest:min(90,45+team.prestige*4+max(0,p.overall-65)/2)))
+            }
+        }
+        market?.candidates = candidates.sorted { $0.player.overall == $1.player.overall ? $0.id < $1.id : $0.player.overall > $1.player.overall }
+        market?.opened = true; return true
+    }
+    public func portalInterest(_ p:PortalPlayer) -> Int {
+        let need = school.roster.filter{$0.year != .senior && $0.position == p.player.position}.count
+        return min(100,25+school.prestige*7+(need == 0 ? 20 : need == 1 ? 10 : 0)+nilPledge(p.id)/2)
+    }
+    @discardableResult public mutating func offerTransfer(_ id:String) -> Bool {
+        guard market?.opened == true, availableOffers > 0, market?.candidates.contains(where:{$0.id == id}) == true, market?.offers.contains(id) != true else { return false }
+        market?.offers.insert(id); return true
+    }
+    public mutating func withdrawTransfer(_ id:String) { market?.offers.remove(id) }
+    @discardableResult public mutating func scout(_ id: String) -> Bool {
+        guard points >= 10, !effort(id).scouted, recruits.contains(where: {$0.id == id}) else { return false }
+        points -= 10; board[id,default:RecruitingEffort()].scouted = true; return true
+    }
+    @discardableResult public mutating func contact(_ id: String) -> Bool {
+        guard points >= 20, recruits.contains(where: {$0.id == id}), effort(id).contact < 200 else { return false }
+        points -= 20; board[id,default:RecruitingEffort()].contact += 20; return true
+    }
+    @discardableResult public mutating func offer(_ id: String) -> Bool {
+        guard availableOffers > 0, !effort(id).offered, recruits.contains(where: {$0.id == id}) else { return false }
+        board[id,default:RecruitingEffort()].offered = true; return true
+    }
+    public mutating func withdraw(_ id: String) { if board[id] != nil { board[id]?.offered = false } }
+    @discardableResult public mutating func record(id:String,userPoints:Int,opponentPoints:Int) -> Bool { season.record(id:id,userPoints:userPoints,opponentPoints:opponentPoints) }
+    public mutating func advanceRound(depthCharts: [String:[String:String]] = [:]) { guard season.phase != .complete else { return }; season.simulateRound(depthCharts:depthCharts); points = 100 }
+    public mutating func finishSeason(depthCharts: [String:[String:String]] = [:]) { while season.phase != .complete { advanceRound(depthCharts:depthCharts) } }
+    @discardableResult public mutating func advanceYear() -> Bool {
+        guard season.phase == .complete, let champion = season.champion else { return false }
+        let old = school, user = season.user, records = season.records(), conferenceChamps = Set(season.conferenceChampions.values)
+        var rng = DynastyRNG(state:seed &+ UInt64(year)), rosters: [String:[Prospect]] = [:]
+        for team in season.league.schools { rosters[team.id] = team.roster.filter { $0.year != .senior }.map { p in
+            let gain = rng.int(1...5), headroom = max(0,p.potential-p.overall), growth = min(gain,headroom)
+            return Self.copy(p,year:ClassYear.allCases[ClassYear.allCases.firstIndex(of:p.year)!+1],number:p.number,growth:growth)
+        } }
+        var signed:[String] = [], missed:[String] = [], walkOns:[String] = [], claimed = Set<String>()
+        // Reserve positional coverage before allowing an extra scholarship.
+        func canAdd(_ p:Prospect,_ roster:[Prospect],limit:Int) -> Bool {
+            let missing = Position.allCases.filter { pos in pos != p.position && !roster.contains(where: {$0.position == pos}) }.count
+            return roster.count+1+missing <= limit
+        }
+        func add(_ p:Prospect,_ team:String,year:ClassYear = .freshman) {
+            let used = Set(rosters[team,default:[]].map(\.number))
+            let number = (0...55).first { !used.contains($0) && $0%10 <= 5 }!
+            rosters[team,default:[]].append(Self.copy(p,year:year,number:number,growth:0))
+        }
+        var report = OffseasonReport(); report.nilSpent = nilSpent
+        if let m = market, m.opened {
+            for p in old.roster where p.year != .senior {
+                if atRisk(p), let grown = rosters[user]?.first(where:{$0.id == p.id}) {
+                    let destinations = season.league.schools.filter { $0.id != user && canAdd(grown,rosters[$0.id]!,limit:12) }.sorted { a,b in
+                        let ac = rosters[a.id]!.filter{$0.position == p.position}.count, bc = rosters[b.id]!.filter{$0.position == p.position}.count
+                        if ac != bc { return ac < bc }; if a.prestige != b.prestige { return a.prestige > b.prestige }; return a.id < b.id
+                    }
+                    if let dest = destinations.first { rosters[user]?.removeAll{$0.id == p.id}; add(grown,dest.id,year:grown.year); report.departed.append("\(p.name) → \(dest.name)") }
+                } else if m.meetings.contains(p.id) || nilPledge(p.id) > 0 { report.retained.append(p.name) }
+            }
+            for candidate in m.candidates where m.offers.contains(candidate.id) {
+                if portalInterest(candidate) >= candidate.targetInterest, let grown = rosters[candidate.source]?.first(where:{$0.id == candidate.id}), canAdd(grown,rosters[user]!,limit:13) {
+                    rosters[candidate.source]?.removeAll{$0.id == grown.id}; add(grown,user,year:grown.year); report.arrived.append(grown.name)
+                } else { report.missed.append(candidate.player.name) }
+            }
+        }
+        for r in recruits where effort(r.id).offered {
+            if interest(r) >= r.difficulty && canAdd(r.player,rosters[user]!,limit:13) {
+                add(r.player,user); signed.append(r.player.name); claimed.insert(r.id)
+            } else { missed.append(r.player.name) }
+        }
+        // AI programs compete for the remaining class; prioritize their region and roster holes.
+        for r in recruits where !claimed.contains(r.id) {
+            let eligible = season.league.schools.filter { $0.id != user && rosters[$0.id]!.count < 12 && canAdd(r.player,rosters[$0.id]!,limit:12) }
+            let ranked = eligible.sorted { a,b in
+                func value(_ t:School) -> Int {
+                    let count = rosters[t.id]!.filter { $0.position == r.player.position }.count
+                    return (count == 0 ? 80 : -count*10) + t.prestige*5 + (t.conference == r.region ? 15 : 0) + (t.id == r.rival ? 20 : 0) - rosters[t.id]!.count*4
+                }
+                return value(a) == value(b) ? a.id < b.id : value(a) > value(b)
+            }
+            if let t = ranked.first { add(r.player,t.id) }
+        }
+        for t in season.league.schools {
+            while rosters[t.id]!.count < 12 || Position.allCases.contains(where: { pos in !rosters[t.id]!.contains(where: {$0.position == pos}) }) {
+                let pos = Position.allCases.min { a,b in rosters[t.id]!.filter{$0.position == a}.count < rosters[t.id]!.filter{$0.position == b}.count }!
+                let i = rosters[t.id]!.count, base = rng.int(45...60)
+                let p = Prospect(id:"W-\(year)-\(t.id)-\(i)",name:"Walk-on \(t.id) \(i+1)",number:0,position:pos,year:.freshman,height:[73,76,79,81,84][Position.allCases.firstIndex(of:pos)!],shooting:base,speed:base,defense:base,potential:base+15)
+                add(p,t.id); if t.id == user { walkOns.append(p.name) }
+            }
+        }
+        let newLeague = League(schools:season.league.schools.map { t in
+            let r = records[t.id]!, change = champion == t.id || conferenceChamps.contains(t.id) || r.pct >= 0.75 ? 1 : r.pct < 0.35 ? -1 : 0
+            return School(id:t.id,name:t.name,mascot:t.mascot,abbreviation:t.abbreviation,conference:t.conference,primary:t.primary,secondary:t.secondary,prestige:min(5,max(1,t.prestige+change)),roster:rosters[t.id]!)
+        })
+        let r = records[user]!
+        history.append(DynastyYear(year:year,wins:r.wins,losses:r.losses,champion:champion,conferenceChampion:conferenceChamps.contains(user),prestige:newLeague.school(user)!.prestige,graduates:old.roster.filter{$0.year == .senior}.map(\.name),signed:signed,missed:missed,walkOns:walkOns,marketReport:market == nil ? nil : report))
+        year += 1; season = Season(league:newLeague,user:user,seed:seed &+ UInt64(year)); recruits = Self.makeClass(league:newLeague,year:year,seed:seed,user:user); board = [:]; points = 100; market = nil; return true
+    }
+    private static func copy(_ p:Prospect,year:ClassYear,number:Int,growth:Int) -> Prospect {
+        Prospect(id:p.id,name:p.name,number:number,position:p.position,year:year,height:p.height,shooting:min(99,p.shooting+growth),speed:min(99,p.speed+growth),defense:min(99,p.defense+growth),potential:p.potential)
+    }
+    private static func makeClass(league:League,year:Int,seed:UInt64,user:String) -> [Recruit] {
+        var rng = DynastyRNG(state:seed &+ UInt64(year) &* 97), result:[Recruit] = []
+        let source = League.generate(seed:seed &+ UInt64(year)).schools.flatMap(\.roster)
+        for i in 0..<192 {
+            let p = source[i], stars = rng.int(1...100), tier = stars <= 5 ? 5 : stars <= 20 ? 4 : stars <= 55 ? 3 : stars <= 85 ? 2 : 1
+            let base = 45+tier*7+rng.int(-4...4), rival = league.schools.filter{$0.id != user}[rng.int(0...30)]
+            let player = Prospect(id:"R-\(year)-\(i)",name:p.name,number:0,position:p.position,year:.freshman,height:p.height,shooting:min(99,base+rng.int(-6...6)),speed:min(99,base+rng.int(-6...6)),defense:min(99,base+rng.int(-6...6)),potential:min(99,base+rng.int(8...20)))
+            result.append(Recruit(player:player,stars:tier,region:league.conferences[rng.int(0...3)],rival:rival.id,difficulty: min(95,25+tier*8+rival.prestige*4+rng.int(-5...5))))
+        }
+        return result.sorted { $0.stars == $1.stars ? $0.player.overall > $1.player.overall : $0.stars > $1.stars }
+    }
+}
+private struct DynastyRNG {
+    var state:UInt64
+    mutating func int(_ range:ClosedRange<Int>) -> Int { state &+= 0x9E3779B97F4A7C15; var z = state; z = (z ^ (z >> 30)) &* 0xBF58476D1CE4E5B9; z = (z ^ (z >> 27)) &* 0x94D049BB133111EB; return range.lowerBound + Int((z ^ (z >> 31)) % UInt64(range.count)) }
+}
+
+extension Dynasty {
+    public static func loadSave(_ data: Data) throws -> Dynasty {
+        let value = try JSONDecoder().decode(Self.self,from:data)
+        try value.season.validateSave()
+        guard (2026...1_000_000).contains(value.year), (0...100).contains(value.points),
+              value.recruits.count == 192, Set(value.recruits.map(\.id)).count == 192,
+              value.recruits.allSatisfy({ (1...5).contains($0.stars) && (0...100).contains($0.difficulty) && value.season.league.school($0.rival) != nil }),
+              value.board.values.allSatisfy({ (0...200).contains($0.contact) }),
+              value.market?.pledges.values.allSatisfy({ (0...60).contains($0) && $0 % 10 == 0 }) ?? true,
+              value.nilSpent <= value.nilBudget else { throw SaveValidationError.invalid }
+        return value
+    }
+}

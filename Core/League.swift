@@ -1,0 +1,149 @@
+import Foundation
+
+public enum Position: String, CaseIterable, Codable { case pg = "PG", sg = "SG", sf = "SF", pf = "PF", c = "C" }
+public enum ClassYear: String, CaseIterable, Codable { case freshman = "FR", sophomore = "SO", junior = "JR", senior = "SR" }
+public struct Prospect: Identifiable, Codable, Equatable {
+    public let id: String
+    public var name: String, number: Int, position: Position, year: ClassYear
+    public var height: Int, shooting: Int, speed: Int, defense: Int, potential: Int
+    public var overall: Int { (shooting + speed + defense) / 3 }
+    public var heightLabel: String { "\(height / 12)'\(height % 12)\"" }
+}
+public struct School: Identifiable, Codable, Equatable {
+    public let id: String
+    public var name: String, mascot: String, abbreviation: String, conference: String
+    public var primary: UInt32, secondary: UInt32, prestige: Int
+    public var roster: [Prospect]
+    public var fullName: String { "\(name) \(mascot)" }
+    public var starters: [Prospect] { lineup(overrides: [:]) }
+    public var overall: Int { starters.map(\.overall).reduce(0,+) / 5 }
+    public func lineup(overrides: [String:String]) -> [Prospect] {
+        Position.allCases.map { pos in
+            let eligible = roster.filter { $0.position == pos }
+            return eligible.first { $0.id == overrides[pos.rawValue] } ?? eligible.sorted { a,b in a.overall == b.overall ? a.id < b.id : a.overall > b.overall }.first!
+        }
+    }
+}
+public struct League: Codable, Equatable {
+    public var schools: [School]
+    public var conferences: [String] { Array(Set(schools.map(\.conference))).sorted() }
+    public func school(_ id: String) -> School? { schools.first { $0.id == id } }
+    public static func generate(seed: UInt64 = 2027) -> League {
+        let groups: [(String,[(String,String,String,UInt32)])] = [
+            ("Atlantic", [("Northbridge","Falcons","NBR",0x2259BC),("Port Sterling","Mariners","PST",0x167E80),("Eastmere","Owls","EMR",0x7047A6),("Harborwick","Breakers","HBW",0x125C82),("Maple Coast","Foxes","MPC",0xBC5924),("Stonehaven","Sentinels","SHV",0x44546D),("Briarfield","Bears","BRF",0x8A3D35),("Crown Point","Royals","CRP",0x713B99)]),
+            ("Heartland", [("Ironwood","Bison","IRW",0x83471D),("Prairie Ridge","Mustangs","PRR",0x376C45),("Lakehurst","Lakers","LKH",0x2967B4),("Summit Plains","Hawks","SPL",0xA44336),("Clearfork","Coyotes","CLF",0x6F538D),("Ashford Valley","Wolves","ASV",0x4E697D),("Rivergate","Otters","RVG",0x138580),("Westfield Tech","Engineers","WFT",0x93641F)]),
+            ("Pacific", [("Redwood State","Timberwolves","RWS",0xB52D47),("Cascadia Bay","Orcas","CBY",0x24717D),("Sierra Crest","Condors","SCR",0x7848B0),("Pacific Mesa","Roadrunners","PMS",0xBA6827),("Golden Bluff","Bears","GBF",0x886F18),("Seabrook Tech","Tritons","SBT",0x2957A4),("Rainier Valley","Elk","RVY",0x3A7953),("Silver Canyon","Bobcats","SVC",0x626C83)]),
+            ("Southern", [("Magnolia State","Herons","MGS",0x6C3986),("Cypress Gulf","Gators","CYG",0x217749),("Pinecrest","Panthers","PNC",0x333E7B),("Oakwater","Ospreys","OKW",0xB35B26),("Blue Ridge Tech","Rams","BRT",0x3567AD),("Sunstone","Scorpions","SUN",0xB04147),("Southport","Sharks","SPT",0x107C8F),("Bayou Heights","Jaguars","BYH",0x775296)])
+        ]
+        let first = ["Marcus","Eli","Jordan","Noah","Darius","Isaiah","Jalen","Miles","Adrian","Caleb","Devin","Theo","Malik","Andre","Owen","Jayden","Micah","Luca","Nico","Cameron","Aaron","Tyrese","Julian","Zion","Dante","Bryce"]
+        let last = ["Walker","Brooks","Cole","Reed","Bennett","Hayes","Carter","Ellis","Grant","Foster","Price","Hill","Rhodes","Sims","Harris","Banks","Davis","Morris","Ford","Young","Parker","Lewis","Morgan","Wright","Stone","Wells","King","Hughes","Scott","Pierce"]
+        var random = LeagueRNG(seed: seed), schools: [School] = []
+        var usedNames = Set<String>()
+        for (conference,entries) in groups { for (name,mascot,code,color) in entries {
+            let prestige = random.int(1...5)
+            let positions: [Position] = [.pg,.sg,.sf,.pf,.c,.pg,.sg,.sf,.pf,.c,.pg,.sf]
+            var roster: [Prospect] = [], numbers = Set<Int>()
+            let allowedNumbers = [0,1,2,3,4,5,10,11,12,13,14,15,20,21,22,23,24,25,30,31,32,33,34,35,40,41,42,43,44,45,50,51,52,53,54,55]
+            for (i,pos) in positions.enumerated() {
+                var playerName = ""; repeat { playerName = first[random.int(0...first.count-1)] + " " + last[random.int(0...last.count-1)] } while !usedNames.insert(playerName).inserted
+                var number = 0; repeat { number = allowedNumbers[random.int(0...allowedNumbers.count-1)] } while !numbers.insert(number).inserted
+                let yearIndex = random.int(0...3), year = ClassYear.allCases[yearIndex], p = Position.allCases.firstIndex(of: pos)!
+                let base = 55 + prestige*4 + yearIndex*2 + random.int(-8...8)
+                func cap(_ v:Int)->Int { min(99,max(35,v)) }
+                let shooting = cap(base + [5,9,3,-4,-8][p] + random.int(-8...8))
+                let speed = cap(base + [12,8,2,-5,-10][p] + random.int(-8...8))
+                let defense = cap(base + [-2,0,4,6,8][p] + random.int(-8...8))
+                let potential = min(99,max((shooting+speed+defense)/3,base + random.int(4...20)))
+                roster.append(Prospect(id:"\(code)-\(i)",name:playerName,number:number,position:pos,year:year,height:[73,76,79,81,84][p]+random.int(-2...2),shooting:shooting,speed:speed,defense:defense,potential:potential))
+            }
+            schools.append(School(id:code,name:name,mascot:mascot,abbreviation:code,conference:conference,primary:color,secondary:0xF5F0E5,prestige:prestige,roster:roster))
+        }}
+        return League(schools:schools)
+    }
+}
+private struct LeagueRNG {
+    var state: UInt64
+    init(seed: UInt64) { state = seed }
+    mutating func next() -> UInt64 { state &+= 0x9E3779B97F4A7C15; var z = state; z = (z ^ (z >> 30)) &* 0xBF58476D1CE4E5B9; z = (z ^ (z >> 27)) &* 0x94D049BB133111EB; return z ^ (z >> 31) }
+    mutating func int(_ range: ClosedRange<Int>) -> Int { range.lowerBound + Int(next() % UInt64(range.count)) }
+}
+public struct ExhibitionSettings: Codable, Equatable {
+    public var homeID = "NBR", awayID = "RWS"
+    public var depthCharts: [String:[String:String]] = [:]
+    public var difficulty: Difficulty? = nil
+    public var courtStyle: CourtStyle? = nil
+    public var exhibitionMinutes: Int? = nil
+    public var soundEffects: Bool? = nil
+    public var crowdAudio: Bool? = nil
+    public var haptics: Bool? = nil
+    public var leftHanded: Bool? = nil
+    public var reducedMotion: Bool? = nil
+    public var effectiveMinutes: Int { [2,5,10,20].contains(exhibitionMinutes ?? 2) ? exhibitionMinutes ?? 2 : 2 }
+    public init() {}
+    public mutating func normalize(in league: League) {
+        guard let first = league.schools.first else { return }
+        if league.school(homeID) == nil { homeID = first.id }
+        if league.school(awayID) == nil || homeID == awayID { awayID = league.schools.first { $0.id != homeID }?.id ?? homeID }
+    }
+}
+
+public enum Difficulty: String, Codable, CaseIterable {
+    case rookie = "Rookie", standard = "Standard", expert = "Expert"
+    public var opponentRatingOffset: Double { self == .rookie ? -0.09 : self == .expert ? 0.09 : 0 }
+}
+public enum CourtStyle: String, Codable, CaseIterable {
+    case classic = "Classic maple", light = "Light maple", dark = "Dark hardwood", team = "Team colors"
+}
+public enum LeagueValidationError: LocalizedError {
+    case invalid(String)
+    public var errorDescription: String? { if case .invalid(let message) = self { return message }; return nil }
+}
+public struct LeagueArchive: Codable {
+    public let version: Int
+    public let league: League
+    public init(league: League) { version = 1; self.league = league }
+    public static func load(_ data: Data) throws -> League {
+        guard data.count <= 2_000_000 else { throw LeagueValidationError.invalid("League file exceeds 2 MB.") }
+        let archive = try JSONDecoder().decode(Self.self, from: data)
+        guard archive.version == 1 else { throw LeagueValidationError.invalid("Unsupported league file version.") }
+        try archive.league.validateCustomLeague()
+        return archive.league
+    }
+    public func encode() throws -> Data {
+        try league.validateCustomLeague()
+        let encoder = JSONEncoder(); encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+        return try encoder.encode(self)
+    }
+}
+extension League {
+    public func validateCustomLeague() throws {
+        func valid(_ s: String, _ max: Int) -> Bool { !s.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && s.count <= max && !s.unicodeScalars.contains { CharacterSet.controlCharacters.contains($0) } }
+        func require(_ condition: Bool, _ message: String) throws { if !condition { throw LeagueValidationError.invalid(message) } }
+        try require(schools.count == 32 && Set(schools.map(\.id)) == Set(League.generate().schools.map(\.id)), "Keep the 32 original school slots and IDs.")
+        try require(conferences.count == 4 && conferences.allSatisfy { c in valid(c, 30) && schools.filter { $0.conference == c }.count == 8 }, "Use four conferences with eight schools each.")
+        try require(Set(schools.map { $0.abbreviation.uppercased() }).count == 32, "School abbreviations must be unique.")
+        var ids = Set<String>()
+        for s in schools {
+            try require(valid(s.name, 40) && valid(s.mascot, 30) && valid(s.abbreviation, 5), "Invalid school name, mascot or abbreviation: \(s.id).")
+            try require((1...5).contains(s.prestige) && s.primary <= 0xFFFFFF && s.secondary <= 0xFFFFFF, "Invalid prestige or colors: \(s.name).")
+            try require((5...12).contains(s.roster.count) && Position.allCases.allSatisfy { pos in s.roster.contains { $0.position == pos } }, "\(s.name) needs 5–12 players and every position.")
+            try require(Set(s.roster.map(\.number)).count == s.roster.count, "Duplicate jersey numbers at \(s.name).")
+            for p in s.roster {
+                try require(valid(p.id, 60) && p.id != "CAREER-USER" && !p.id.hasPrefix("R-") && !p.id.hasPrefix("W-") && ids.insert(p.id).inserted, "Invalid or duplicate player ID.")
+                try require(valid(p.name, 40) && (0...99).contains(p.number) && (65...90).contains(p.height), "Invalid player details at \(s.name).")
+                try require([p.shooting,p.speed,p.defense,p.potential].allSatisfy { (35...99).contains($0) }, "Ratings must be between 35 and 99.")
+                try require(p.potential >= p.overall, "Potential cannot be below overall: \(p.name).")
+            }
+        }
+    }
+    public mutating func renameConference(_ old: String, to new: String) throws {
+        guard conferences.contains(old), old == new || !conferences.contains(new) else { throw LeagueValidationError.invalid("Choose a unique conference name.") }
+        var copy = self
+        for i in copy.schools.indices where copy.schools[i].conference == old { copy.schools[i].conference = new }
+        try copy.validateCustomLeague(); self = copy
+    }
+    public mutating func swapConferences(_ first: String, _ second: String) throws {
+        guard let a = schools.firstIndex(where: {$0.id == first}), let b = schools.firstIndex(where: {$0.id == second}), a != b else { throw LeagueValidationError.invalid("Select two different schools.") }
+        let old = schools[a].conference; schools[a].conference = schools[b].conference; schools[b].conference = old
+    }
+}

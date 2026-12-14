@@ -1,0 +1,141 @@
+import Foundation
+
+public enum TrainingSkill: String, CaseIterable, Codable { case shooting = "Shooting", speed = "Speed", defense = "Defense" }
+public struct CareerOffer: Identifiable, Equatable {
+    public let id: String, prestige: Int, projectedStarter: Bool
+}
+public struct CareerResult: Codable, Equatable, Identifiable {
+    public let id: String, year: Int, opponent: String, teamPoints: Int, opponentPoints: Int, simulated: Bool, stats: PlayerBox
+}
+public struct PlayerCareer: Codable, Equatable {
+    public let name: String, position: Position, height: Int, seed: UInt64
+    public private(set) var shooting: Int, speed: Int, defense: Int
+    public private(set) var year = 0, workouts = 3, experience = 0
+    public private(set) var season: Season? = nil, results: [CareerResult] = [], graduated = false
+    public private(set) var schoolID: String? = nil
+    public var overall: Int { (shooting+speed+defense)/3 }
+    public var stars: Int { min(5,max(1,(overall-40)/8)) }
+    public var total: PlayerBox { results.reduce(into:PlayerBox()) { $0.add($1.stats) } }
+    public var seasonTotal: PlayerBox { results.filter { $0.year == year }.reduce(into:PlayerBox()) { $0.add($1.stats) } }
+    public var achievements: [String] {
+        var items = [String]()
+        if !results.isEmpty { items.append("College debut") }
+        if total.points >= 100 { items.append("100 career points") }
+        if total.points >= 1000 { items.append("1,000 career points") }
+        if results.contains(where: {$0.stats.points >= 20}) { items.append("20-point game") }
+        if graduated { items.append("College graduate") }
+        return items
+    }
+    public init(name:String, position:Position, height:Int, focus:TrainingSkill, seed:UInt64 = 2027) {
+        let trimmed = name.trimmingCharacters(in:.whitespacesAndNewlines)
+        self.name = trimmed.isEmpty ? "Alex Morgan" : String(trimmed.prefix(40)); self.position = position; self.height = min(88,max(65,height)); self.seed = seed
+        let i = Position.allCases.firstIndex(of:position)!
+        shooting = [66,71,65,60,55][i] + (focus == .shooting ? 6 : 0)
+        speed = [73,70,65,60,54][i] + (focus == .speed ? 6 : 0)
+        defense = [59,61,67,71,74][i] + (focus == .defense ? 6 : 0)
+    }
+    public func offers(in league:League) -> [CareerOffer] {
+        guard schoolID == nil else { return [] }
+        let ranked = league.schools.sorted { a,b in
+            let av = a.starters.first{$0.position == position}!.overall, bv = b.starters.first{$0.position == position}!.overall
+            return av == bv ? a.id < b.id : av < bv
+        }
+        let eligible = ranked.filter { $0.prestige <= max(2,stars) || $0.starters.first{$0.position == position}!.overall <= overall + 3 }
+        return Array((eligible.isEmpty ? ranked : eligible).prefix(12)).map { s in CareerOffer(id:s.id,prestige:s.prestige,projectedStarter:overall >= s.starters.first{$0.position == position}!.overall) }
+    }
+    @discardableResult public mutating func train(_ skill:TrainingSkill) -> Bool {
+        guard !graduated, workouts > 0 else { return false }
+        switch skill { case .shooting: guard shooting < 99 else { return false }; shooting += 1
+        case .speed: guard speed < 99 else { return false }; speed += 1
+        case .defense: guard defense < 99 else { return false }; defense += 1 }
+        workouts -= 1
+        if let school = season?.league.school(schoolID ?? "") { let updated = careerSchool(school); season?.updateSchool(with: updated) }
+        return true
+    }
+    @discardableResult public mutating func commit(to id:String, in league:League) -> Bool {
+        guard offers(in:league).contains(where:{$0.id == id}) else { return false }
+        schoolID = id; year = 1; workouts = 1; startSeason(league); return true
+    }
+    public var school: School? { season?.league.school(schoolID ?? "") }
+    public var athlete: Prospect? { school?.roster.first { $0.id == "CAREER-USER" } }
+    public var settings: ExhibitionSettings {
+        var s = ExhibitionSettings(); if let id = schoolID { s.homeID = id; s.depthCharts[id] = [position.rawValue:"CAREER-USER"] }; return s
+    }
+    private func careerSchool(_ school:School) -> School {
+        var roster = school.roster
+        let existing = roster.firstIndex{$0.id == "CAREER-USER"}
+        let replacement = existing ?? roster.indices.filter {roster[$0].position == position}.min {roster[$0].overall < roster[$1].overall}!
+        let number = roster[replacement].number
+        roster[replacement] = Prospect(id:"CAREER-USER",name:name,number:number,position:position,year:ClassYear.allCases[max(0,min(3,year-1))],height:height,shooting:shooting,speed:speed,defense:defense,potential:99)
+        return School(id:school.id,name:school.name,mascot:school.mascot,abbreviation:school.abbreviation,conference:school.conference,primary:school.primary,secondary:school.secondary,prestige:school.prestige,roster:roster)
+    }
+    private mutating func startSeason(_ league:League) {
+        let id = schoolID!, updated = League(schools:league.schools.map { $0.id == id ? careerSchool($0) : $0 })
+        season = Season(league:updated,user:id,seed:seed &+ UInt64(year)); workouts = 1
+    }
+    @discardableResult public mutating func record(id:String,teamPoints:Int,opponentPoints:Int,stats:PlayerBox) -> Bool {
+        guard !graduated, let g = season?.next, g.id == id, stats.points >= 0, stats.points <= teamPoints, season?.record(id:id,userPoints:teamPoints,opponentPoints:opponentPoints) == true else { return false }
+        append(g,teamPoints,opponentPoints,stats,false); return true
+    }
+    private mutating func append(_ game:SeasonGame,_ points:Int,_ opponent:Int,_ stats:PlayerBox,_ simulated:Bool) {
+        results.append(CareerResult(id:"\(year)-\(game.id)",year:year,opponent:game.home == schoolID ? game.away:game.home,teamPoints:points,opponentPoints:opponent,simulated:simulated,stats:stats)); experience += 10 + stats.points + stats.assists*2 + stats.rebounds + stats.steals*2
+    }
+    public mutating func advanceRound() {
+        guard !graduated, let current = season, current.phase != .complete else { return }
+        let next = current.next
+        let charts = settings.depthCharts; season?.simulateRound(depthCharts:charts)
+        if let next, let g = season?.games.first(where:{$0.id == next.id}), let h = g.homeScore, let a = g.awayScore {
+            let pts = g.home == schoolID ? h:a, opp = g.home == schoolID ? a:h
+            let roll = Int(g.id.utf8.reduce(seed &+ UInt64(year)) { ($0 ^ UInt64($1)) &* 1099511628211 } % 9)
+            var box = PlayerBox(); box.makes = min(pts/2,max(0,(shooting-45)/6+roll-2)); box.points = box.makes*2
+            box.attempts = box.makes+3+roll/2; box.rebounds = (position == .c || position == .pf ? 5:2)+roll/3; box.assists = (position == .pg ? 4:1)+roll/3; box.steals = roll/4; box.turnovers = roll/3
+            append(g,pts,opp,box,true)
+        }
+        workouts = min(3,workouts+1)
+    }
+    @discardableResult public mutating func advanceYear() -> Bool {
+        guard !graduated, season?.phase == .complete else { return false }
+        if year == 4 { graduated = true; return true }
+        year += 1; shooting = min(99,shooting+2); speed = min(99,speed+2); defense = min(99,defense+2)
+        let generated = League.generate(seed:seed &+ UInt64(year)*101)
+        let next = League(schools: season!.league.schools.map { old in
+            var school = old
+            if let fresh = generated.school(old.id) { school.roster = fresh.roster }
+            return school
+        })
+        startSeason(next); return true
+    }
+}
+
+extension PlayerCareer {
+    public func matchSettings(inheriting global: ExhibitionSettings) -> ExhibitionSettings {
+        var result = global
+        result.depthCharts = settings.depthCharts
+        if let id = schoolID { result.homeID = id }
+        return result
+    }
+    public static func loadSave(_ data: Data) throws -> PlayerCareer {
+        let value = try JSONDecoder().decode(Self.self,from:data)
+        guard (0...4).contains(value.year), (0...3).contains(value.workouts), (65...88).contains(value.height),
+              [value.shooting,value.speed,value.defense].allSatisfy({ (35...99).contains($0) }),
+              !value.graduated || value.year == 4,
+              value.results.count <= 132, Set(value.results.map(\.id)).count == value.results.count else { throw SaveValidationError.invalid }
+        if value.year == 0 {
+            guard value.season == nil, value.schoolID == nil, value.results.isEmpty else { throw SaveValidationError.invalid }
+        } else {
+            guard let season = value.season, value.schoolID == season.user,
+                  let athlete = value.athlete, athlete.position == value.position,
+                  athlete.shooting == value.shooting, athlete.speed == value.speed, athlete.defense == value.defense,
+                  !value.graduated || season.phase == .complete else { throw SaveValidationError.invalid }
+            try season.validateSave()
+        }
+        for r in value.results {
+            let stats = r.stats
+            guard (1...value.year).contains(r.year), (0...9999).contains(r.teamPoints), (0...9999).contains(r.opponentPoints),
+                  r.teamPoints != r.opponentPoints, stats.points <= r.teamPoints,
+                  [stats.points,stats.rebounds,stats.assists,stats.steals,stats.turnovers,stats.fouls,stats.attempts,stats.makes,stats.freeThrowsAttempted,stats.freeThrowsMade].allSatisfy({ (0...9999).contains($0) }),
+                  stats.makes <= stats.attempts, stats.freeThrowsMade <= stats.freeThrowsAttempted else { throw SaveValidationError.invalid }
+        }
+        return value
+    }
+}
