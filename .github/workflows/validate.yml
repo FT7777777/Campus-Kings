@@ -1,0 +1,69 @@
+name: Validate Campus Kings
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  import:
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    outputs:
+      revision: ${{ steps.import.outputs.revision }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Import verified release candidate if uploaded
+        id: import
+        shell: bash
+        run: |
+          set -euo pipefail
+          archive=CampusKings-1.0.0-rc.1.zip
+          if [[ -f "$archive" ]]; then
+            echo "11958d605400f77b9d3ae0c593410ef198101c54a2eab75ab009d9dc3bff7bfb  $archive" | sha256sum -c -
+            work="$(mktemp -d)"
+            unzip -q "$archive" -d "$work"
+            source="$work/CampusKings-1.0.0-rc.1"
+            test -f "$source/Package.swift"
+            if [[ -e Package.swift || -e App || -e Core || -e Tests || -e CampusKings.xcodeproj ]]; then
+              echo "Refusing to overwrite existing game source"
+              exit 1
+            fi
+            cp -R "$source"/App "$source"/Core "$source"/Tests "$source"/CampusKings.xcodeproj .
+            cp "$source"/Package.swift "$source"/README.md "$source"/.gitignore .
+            git rm -- "$archive"
+            git add App Core Tests CampusKings.xcodeproj Package.swift README.md .gitignore
+            git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -m 'Import Campus Kings 1.0.0 RC 1'
+            git push origin HEAD:main
+          fi
+          echo "revision=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+  core-and-ios:
+    needs: import
+    if: always() && (needs.import.result == 'success' || needs.import.result == 'skipped')
+    runs-on: macos-15
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.import.outputs.revision || github.sha }}
+      - name: Check source availability
+        id: source
+        shell: bash
+        run: |
+          if [[ -f Package.swift ]]; then
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "Game source not imported yet; upload CampusKings-1.0.0-rc.1.zip to the repository root."
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Swift core tests
+        if: steps.source.outputs.ready == 'true'
+        run: swift test --jobs 4
+      - name: Unsigned iOS simulator build (Debug)
+        if: steps.source.outputs.ready == 'true'
+        run: xcodebuild -project CampusKings.xcodeproj -scheme CampusKings -configuration Debug -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO build
+      - name: Unsigned iOS simulator build (Release)
+        if: steps.source.outputs.ready == 'true'
+        run: xcodebuild -project CampusKings.xcodeproj -scheme CampusKings -configuration Release -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO build
