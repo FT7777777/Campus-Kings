@@ -20,7 +20,7 @@ struct SeasonMenu: View {
     var body: some View {
         Group {
             if let s = season, let g = active, let home = s.availableSchool(s.user), let away = s.availableSchool(g.home == s.user ? g.away:g.home) {
-                GameView(home:home,away:away,settings:settings,halfLength:Double(minutes*60),onBoxFinish:{ h,a,box in
+                GameView(home:home,away:away,settings:settings,halfLength:Double(minutes*60),stage:g.stage(expanded:s.league.schools.count > 32),onBoxFinish:{ h,a,box in
                     guard var current = season else { return }
                     if current.record(id:g.id,userPoints:h,opponentPoints:a,userBox:box) { commit(current) }
                     else if current.record(id:g.id,userPoints:h,opponentPoints:a) {

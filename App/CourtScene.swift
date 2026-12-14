@@ -359,13 +359,14 @@ final class CourtScene: SKScene {
     func defend() { if !pausedMatch {game.defend(); render()} }
     func switchPlayer() { if !pausedMatch {game.switchPlayer(); render()} }
     func callTimeout() {
-        guard game.callTimeout() else { return }
+        guard broadcastBreak == nil, game.callTimeout() else { return }
         pausedMatch = true
         audio.stop()
         lastTime = 0
         render()
     }
     func togglePause() { guard !game.finished else {return}; if pausedMatch && game.timeoutActive { _ = game.endTimeout() }; pausedMatch.toggle(); if !pausedMatch { broadcastBreak = nil }; if pausedMatch { audio.stop() } else { audio.startCrowd() }; game.input = .zero; game.sprinting = false; game.cancelShot(); lastTime = 0; render() }
+    func playerOfGame() -> Game.BoxScoreRow? { game.playerOfGame() }
     func teamTotals(for team:Team) -> PlayerBox { game.teamTotals(for:team) }
     func boxScore(for team:Team) -> [Game.BoxScoreRow] { game.boxScore(for:team) }
     var pendingSubstitutions: [Int:String] { game.pendingSubstitutions }

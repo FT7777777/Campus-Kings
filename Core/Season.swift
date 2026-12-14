@@ -33,6 +33,13 @@ public struct RecordedSeasonLine: Identifiable, Codable, Equatable {
     public var games: Int, seconds: Int, stats: PlayerBox
     public var ppg: Double { games == 0 ? 0 : Double(stats.points)/Double(games) }
 }
+public enum MatchStage: String, Equatable {
+    case exhibition = "Exhibition", regular = "Regular season", conference = "Conference tournament"
+    case conferenceFinal = "Conference championship", playIn = "National play-in"
+    case round64 = "Round of 64", round32 = "Round of 32", sweet16 = "Sweet 16"
+    case elite8 = "Elite Eight", final4 = "Final Four", nationalFinal = "National championship"
+    public var isChampionship: Bool { self == .conferenceFinal || self == .nationalFinal }
+}
 public struct SeasonGame: Codable, Equatable, Identifiable {
     public let id: String, round: Int, home: String, away: String, phase: SeasonPhase, bracket: String
     public var homeScore: Int? = nil, awayScore: Int? = nil
@@ -40,6 +47,33 @@ public struct SeasonGame: Codable, Equatable, Identifiable {
     public var boxScore: RecordedGameBox? = nil
     public var winner: String? { guard let h = homeScore, let a = awayScore else { return nil }; return h > a ? home : away }
     public func involves(_ team: String) -> Bool { home == team || away == team }
+    public func stage(expanded:Bool) -> MatchStage {
+        switch phase {
+        case .regular: return .regular
+        case .conference: return round == (expanded ? 30 : 29) ? .conferenceFinal : .conference
+        case .national:
+            if expanded {
+                switch round {
+                case 31: return .playIn
+                case 32: return .round64
+                case 33: return .round32
+                case 34: return .sweet16
+                case 35: return .elite8
+                case 36: return .final4
+                case 37: return .nationalFinal
+                default: return .regular
+                }
+            }
+            switch round {
+            case 30: return .sweet16
+            case 31: return .elite8
+            case 32: return .final4
+            case 33: return .nationalFinal
+            default: return .regular
+            }
+        case .complete: return .regular
+        }
+    }
 }
 public struct TeamRecord: Equatable, Identifiable {
     public let id: String

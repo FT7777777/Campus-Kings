@@ -36,7 +36,8 @@ struct GameView: View {
     let onBoxFinish: ((Int,Int,RecordedGameBox) -> Void)?
     let onCareerFinish: ((Int,Int,PlayerBox) -> Void)?
     let lockedPlayer: Int?
-    init(home: School, away: School, settings: ExhibitionSettings, halfLength: Double = 120, onFinish: ((Int,Int) -> Void)? = nil, onBoxFinish: ((Int,Int,RecordedGameBox) -> Void)? = nil, lockedPlayer: Int? = nil, onCareerFinish: ((Int,Int,PlayerBox) -> Void)? = nil, onExit: @escaping () -> Void) { _model = StateObject(wrappedValue: MatchController(home: home, away: away, settings: settings, halfLength: halfLength, lockedPlayer:lockedPlayer)); self.onExit = onExit; self.onFinish = onFinish; self.onBoxFinish = onBoxFinish; self.lockedPlayer = lockedPlayer; self.onCareerFinish = onCareerFinish }
+    let stage: MatchStage
+    init(home: School, away: School, settings: ExhibitionSettings, halfLength: Double = 120, stage: MatchStage = .exhibition, onFinish: ((Int,Int) -> Void)? = nil, onBoxFinish: ((Int,Int,RecordedGameBox) -> Void)? = nil, lockedPlayer: Int? = nil, onCareerFinish: ((Int,Int,PlayerBox) -> Void)? = nil, onExit: @escaping () -> Void) { _model = StateObject(wrappedValue: MatchController(home: home, away: away, settings: settings, halfLength: halfLength, lockedPlayer:lockedPlayer)); self.stage = stage; self.onExit = onExit; self.onFinish = onFinish; self.onBoxFinish = onBoxFinish; self.lockedPlayer = lockedPlayer; self.onCareerFinish = onCareerFinish }
     @State private var stick = CGSize.zero
     @State private var shooting = false
     @State private var sprinting = false
@@ -49,6 +50,7 @@ struct GameView: View {
                 HStack(spacing: 12) {
                     teamScore(model.home.name.uppercased(),model.hud.home,Color(teamHex:model.home.primary),possession:model.hud.offense && !model.hud.finished,fouls:model.hud.homeFouls)
                     VStack(spacing: 2) {
+                        Text(stage.rawValue.uppercased()).font(.system(size:8,weight:.heavy)).lineLimit(1).minimumScaleFactor(0.65).foregroundStyle(stage.isChampionship ? Color.orange : Color.secondary)
                         Text("\(model.hud.period)  •  \(model.hud.clock)").font(.system(.headline,design:.monospaced)).bold()
                         Text(model.hud.freeThrows > 0 ? "FT \(model.hud.freeThrows) LEFT" : "SHOT \(model.hud.shot)").font(.system(.caption,design:.monospaced)).foregroundStyle(model.hud.shot <= 5 ? Color.red : Color.orange)
                     }.frame(maxWidth: .infinity)
@@ -59,7 +61,7 @@ struct GameView: View {
                                 Text("TIMEOUT").font(.system(size:9,weight:.heavy))
                                 Text("\(model.hud.homeTimeouts)").font(.headline.monospacedDigit())
                             }.frame(minWidth:54,minHeight:44)
-                        }.buttonStyle(.bordered).disabled(!model.hud.canCallTimeout || model.hud.finished)
+                        }.buttonStyle(.bordered).disabled(!model.hud.canCallTimeout || model.hud.finished || model.hud.broadcastBreak != nil)
                         .accessibilityLabel("Call timeout, \(model.hud.homeTimeouts) remaining")
                     }
                     Button { model.court.togglePause() } label: { Image(systemName: model.hud.paused ? "play.fill" : "pause.fill").frame(width:44,height:44) }.accessibilityLabel(model.hud.paused ? "Resume" : "Pause")
@@ -70,7 +72,11 @@ struct GameView: View {
                         ScrollView {
                         VStack(spacing:12) {
                             Text(model.hud.finished ? "FINAL" : model.hud.broadcastBreak ?? (model.hud.timeoutActive ? "TEAM TIMEOUT" : "PAUSED")).font(.headline.bold())
-                            if model.hud.broadcastBreak == "STARTING LINEUPS" { lineupPreview }
+                            if model.hud.broadcastBreak == "STARTING LINEUPS" {
+                                Text(stage.rawValue.uppercased()).font(.caption.bold()).foregroundStyle(.orange)
+                                lineupPreview
+                            }
+                            if model.hud.finished { finalRecognition }
                             if model.hud.broadcastBreak == "HALFTIME" || model.hud.finished { teamComparison }
                             Text(model.hud.status).font(.headline)
                             if model.hud.timeoutActive { Text("Energy recovered • \(model.hud.homeTimeouts) timeouts left • Set rotations and tactics").font(.caption).foregroundStyle(.orange) }
@@ -181,6 +187,29 @@ struct GameView: View {
                             .font(.system(size:10)).lineLimit(1).minimumScaleFactor(0.7)
                     }
                 }.frame(maxWidth:.infinity,alignment:.leading)
+            }
+        }
+    }
+    private var finalRecognition: some View {
+        let winner = model.hud.home > model.hud.away ? model.home : model.away
+        return VStack(spacing:5) {
+            if stage.isChampionship {
+                Image(systemName:"trophy.fill").font(.system(size:32)).foregroundStyle(.yellow)
+                Text(stage == .nationalFinal ? "NATIONAL CHAMPION" : "CONFERENCE CHAMPION").font(.headline.bold()).foregroundStyle(.yellow)
+                Text(winner.fullName.uppercased()).font(.caption.bold()).multilineTextAlignment(.center)
+                Text("CHAMPIONSHIP BANNER EARNED").font(.caption2.bold()).foregroundStyle(.yellow)
+            } else {
+                Text(winner.name + " wins").font(.headline.bold())
+            }
+            if let row = model.court.playerOfGame() {
+                HStack(spacing:8) {
+                    Image(systemName:"star.fill").foregroundStyle(.orange)
+                    VStack(alignment:.leading,spacing:2) {
+                        Text("PLAYER OF THE GAME").font(.caption2.bold()).foregroundStyle(.orange)
+                        Text("#\(row.number) \(row.name)").font(.caption.bold())
+                        Text("PTS \(row.stats.points)  REB \(row.stats.rebounds)  AST \(row.stats.assists)  STL \(row.stats.steals)").font(.caption2.monospacedDigit())
+                    }
+                }.padding(6).frame(maxWidth:.infinity,alignment:.leading).background(.white.opacity(0.08),in:RoundedRectangle(cornerRadius:6))
             }
         }
     }

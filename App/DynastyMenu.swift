@@ -25,7 +25,7 @@ struct DynastyMenu: View {
     var body: some View {
         Group {
             if let d = dynasty, let g = active, let home = d.season.availableSchool(d.school.id), let opponent = d.season.availableSchool(g.home == d.season.user ? g.away:g.home) {
-                GameView(home:home,away:opponent,settings:settings,halfLength:Double(minutes*60),onBoxFinish:{ h,a,box in
+                GameView(home:home,away:opponent,settings:settings,halfLength:Double(minutes*60),stage:g.stage(expanded:d.season.league.schools.count > 32),onBoxFinish:{ h,a,box in
                     guard var current = dynasty else { return }
                     if current.record(id:g.id,userPoints:h,opponentPoints:a,userBox:box) { commit(current) }
                     else if current.record(id:g.id,userPoints:h,opponentPoints:a) {

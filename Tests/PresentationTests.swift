@@ -46,4 +46,19 @@ final class PresentationTests: XCTestCase {
             XCTAssertEqual(total.assists,rows.reduce(0) { $0 + $1.stats.assists })
         }
     }
+
+    func testPlayerOfGameRequiresFinalAndBelongsToWinner() {
+        var g = Game(seed:42,halfLength:8)
+        XCTAssertNil(g.playerOfGame())
+        for _ in 0..<20000 {
+            if g.finished { break }
+            if g.canShoot { g.shoot() }
+            g.step(0.05)
+        }
+        XCTAssertTrue(g.finished)
+        guard let award = g.playerOfGame() else { return XCTFail("Missing final award") }
+        let winningTeam:Team = g.homeScore > g.awayScore ? .home : .away
+        XCTAssertTrue(g.boxScore(for:winningTeam).contains(award))
+        XCTAssertEqual(award,g.playerOfGame())
+    }
 }

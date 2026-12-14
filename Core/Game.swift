@@ -202,6 +202,22 @@ public struct Game {
         }
     }
     /// Aggregate all athletes, including those substituted out earlier in the match.
+    /// Recognize the winning team's best recorded performance, including reserves.
+    /// Deterministic tie breaks: impact, points, assists, then roster-row ID.
+    public func playerOfGame() -> BoxScoreRow? {
+        guard finished, homeScore != awayScore else { return nil }
+        let winner:Team = homeScore > awayScore ? .home : .away
+        func impact(_ row:BoxScoreRow) -> Int {
+            let s = row.stats
+            return 2*s.points + 3*s.rebounds + 4*s.assists + 4*s.steals - 3*s.turnovers - s.fouls - (s.attempts-s.makes)
+        }
+        return boxScore(for:winner).filter { $0.seconds > 0 || $0.stats != PlayerBox() }.sorted { a,b in
+            if impact(a) != impact(b) { return impact(a) > impact(b) }
+            if a.stats.points != b.stats.points { return a.stats.points > b.stats.points }
+            if a.stats.assists != b.stats.assists { return a.stats.assists > b.stats.assists }
+            return a.id < b.id
+        }.first
+    }
     public func teamTotals(for team:Team) -> PlayerBox {
         boxScore(for:team).reduce(into:PlayerBox()) { $0.add($1.stats) }
     }

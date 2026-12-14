@@ -185,4 +185,30 @@ final class SeasonTests: XCTestCase {
         let mixed = s.estimatedScoring()
         XCTAssertEqual(mixed.reduce(0){ $0+$1.points },s.records().values.reduce(0){ $0+$1.points })
     }
+
+    func testTournamentStagesFollowActualBrackets() {
+        for expanded in [false,true] {
+            let league = expanded ? League.generateExpanded() : League.generate()
+            var s = Season(league:league,user:league.schools[0].id,seed:12)
+            var conferenceFinals = 0, nationalFinals = 0
+            while s.phase != .complete {
+                for game in s.current {
+                    let stage = game.stage(expanded:expanded)
+                    if stage == .conferenceFinal {
+                        conferenceFinals += 1
+                        XCTAssertEqual(s.current.filter { $0.bracket == game.bracket }.count,1)
+                    }
+                    if stage == .nationalFinal {
+                        nationalFinals += 1
+                        XCTAssertEqual(s.current.count,1)
+                    }
+                    if game.phase == .regular { XCTAssertEqual(stage,.regular) }
+                    if stage.isChampionship { XCTAssertNotEqual(game.phase,.regular) }
+                }
+                s.simulateRound()
+            }
+            XCTAssertEqual(conferenceFinals,league.conferences.count)
+            XCTAssertEqual(nationalFinals,1)
+        }
+    }
 }

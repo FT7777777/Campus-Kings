@@ -60,6 +60,8 @@ Every push to the main branch triggers a separate source-code development prerel
 
 - Broadcast presentation: pregame starting lineup screen with explicit tip-off, automatic halftime break at the period transition, halftime/final team stat comparison including bench contributions, high-contrast scoreboard with team-color bars and possession/foul indicators, and selected-player name tag. Rematches restore the pregame screen. One core aggregation regression test added. Actual championship ceremonies and native layout verification remain future work.
 
+- Tournament broadcast: regular-season, conference, and national bracket stages use the actual classic/expanded schedule rounds. Championship finals display the winning school and a trophy/banner recognition card, including when the opponent wins. Final screens recognize a player of the game from the winning team's recorded box score (including reserves) using a deterministic impact formula. Two regression tests added. Trophy/banner display is presentation only; existing dynasty history tracks actual season titles. No persistent new award or animated championship ceremony yet.
+
 ## Run on a Mac
 1. Extract the archive and open `CampusKings.xcodeproj` in Xcode with an iOS 17+ simulator runtime.
 2. Select the CampusKings scheme, choose a simulator and press Cmd+R. Use landscape orientation.
