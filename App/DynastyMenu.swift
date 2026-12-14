@@ -55,6 +55,7 @@ struct DynastyMenu: View {
                 Text(d.season.label).font(.headline)
                 if let r = d.season.records()[d.school.id] { Text("Season \(r.wins)–\(r.losses)").font(.caption) }
                 Text("Career \(d.careerWins)–\(d.careerLosses)").font(.caption)
+                Text("Job security: \(d.jobStanding.rawValue)").font(.caption.bold()).foregroundStyle(d.jobStanding == .secure ? Color.green : Color.orange)
                 if let g = d.season.next {
                     Text("\(g.home == d.school.id ? "vs" : "at") \(d.season.league.school(g.home == d.school.id ? g.away:g.home)?.name ?? "Opponent")").font(.subheadline.bold())
                     Button("Play game") { active = g }.buttonStyle(.borderedProminent).tint(.orange)
@@ -76,7 +77,7 @@ struct DynastyMenu: View {
                 Button("Delete dynasty",role:.destructive) { reset = true }.font(.caption)
             }.frame(maxWidth:.infinity,alignment:.leading).padding(.vertical,8) }.frame(width:geo.size.width*0.31)
             VStack(alignment:.leading,spacing:6) {
-                Picker("Section",selection:$tab) { Text("Schedule").tag(0); Text("Recruit").tag(1); Text("Roster").tag(2); Text("History").tag(3); Text("Top 25").tag(4); Text("Portal / NIL").tag(5); Text("Signing classes").tag(6) }.pickerStyle(.menu)
+                Picker("Section",selection:$tab) { Text("Schedule").tag(0); Text("Recruit").tag(1); Text("Roster").tag(2); Text("History").tag(3); Text("Top 25").tag(4); Text("Portal / NIL").tag(5); Text("Signing classes").tag(6); Text("Coach career").tag(7) }.pickerStyle(.menu)
                 if tab == 1 { recruitingHeader(d) }
                 if tab == 5 { portalHeader(d) }
                 ScrollView { LazyVStack(alignment:.leading,spacing:5) {
@@ -89,11 +90,37 @@ struct DynastyMenu: View {
                     else if tab == 6 {
                         signingClasses(d)
                     }
+                    else if tab == 7 { coachingDashboard(d) }
                     else if tab == 3 { if d.history.isEmpty { Text("Complete your first offseason to see career history.").font(.caption) }; ForEach(d.history.reversed()) { y in historyRow(y,d) } }
                     else { ForEach(Array(d.season.rankings().prefix(25).enumerated()),id:\.offset) { pair in HStack { Text("\(pair.offset+1)."); Text(d.season.league.school(pair.element.id)?.name ?? pair.element.id); Spacer(); Text("\(pair.element.wins)–\(pair.element.losses)") }.font(.caption).padding(6) } }
                 } }
             }.padding(.vertical,8).frame(maxWidth:.infinity)
         }.padding(.horizontal,12) }
+    }
+    private func coachingDashboard(_ d:Dynasty) -> some View {
+        let contract = d.contract
+        return VStack(alignment:.leading,spacing:8) {
+            Text("HEAD COACH • " + d.school.name).font(.headline)
+            Text("Contract: \(contract.startYear)–\(contract.endYear+1) • $\(contract.salaryThousands)K per season").font(.subheadline.bold())
+            Text("Reputation \(d.reputation)/100 • \(d.jobStanding.rawValue)").font(.caption)
+            ProgressView(value:Double(d.reputation),total:100).tint(.orange)
+            Text("Athletic director expectations").font(.headline)
+            Text("Regular-season wins: \(d.regularSeasonWins) / \(contract.targetWins)").font(.caption)
+            ProgressView(value:Double(min(d.regularSeasonWins,contract.targetWins)),total:Double(max(1,contract.targetWins))).tint(.green)
+            Text(contract.expectsNationalBid ? "National tournament qualification required" : "National tournament qualification is a bonus").font(.caption)
+            Text("Salary is fictional. Job security is reviewed after each season; dismissals and job changes are not enabled yet.").font(.caption2).foregroundStyle(.secondary)
+            Divider()
+            Text("Annual performance reviews").font(.headline)
+            ForEach(d.history.reversed()) { year in
+                if let review = year.coachReview {
+                    VStack(alignment:.leading,spacing:4) {
+                        Text("\(review.year) • \(review.standing.rawValue)").font(.subheadline.bold())
+                        Text("\(review.regularWins) wins / \(review.targetWins) target • Reputation \(review.reputation)").font(.caption)
+                        Text((review.nationalBid ? "National bid" : "No national bid") + (review.renewed ? " • Contract extended" : "")).font(.caption2)
+                    }.padding(6).frame(maxWidth:.infinity,alignment:.leading).background(.white.opacity(0.06),in:RoundedRectangle(cornerRadius:6))
+                }
+            }
+        }.padding(6)
     }
     @ViewBuilder private func signingClasses(_ d:Dynasty) -> some View {
         if let classes = d.lastSigningClasses {
@@ -232,6 +259,7 @@ struct DynastyMenu: View {
             Text("Missed: \(y.missed.isEmpty ? "None" : y.missed.joined(separator:", "))").font(.caption2)
             Text("Walk-ons: \(y.walkOns.count)").font(.caption2)
             if let rank = y.recruitingRank { Text("National signing class: #\(rank)").font(.caption.bold()).foregroundStyle(.orange) }
+            if let review = y.coachReview { Text("Coach review: \(review.standing.rawValue) • Reputation \(review.reputation)").font(.caption2) }
             if let report = y.marketReport {
                 Text("NIL reserved: $\(report.nilSpent)K").font(.caption2)
                 Text("Transfers in: \(report.arrived.joined(separator:", "))").font(.caption2).foregroundStyle(.green)

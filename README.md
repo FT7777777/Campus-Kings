@@ -23,6 +23,9 @@ Every push to the main branch triggers a separate source-code development prerel
 
 - Fictional high-school per-game stats are deterministic and based on position and ratings. Initial scouting (10 points) shows rating ranges; a full evaluation (20 additional points) reveals exact ratings. Three competing programs are displayed for scouted or offered recruits. Their strongest interest affects signing thresholds. Two regression tests cover competition identity, save/load and scouting evaluation. These are simplified simulated averages and rival pressure, not a simulated high-school league or live AI negotiations.
 
+## 1.4 development — coaching careers
+- Dynasty coaching contracts now begin with three seasons, fictional annual salaries tied to program prestige, regular-season win targets, and national-tournament expectations for prestigious schools. Annual reviews update coach reputation (0–100) and job security (secure, under review, hot seat). Contract expirations grant three-year extensions to secure coaches and one-year interim extensions otherwise. Coach dashboard and historical reviews added. New save fields are optional. Actual dismissals, job offers, school changes and assistant coaches are not implemented yet. Two regression tests added.
+
 ## Run on a Mac
 1. Extract the archive and open `CampusKings.xcodeproj` in Xcode with an iOS 17+ simulator runtime.
 2. Select the CampusKings scheme, choose a simulator and press Cmd+R. Use landscape orientation.

@@ -239,4 +239,42 @@ final class DynastyTests: XCTestCase {
         XCTAssertEqual(d.scoutingRange(for:recruit,rating:rating),rating...rating)
         XCTAssertEqual(d,try Dynasty.loadSave(JSONEncoder().encode(d)))
     }
+
+    func testCoachingContractAndAnnualReview() throws {
+        var d = Dynasty(league:league,user:"NBR",seed:17)
+        let contract = d.contract
+        XCTAssertEqual(contract.schoolID,d.school.id)
+        XCTAssertEqual(contract.endYear-contract.startYear,2)
+        XCTAssertEqual(d.reputation,40)
+        for _ in 0..<26 {
+            let game = try XCTUnwrap(d.season.next)
+            XCTAssertTrue(d.record(id:game.id,userPoints:100,opponentPoints:40))
+            d.advanceRound()
+        }
+        d.finishSeason()
+        XCTAssertTrue(d.advanceYear())
+        let review = try XCTUnwrap(d.history.last?.coachReview)
+        XCTAssertEqual(review.regularWins,26)
+        XCTAssertGreaterThan(review.reputation,40)
+        XCTAssertEqual(d.contract,contract)
+        XCTAssertEqual(d,try Dynasty.loadSave(JSONEncoder().encode(d)))
+    }
+    func testCoachingHotSeatAndInterimExtension() throws {
+        var d = Dynasty(league:league,user:"NBR",seed:17)
+        for _ in 0..<3 {
+            for _ in 0..<26 {
+                let game = try XCTUnwrap(d.season.next)
+                XCTAssertTrue(d.record(id:game.id,userPoints:30,opponentPoints:100))
+                d.advanceRound()
+            }
+            d.finishSeason()
+            XCTAssertTrue(d.advanceYear())
+        }
+        XCTAssertEqual(d.jobStanding,.hotSeat)
+        XCTAssertLessThan(d.reputation,40)
+        XCTAssertEqual(d.contract.startYear,d.year)
+        XCTAssertEqual(d.contract.endYear,d.year)
+        XCTAssertTrue(d.history.last?.coachReview?.renewed == true)
+        XCTAssertEqual(d,try Dynasty.loadSave(JSONEncoder().encode(d)))
+    }
 }
