@@ -1,12 +1,21 @@
 import Foundation
 
+public enum RecruitPriority: String, CaseIterable {
+    case playingTime = "Playing time", prestige = "Program prestige", local = "Staying close to home", development = "Player development"
+}
 public struct Recruit: Identifiable, Codable, Equatable {
     public let player: Prospect, stars: Int, region: String, rival: String
     public let difficulty: Int
     public var id: String { player.id }
+    public var priority: RecruitPriority {
+        let hash = id.utf8.reduce(UInt64(14695981039346656037)) { ($0 ^ UInt64($1)) &* 1099511628211 }
+        return RecruitPriority.allCases[Int(hash % UInt64(RecruitPriority.allCases.count))]
+    }
 }
 public struct RecruitingEffort: Codable, Equatable {
     public var scouted = false, offered = false, contact = 0
+    public var visitRound: Int? = nil
+    public var visitBonus: Int? = nil
 }
 public struct PortalPlayer: Identifiable, Codable, Equatable {
     public let player: Prospect, source: String, targetInterest: Int
@@ -43,7 +52,44 @@ public struct Dynasty: Codable, Equatable {
     public func effort(_ id: String) -> RecruitingEffort { board[id] ?? RecruitingEffort() }
     public func interest(_ recruit: Recruit) -> Int {
         let regionBonus = recruit.region == school.conference ? 12 : 0
-        return min(100, max(0, 15 + school.prestige*7 + regionBonus + effort(recruit.id).contact/2 + nilPledge(recruit.id)/2 - recruit.stars*5))
+        return min(100, max(0, 15 + school.prestige*7 + regionBonus + effort(recruit.id).contact/2 + nilPledge(recruit.id)/2 - recruit.stars*5 + (effort(recruit.id).visitBonus ?? 0)))
+    }
+    public static let campusVisitCost = 30
+    public static let campusVisitCapacity = 3
+    public func nextVisitRound(for id:String) -> Int? {
+        let effort = effort(id)
+        guard season.phase == .regular, effort.scouted, effort.offered,
+              effort.visitRound == nil, effort.visitBonus == nil, points >= Self.campusVisitCost else { return nil }
+        let occupied = board.values.compactMap(\.visitRound).reduce(into:[Int:Int]()) { $0[$1,default:0] += 1 }
+        return season.games.first { game in
+            game.phase == .regular && game.round >= season.round && game.home == season.user
+                && game.winner == nil && occupied[game.round,default:0] < Self.campusVisitCapacity
+        }?.round
+    }
+    @discardableResult public mutating func scheduleVisit(_ id:String) -> Bool {
+        guard recruits.contains(where:{$0.id == id}), let round = nextVisitRound(for:id) else { return false }
+        points -= Self.campusVisitCost
+        board[id,default:RecruitingEffort()].visitRound = round
+        return true
+    }
+    private mutating func resolveVisits(round:Int) {
+        let ids = board.keys.filter { board[$0]?.visitRound == round && board[$0]?.visitBonus == nil }
+        guard !ids.isEmpty, let game = season.games.first(where: {
+            $0.round == round && $0.phase == .regular && $0.home == season.user && $0.winner != nil
+        }) else { return }
+        let won = game.winner == season.user
+        let team = school
+        for id in ids {
+            guard let recruit = recruits.first(where:{$0.id == id}), board[id]?.offered == true else { continue }
+            var fit = 0
+            switch recruit.priority {
+            case .playingTime: fit = team.roster.filter { $0.year != .senior && $0.position == recruit.player.position }.count <= 1 ? 8 : 0
+            case .prestige: fit = team.prestige * 2
+            case .local: fit = recruit.region == team.conference ? 10 : 0
+            case .development: fit = min(10,max(0,recruit.player.potential-recruit.player.overall)/2)
+            }
+            board[id]?.visitBonus = (won ? 14 : 6) + fit
+        }
     }
     // All amounts are thousands of fictional dollars.
     public var nilBudget: Int { 80 + school.prestige*40 }
@@ -114,9 +160,20 @@ public struct Dynasty: Codable, Equatable {
         guard availableOffers > 0, !effort(id).offered, recruits.contains(where: {$0.id == id}) else { return false }
         board[id,default:RecruitingEffort()].offered = true; return true
     }
-    public mutating func withdraw(_ id: String) { if board[id] != nil { board[id]?.offered = false } }
+    public mutating func withdraw(_ id: String) {
+        if board[id] != nil {
+            board[id]?.offered = false
+            if board[id]?.visitBonus == nil { board[id]?.visitRound = nil }
+        }
+    }
     @discardableResult public mutating func record(id:String,userPoints:Int,opponentPoints:Int) -> Bool { season.record(id:id,userPoints:userPoints,opponentPoints:opponentPoints) }
-    public mutating func advanceRound(depthCharts: [String:[String:String]] = [:]) { guard season.phase != .complete else { return }; season.simulateRound(depthCharts:depthCharts); points = 100 }
+    public mutating func advanceRound(depthCharts: [String:[String:String]] = [:]) {
+        guard season.phase != .complete else { return }
+        let completedRound = season.round
+        season.simulateRound(depthCharts:depthCharts)
+        resolveVisits(round:completedRound)
+        points = 100
+    }
     public mutating func finishSeason(depthCharts: [String:[String:String]] = [:]) { while season.phase != .complete { advanceRound(depthCharts:depthCharts) } }
     @discardableResult public mutating func advanceYear() -> Bool {
         guard season.phase == .complete, let champion = season.champion else { return false }
@@ -233,7 +290,11 @@ extension Dynasty {
         guard (2026...1_000_000).contains(value.year), (0...100).contains(value.points),
               value.recruits.count == value.recruitingClassSize, Set(value.recruits.map(\.id)).count == value.recruitingClassSize,
               value.recruits.allSatisfy({ (1...5).contains($0.stars) && (0...100).contains($0.difficulty) && schoolIDs.contains($0.rival) && regions.contains($0.region) }),
-              value.board.values.allSatisfy({ (0...200).contains($0.contact) }),
+              value.board.values.allSatisfy({ effort in
+                  (0...200).contains(effort.contact)
+                    && (effort.visitRound.map { (1...26).contains($0) } ?? true)
+                    && (effort.visitBonus.map { (6...24).contains($0) && effort.visitRound != nil && effort.scouted } ?? true)
+              }),
               value.market?.pledges.values.allSatisfy({ (0...60).contains($0) && $0 % 10 == 0 }) ?? true,
               value.nilSpent <= value.nilBudget else { throw SaveValidationError.invalid }
         return value

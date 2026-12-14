@@ -16,6 +16,9 @@ Every push to the main branch triggers a separate source-code development prerel
 
 - App integration: choose Classic 32 or National 364 from the main menu. Each format has independent custom league and season/dynasty/career saves. Searchable school selectors, recruiting name/region search and star filtering, and version-2 expanded JSON archives added. Classic archive version and save keys retained. One expanded archive/realignment regression test added. Native UI validation is pending.
 
+## 1.3 development — advanced recruiting
+- Scouted prospects reveal a deterministic priority: playing time, prestige, proximity or development. Schedule official campus visits for 30 recruiting points after scouting and offering a scholarship, with at most three visits per home week. Visits resolve after the game, granting a 6–24 point interest boost based on the outcome and priority fit. Pending visits cancel when an offer is withdrawn; no refund. New fields are optional for legacy saves. Two regression tests added. Early commitments and full recruiting battles are not implemented yet.
+
 ## Run on a Mac
 1. Extract the archive and open `CampusKings.xcodeproj` in Xcode with an iOS 17+ simulator runtime.
 2. Select the CampusKings scheme, choose a simulator and press Cmd+R. Use landscape orientation.

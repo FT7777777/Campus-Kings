@@ -101,7 +101,7 @@ struct DynastyMenu: View {
                 Picker("Minimum stars",selection:$minimumStars) { ForEach(1...5,id:\.self) { Text("\($0)+★").tag($0) } }.pickerStyle(.menu)
             }
             Text("\(d.recruits.count) national recruits").font(.caption2).foregroundStyle(.secondary)
-            Text("Scout 10 • Contact 20 • Offers free • NIL available: $\(d.nilRemaining)K • Signings resolve in offseason.").font(.caption2).foregroundStyle(.secondary)
+            Text("Scout 10 • Contact 20 • Visit 30 • Offers free • NIL available: $\(d.nilRemaining)K • Signings resolve in offseason.").font(.caption2).foregroundStyle(.secondary)
         }
     }
     private func recruitRow(_ r:Recruit,_ d:Dynasty) -> some View {
@@ -109,7 +109,16 @@ struct DynastyMenu: View {
         return VStack(alignment:.leading,spacing:5) {
             HStack { Text(r.player.name).font(.subheadline.bold()); Spacer(); Text(String(repeating:"★",count:r.stars)).foregroundStyle(.orange).font(.caption) }
             Text("\(r.player.position.rawValue) • \(r.region) • \(r.player.heightLabel) • Interest \(d.interest(r))% • Rival \(r.rival)").font(.caption2)
-            if e.scouted { Text("OVR \(r.player.overall) • POT \(r.player.potential) • SHO \(r.player.shooting) SPD \(r.player.speed) DEF \(r.player.defense) • Target interest \(r.difficulty)%").font(.caption2).foregroundStyle(.secondary) }
+            if e.scouted {
+                Text("Priority: \(r.priority.rawValue)").font(.caption2).foregroundStyle(.orange)
+                Text("OVR \(r.player.overall) • POT \(r.player.potential) • SHO \(r.player.shooting) SPD \(r.player.speed) DEF \(r.player.defense) • Target interest \(r.difficulty)%").font(.caption2).foregroundStyle(.secondary) }
+            if let week = e.visitRound {
+                Text(e.visitBonus.map { "Campus visit completed • +\($0) interest" } ?? "Campus visit scheduled • Week \(week)")
+                    .font(.caption2).foregroundStyle(.green)
+            } else if e.scouted && e.offered {
+                Button("Schedule campus visit (30 pts)") { change { _ = $0.scheduleVisit(r.id) } }
+                    .font(.caption2).buttonStyle(.bordered).disabled(d.nextVisitRound(for:r.id) == nil)
+            }
             nilControls(r.id,d)
             HStack(spacing:5) {
                 Button(e.scouted ? "Scouted" : "Scout") { change { _ = $0.scout(r.id) } }.disabled(e.scouted || d.points < 10)

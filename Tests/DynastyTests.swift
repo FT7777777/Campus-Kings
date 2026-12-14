@@ -92,4 +92,40 @@ final class DynastyTests: XCTestCase {
         }
         XCTAssertEqual(d,try Dynasty.loadSave(JSONEncoder().encode(d)))
     }
+
+    func testCampusVisitRequiresScoutingOfferAndBudget() throws {
+        var d = Dynasty(league:league,user:"NBR",seed:17)
+        let recruit = d.recruits[0]
+        XCTAssertFalse(d.scheduleVisit(recruit.id))
+        XCTAssertTrue(d.scout(recruit.id))
+        XCTAssertFalse(d.scheduleVisit(recruit.id))
+        XCTAssertTrue(d.offer(recruit.id))
+        let initial = d.interest(recruit)
+        let week = try XCTUnwrap(d.nextVisitRound(for:recruit.id))
+        XCTAssertTrue(d.scheduleVisit(recruit.id))
+        XCTAssertEqual(d.points,60)
+        XCTAssertFalse(d.scheduleVisit(recruit.id))
+        XCTAssertEqual(d.interest(recruit),initial)
+        XCTAssertEqual(d,try Dynasty.loadSave(JSONEncoder().encode(d)))
+        while d.season.round <= week { d.advanceRound() }
+        let bonus = try XCTUnwrap(d.effort(recruit.id).visitBonus)
+        XCTAssertTrue((6...24).contains(bonus))
+        XCTAssertEqual(d.interest(recruit),min(100,initial+bonus))
+        XCTAssertFalse(d.scheduleVisit(recruit.id))
+    }
+    func testCampusVisitWithdrawalClearsPendingVisitAndLegacyEffortDecodes() throws {
+        var d = Dynasty(league:league,user:"NBR",seed:17)
+        let id = d.recruits[0].id
+        XCTAssertTrue(d.scout(id)); XCTAssertTrue(d.offer(id))
+        XCTAssertTrue(d.scheduleVisit(id))
+        d.withdraw(id)
+        XCTAssertNil(d.effort(id).visitRound)
+        XCTAssertNil(d.effort(id).visitBonus)
+        XCTAssertEqual(d.points,60)
+        let legacy = Data("{\"scouted\":true,\"offered\":true,\"contact\":20}".utf8)
+        let effort = try JSONDecoder().decode(RecruitingEffort.self,from:legacy)
+        XCTAssertNil(effort.visitRound)
+        XCTAssertNil(effort.visitBonus)
+        XCTAssertEqual(effort.contact,20)
+    }
 }
