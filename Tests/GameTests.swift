@@ -296,4 +296,32 @@ final class GameTests: XCTestCase {
         XCTAssertFalse(career.callScreen())
         XCTAssertFalse(career.passToRoller())
     }
+
+    func testFullCourtPressStartsOpponentInBackcourt() {
+        var normal = Game(seed:17,halfLength:2)
+        var pressed = normal
+        XCTAssertTrue(pressed.setPlaybook(offense:.balanced,defense:.fullCourtPress))
+        for _ in 0..<41 { normal.step(0.05); pressed.step(0.05) }
+        XCTAssertEqual(pressed.half,2)
+        XCTAssertEqual(pressed.possession,5)
+        XCTAssertGreaterThan(pressed.players[5].position.x,750)
+        XCTAssertGreaterThan(pressed.players[5].position.x,normal.players[5].position.x)
+        XCTAssertTrue(pressed.pressureDefense)
+        XCTAssertNotEqual(pressed.defensiveTarget(for:1),normal.defensiveTarget(for:1))
+        let initialEnergy = pressed.players[1].stamina
+        for _ in 0..<15 { pressed.step(0.05) }
+        XCTAssertLessThan(pressed.players[1].stamina,initialEnergy)
+        XCTAssertTrue(pressed.players.allSatisfy { (20...920).contains($0.position.x) && (20...480).contains($0.position.y) })
+    }
+    func testPressTrapsOnlyInBackcourtNearSideline() {
+        var g = Game()
+        XCTAssertTrue(g.setPlaybook(offense:.balanced,defense:.fullCourtPress))
+        XCTAssertEqual(g.pressTrapSlots(handler:5,position:Vec(800,60)),[0,1])
+        XCTAssertEqual(g.pressTrapSlots(handler:7,position:Vec(800,440)),[2,0])
+        XCTAssertTrue(g.pressTrapSlots(handler:5,position:Vec(800,250)).isEmpty)
+        XCTAssertTrue(g.pressTrapSlots(handler:5,position:Vec(300,60)).isEmpty)
+        XCTAssertTrue(g.pressTrapSlots(handler:0,position:Vec(800,60)).isEmpty)
+        XCTAssertTrue(g.setPlaybook(offense:.balanced,defense:.man))
+        XCTAssertTrue(g.pressTrapSlots(handler:5,position:Vec(800,60)).isEmpty)
+    }
 }

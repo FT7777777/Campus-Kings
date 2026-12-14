@@ -270,6 +270,7 @@ private struct MatchPlaybookView: View {
                     case .man: Text("Each teammate follows their assigned opponent.")
                     case .zone: Text("Two high defenders and three low defenders protect areas and shift toward the ball.")
                     case .pressure: Text("Tighter man coverage and faster pursuit, at the cost of additional stamina.")
+                    case .fullCourtPress: Text("Pressure the opponent in the backcourt, trap near the sideline and force quicker passes. Uses extra energy and can leave an opponent open.")
                     }
                 }
                 Text("Changes affect AI teammate movement when you resume; you still control the selected player.").font(.caption)

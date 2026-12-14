@@ -39,7 +39,7 @@ public enum OffensivePlaybook: String, CaseIterable, Codable {
     case balanced = "Balanced", spread = "Five-out spacing", highLow = "High-low offense"
 }
 public enum DefensivePlaybook: String, CaseIterable, Codable {
-    case man = "Man-to-man", zone = "2-3 zone", pressure = "Ball pressure"
+    case man = "Man-to-man", zone = "2-3 zone", pressure = "Ball pressure", fullCourtPress = "Full-court press"
 }
 public enum ScreenPhase: String, Equatable {
     case approaching = "Setting screen", planted = "Screen set", rolling = "Rolling to basket"
@@ -71,6 +71,23 @@ public struct Game {
         var elapsed = 0.0
     }
     private var screen: ScreenAction?
+    private var trapTimer = 0.0
+    /// Primary defender and sideline-side helper; the other three keep their marks.
+    func pressTrapSlots(handler:Int,position:Vec) -> [Int] {
+        guard homeDefense == .fullCourtPress, (5..<10).contains(handler),
+              position.x > 500, abs(position.y-250) > 125 else { return [] }
+        let primary = handler % 5
+        let preferred = position.y < 250 ? 1 : 2
+        let helper = primary == preferred ? 0 : preferred
+        return [primary,helper]
+    }
+    public var pressTrapActive: Bool {
+        guard let p = possession, freeThrowShooter == nil else { return false }
+        let location = players[p].position
+        let slots = pressTrapSlots(handler:p,position:location)
+        return slots.count == 2 && slots.allSatisfy { players[$0].position.distance(location) < 62 }
+    }
+    public var pressureDefense: Bool { homeDefense == .pressure || homeDefense == .fullCourtPress }
     public var screenPhase: ScreenPhase? { screen?.phase }
     public var screeningPlayer: Int? { screen?.screener }
     public var canCallScreen: Bool {
@@ -352,13 +369,28 @@ public struct Game {
             }
             return shifted
         }
-        let spacing = team == .home && homeDefense == .pressure ? 24.0 : 48.0
+        if team == .home && homeDefense == .fullCourtPress, let p = possession, players[p].team == .away {
+            let location = players[p].position
+            let trap = pressTrapSlots(handler:p,position:location)
+            if trap.count == 2 {
+                if id == trap[0] { return (location+Vec(-28,0)).bounded() }
+                if id == trap[1] { return (location+Vec(0,location.y < 250 ? 30 : -30)).bounded() }
+            }
+        }
+        let spacing = team == .home && pressureDefense ? 24.0 : 48.0
         return (mark+towardHoop*spacing).bounded()
     }
     private mutating func restartPossession(_ team: Team) {
-        screen = nil
+        screen = nil; trapTimer = 0
         let start = team.rawValue*5
         for t in Team.allCases { let f = formation(t,attacking:t == team); for i in 0..<5 { players[t.rawValue*5+i].position = f[i] } }
+        if team == .away && homeDefense == .fullCourtPress {
+            let inbound = [Vec(820,100),Vec(730,60),Vec(730,365),Vec(570,175),Vec(570,390)]
+            for i in 0..<5 {
+                players[5+i].position = inbound[i]
+                players[i].position = (inbound[i]+Vec(-48,0)).bounded()
+            }
+        }
         offenseTeam = team; shotMeter = nil; freeThrowShooter = nil; freeThrowsRemaining = 0; sprinting = false; passCooldown = 0; possession = start; ball = players[start].position; selected = lockedPlayer ?? 0; flight = nil; lastPasser = nil; assistReceiver = nil; pendingPasser = nil; assistTime = 0; shotClock = 30; aiTimer = 0; input = .zero
         substitutionWindow = true
         let manuallyChanged = applyQueuedSubstitutions()
@@ -369,6 +401,7 @@ public struct Game {
         screen = nil
         substitutionWindow = false
         let oldTeam = offenseTeam
+        trapTimer = 0
         offenseTeam = players[id].team
         shotMeter = nil
         possession = id; ball = players[id].position; flight = nil
@@ -511,7 +544,7 @@ public struct Game {
         players[selected].position = (players[selected].position+direction*players[selected].speed*dt*(0.72+0.28*players[selected].stamina)*(running ? 1.32 : 1)).bounded()
         for i in players.indices {
             let drain = i == selected && running ? 0.095 : (i == selected && direction.length > 0.2 ? 0.009 : -0.014)
-            let pressureDrain = players[i].team == .home && offense == .away && homeDefense == .pressure ? 0.032 : 0.0
+            let pressureDrain = players[i].team == .home && offense == .away && pressureDefense ? (homeDefense == .fullCourtPress ? 0.052 : 0.032) : 0.0
             players[i].stamina = min(1,max(0.15,players[i].stamina-(drain+pressureDrain)*dt))
         }
         for id in players.indices where id != selected {
@@ -536,7 +569,7 @@ public struct Game {
                 move(id,toward:Vec(f.x+shift,f.y+sin(aiTimer+Double(id))*16),dt:dt,scale:0.57)
             } else {
                 if let target = defensiveTarget(for:id) {
-                    var scale = team == .home && homeDefense == .pressure ? 0.83 : 0.67
+                    var scale = team == .home && pressureDefense ? (homeDefense == .fullCourtPress ? 0.92 : 0.83) : 0.67
                     if let action = screen, action.phase == .planted, team == .away,
                        id%5 == action.handler%5,
                        players[id].position.distance(players[action.screener].position) < 65 {
@@ -594,8 +627,18 @@ public struct Game {
             if players[p].team == .away || (lockedPlayer != nil && p != selected) {
                 let team = players[p].team
                 let distance = players[p].position.distance(team.hoop)
-                if (distance < 180 && pressure(p) < 0.7 && aiTimer > 2.3) || aiTimer > 8 || shotClock < 1.5 { startShot(p,timing:0.55+random()*0.35) }
-                else if aiTimer > 3.2 && passCooldown <= 0 {
+                let trapped = team == .away && pressTrapActive
+                trapTimer = trapped ? trapTimer+dt : 0
+                if trapped && trapTimer >= 0.9 {
+                    trapTimer = 0
+                    if random() < 0.16, let defender = nearestOpponent(to:p) {
+                        steals += 1; playerStats[defender].steals += 1; playerStats[p].turnovers += 1
+                        changePossession(defender,message:"Press trap turnover!"); return
+                    }
+                }
+                let backcourt = team == .away && homeDefense == .fullCourtPress && players[p].position.x > 470
+                if (!backcourt && ((distance < 180 && pressure(p) < 0.7 && aiTimer > 2.3) || aiTimer > 8)) || shotClock < 1.5 { startShot(p,timing:0.55+random()*0.35) }
+                else if (aiTimer > 3.2 || (trapped && aiTimer > 0.8)) && passCooldown <= 0 {
                     let candidates = players.filter {$0.team == team && $0.id != p}
                     if let target = candidates.max(by: { a,b in
                         (a.shooting-pressure(a.id)*0.65-a.position.distance(team.hoop)/650) < (b.shooting-pressure(b.id)*0.65-b.position.distance(team.hoop)/650)
