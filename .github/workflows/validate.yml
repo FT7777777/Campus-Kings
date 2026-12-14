@@ -8,6 +8,16 @@ permissions:
   contents: read
 
 jobs:
+  core-linux:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    container: swift:6.0
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Swift core tests on Linux
+        run: swift test --jobs 4
   core-and-ios:
     runs-on: macos-15
     timeout-minutes: 30

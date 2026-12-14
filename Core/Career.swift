@@ -36,6 +36,36 @@ public struct PlayerCareer: Codable, Equatable {
     }
     public func offers(in league:League) -> [CareerOffer] {
         guard schoolID == nil else { return [] }
+        if league.schools.count == 364 {
+            // Calculate positional fit once per school, and provide options
+            // from different prestige levels and conferences.
+            let ranked = league.schools.map { school in
+                (school:school, rating:school.starters.first { $0.position == position }!.overall)
+            }.sorted { a,b in
+                a.rating == b.rating ? a.school.id < b.school.id : a.rating < b.rating
+            }
+            let eligible = ranked.filter { $0.school.prestige <= max(2,stars) || $0.rating <= overall + 3 }
+            let pool = eligible.isEmpty ? ranked : eligible
+            var picked = Set<String>(), result:[CareerOffer] = []
+            func append(_ school:School,_ rating:Int) {
+                guard picked.insert(school.id).inserted else { return }
+                result.append(CareerOffer(id:school.id,prestige:school.prestige,projectedStarter:overall >= rating))
+            }
+            // First preserve eight strong lineup fits, then diversify the list.
+            for entry in pool.prefix(8) { append(entry.school,entry.rating) }
+            var conferences = Set<String>()
+            for prestige in (1...5).reversed() {
+                if let entry = pool.first(where: { $0.school.prestige == prestige && !picked.contains($0.school.id) }) {
+                    append(entry.school,entry.rating)
+                }
+            }
+            for entry in pool where result.count < 24 {
+                guard !picked.contains(entry.school.id), conferences.insert(entry.school.conference).inserted else { continue }
+                append(entry.school,entry.rating)
+            }
+            for entry in pool where result.count < 24 { append(entry.school,entry.rating) }
+            return result
+        }
         let ranked = league.schools.sorted { a,b in
             let av = a.starters.first{$0.position == position}!.overall, bv = b.starters.first{$0.position == position}!.overall
             return av == bv ? a.id < b.id : av < bv
@@ -97,10 +127,12 @@ public struct PlayerCareer: Codable, Equatable {
         guard !graduated, season?.phase == .complete else { return false }
         if year == 4 { graduated = true; return true }
         year += 1; shooting = min(99,shooting+2); speed = min(99,speed+2); defense = min(99,defense+2)
-        let generated = League.generate(seed:seed &+ UInt64(year)*101)
+        let rosterSeed = seed &+ UInt64(year)*101
+        let generated = season!.isExpanded ? League.generateExpanded(seed:rosterSeed) : League.generate(seed:rosterSeed)
+        let byID = Dictionary(uniqueKeysWithValues:generated.schools.map { ($0.id,$0) })
         let next = League(schools: season!.league.schools.map { old in
             var school = old
-            if let fresh = generated.school(old.id) { school.roster = fresh.roster }
+            if let fresh = byID[old.id] { school.roster = fresh.roster }
             return school
         })
         startSeason(next); return true
@@ -119,7 +151,7 @@ extension PlayerCareer {
         guard (0...4).contains(value.year), (0...3).contains(value.workouts), (65...88).contains(value.height),
               [value.shooting,value.speed,value.defense].allSatisfy({ (35...99).contains($0) }),
               !value.graduated || value.year == 4,
-              value.results.count <= 132, Set(value.results.map(\.id)).count == value.results.count else { throw SaveValidationError.invalid }
+              value.results.count <= (value.season?.isExpanded == true ? 148 : 132), Set(value.results.map(\.id)).count == value.results.count else { throw SaveValidationError.invalid }
         if value.year == 0 {
             guard value.season == nil, value.schoolID == nil, value.results.isEmpty else { throw SaveValidationError.invalid }
         } else {

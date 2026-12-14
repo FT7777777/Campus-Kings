@@ -12,6 +12,8 @@ Native offline single-player basketball for iPhone and iPad, using SwiftUI and S
 ## GitHub releases
 Every push to the main branch triggers a separate source-code development prerelease, tagged by the full commit SHA (`dev-<commit>`). Release notes include the change summary, exact revision and validation link. Prereleases do not require a successful macOS build and are not marked as stable or App Store-ready. GitHub provides ZIP and tar.gz source archives. Stable versioned releases are reserved for explicitly verified milestones; no signed iOS app is included.
 
+- Expanded player career core now offers up to 24 schools, diversifies scholarship choices by prestige and conference, regenerates all 364 schools' rosters between years, and preserves athlete identity and league alignment. Expanded career save limits and two regression tests added. App-level expanded league selection remains pending.
+
 ## Run on a Mac
 1. Extract the archive and open `CampusKings.xcodeproj` in Xcode with an iOS 17+ simulator runtime.
 2. Select the CampusKings scheme, choose a simulator and press Cmd+R. Use landscape orientation.
