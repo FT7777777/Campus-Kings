@@ -137,6 +137,10 @@ Select PLAYER CAREER, DYNASTY MODE, SEASON MODE or choose exhibition teams. Drag
 ## Limitations
 Simplified scoring simulation and ranking/selection system. Played shorter games and full-length simulated games have different scoring distributions; team points-per-game averages are raw and not normalized. Individual career statistics are available; full league-wide player season statistics, substitutions, foul-outs, authentic arenas, full AI-to-AI transfers, multiyear NIL contracts and final production-quality art remain unimplemented. Tournaments are scaled to the current fictional league size. Local saves are not cloud synced. The save slot is prototype storage; no migration guarantee across future versions. No mid-match save.
 
+## iPhone and TestFlight readiness
+
+See [the iOS readiness checklist](docs/IOS-TESTFLIGHT.md). CI parses all Swift sources on Linux, runs core tests, and prioritizes an unsigned Release build for the real iPhone/iPad SDK on macOS, followed by simulator compilation and macOS core tests. Xcode logs and result bundles are retained for debugging. Neither unsigned compilation nor an automatic source prerelease constitutes an installable or App Store-ready build.
+
 ## Release gates (before 1.0 final)
 Verify the native iOS build on macOS, test on iPhone and iPad, fix compilation/UI issues, balance gameplay and simulations, test save upgrades, and prepare signing and release metadata. Do not treat this prototype as App Store ready until those checks pass.
 
