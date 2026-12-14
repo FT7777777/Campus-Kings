@@ -137,7 +137,7 @@ public struct Dynasty: Codable, Equatable {
     }
     public var scoutingStaffRadius: Int {
         guard let staff = assistant(for:.scouting) else { return 5 }
-        return max(2,5-(staff.skill-35)/20)
+        return max(2,5-max(1,(staff.skill-35)/20))
     }
     public func assistantCandidates(for role:AssistantRole) -> [AssistantCoach] {
         let first = ["Jordan","Cameron","Morgan","Riley","Taylor","Avery","Parker","Casey","Quinn"]

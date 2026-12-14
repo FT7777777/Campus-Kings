@@ -30,6 +30,8 @@ Every push to the main branch triggers a separate source-code development prerel
 
 - Assistant coaching staff: hire one recruiting coordinator, player-development coach and scouting coordinator from deterministic preseason candidate pools. A separate fictional $300K annual staff budget limits hiring. Recruiting assistants boost interest, development assistants increase offseason growth within potential limits, and scouting assistants narrow initial rating ranges. Staff skills improve annually and reset on school changes or dismissal. Staff management is available before recruiting or playing in week one. Two regression tests added. Head coach skill progression and simulated AI staffs remain future features.
 
+- Compatibility regression coverage: the ten-year dynasty and six-year transfer-portal tests now accept a recovery job when dismissed, retain all roster-integrity checks and assert that every simulated season completes. This exercises the new career rules instead of attempting to coach while unemployed.
+
 ## Run on a Mac
 1. Extract the archive and open `CampusKings.xcodeproj` in Xcode with an iOS 17+ simulator runtime.
 2. Select the CampusKings scheme, choose a simulator and press Cmd+R. Use landscape orientation.

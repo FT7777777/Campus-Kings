@@ -35,9 +35,13 @@ final class DynastyTests: XCTestCase {
         var copy = try JSONDecoder().decode(Dynasty.self,from:JSONEncoder().encode(d)); XCTAssertEqual(copy,d)
         d.finishSeason(); copy.finishSeason(); XCTAssertTrue(d.advanceYear()); XCTAssertTrue(copy.advanceYear()); XCTAssertEqual(d,copy)
     }
-    func testTenYearRosterIntegrity() {
+    func testTenYearRosterIntegrity() throws
         var d = Dynasty(league:league,user:"NBR",seed:42); var allWins = 0
         for y in 0..<10 {
+            if d.needsCoachingJob {
+                let offer = try XCTUnwrap(d.availableCoachingOffers.first)
+                XCTAssertTrue(d.acceptCoachingOffer(offer.id))
+            }
             d.finishSeason(); allWins += d.season.records()[d.school.id]!.wins; XCTAssertTrue(d.advanceYear()); XCTAssertEqual(d.year,2027+y)
             let players = d.season.league.schools.flatMap(\.roster); XCTAssertEqual(Set(players.map(\.id)).count,players.count)
             for s in d.season.league.schools { XCTAssertTrue((12...13).contains(s.roster.count)); XCTAssertEqual(Set(s.roster.map(\.number)).count,s.roster.count); XCTAssertEqual(Set(s.starters.map(\.position)).count,5); XCTAssertTrue((1...5).contains(s.prestige)) }

@@ -39,7 +39,7 @@ struct DynastyMenu: View {
                 if let offer = proposedJob { change { _ = $0.acceptCoachingOffer(offer.id) }; tab = 7 }
                 proposedJob = nil
             }
-        } message: { Text("Your career history and league rosters carry over. Regional recruiting pipelines and assistant staff stay with the former program.") }
+        } message: { Text("Your career history and league rosters carry over. Regional recruiting pipelines and assistant hires do not carry over to your new program.") }
         .alert("Dynasty save error",isPresented:$error) { Button("OK",role:.cancel) {} } message: { Text("The save could not be read or encoded. Existing saved data was not intentionally replaced.") }
     }
     private func commit(_ d:Dynasty) { guard let data = try? JSONEncoder().encode(d) else { error = true; return }; saved = data; dynasty = d }
@@ -115,7 +115,7 @@ struct DynastyMenu: View {
             Text("COACHING STAFF").font(.headline)
             Text("Annual staff budget: $\(d.assistantSpending)K / $\(Dynasty.assistantBudget)K").font(.subheadline.bold())
             ProgressView(value:Double(d.assistantSpending),total:Double(Dynasty.assistantBudget)).tint(.orange)
-            Text("Hire or release assistants in preseason before playing or recruiting. Skills improve after each completed season. Staff stay at the university if you leave.").font(.caption2).foregroundStyle(.secondary)
+            Text("Hire or release assistants in preseason before playing or recruiting. Skills improve after each completed season. Assistant hires reset when you change universities.").font(.caption2).foregroundStyle(.secondary)
             ForEach(AssistantRole.allCases,id:\.self) { role in
                 VStack(alignment:.leading,spacing:5) {
                     Text(role.rawValue).font(.subheadline.bold()).foregroundStyle(.orange)

@@ -27,13 +27,20 @@ final class PortalTests: XCTestCase {
         var copy = try JSONDecoder().decode(Dynasty.self,from:JSONSerialization.data(withJSONObject:old)); XCTAssertEqual(copy,d); copy.finishSeason(); XCTAssertTrue(copy.openPortal()); let p = copy.market!.candidates[0]; _ = copy.offerTransfer(p.id); _ = copy.setNIL(p.id,amount:30)
         var loaded = try JSONDecoder().decode(Dynasty.self,from:JSONEncoder().encode(copy)); XCTAssertEqual(loaded,copy); XCTAssertTrue(copy.advanceYear()); XCTAssertTrue(loaded.advanceYear()); XCTAssertEqual(copy,loaded)
     }
-    func testRepeatedPortalRosterIntegrity() {
+    func testRepeatedPortalRosterIntegrity() throws
         var d = fresh(); var departures = 0
         for _ in 0..<6 {
+            if d.needsCoachingJob {
+                let offer = try XCTUnwrap(d.availableCoachingOffers.first)
+                XCTAssertTrue(d.acceptCoachingOffer(offer.id))
+            }
             d.finishSeason(); XCTAssertTrue(d.openPortal()); XCTAssertTrue(d.advanceYear()); departures += d.history.last!.marketReport!.departed.count
+            XCTAssertEqual(d.history.count,d.year-2026)
             let players = d.season.league.schools.flatMap(\.roster); XCTAssertEqual(Set(players.map(\.id)).count,players.count)
             for school in d.season.league.schools { XCTAssertTrue((12...13).contains(school.roster.count)); XCTAssertEqual(Set(school.roster.map(\.number)).count,school.roster.count); XCTAssertEqual(Set(school.roster.map(\.position)).count,5) }
         }
+        XCTAssertEqual(d.year,2032)
+        XCTAssertEqual(d.history.count,6)
         XCTAssertGreaterThan(departures,0)
     }
 }
