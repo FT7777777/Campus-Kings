@@ -35,7 +35,7 @@ final class DynastyTests: XCTestCase {
         var copy = try JSONDecoder().decode(Dynasty.self,from:JSONEncoder().encode(d)); XCTAssertEqual(copy,d)
         d.finishSeason(); copy.finishSeason(); XCTAssertTrue(d.advanceYear()); XCTAssertTrue(copy.advanceYear()); XCTAssertEqual(d,copy)
     }
-    func testTenYearRosterIntegrity() throws
+    func testTenYearRosterIntegrity() throws {
         var d = Dynasty(league:league,user:"NBR",seed:42); var allWins = 0
         for y in 0..<10 {
             if d.needsCoachingJob {

@@ -27,7 +27,7 @@ final class PortalTests: XCTestCase {
         var copy = try JSONDecoder().decode(Dynasty.self,from:JSONSerialization.data(withJSONObject:old)); XCTAssertEqual(copy,d); copy.finishSeason(); XCTAssertTrue(copy.openPortal()); let p = copy.market!.candidates[0]; _ = copy.offerTransfer(p.id); _ = copy.setNIL(p.id,amount:30)
         var loaded = try JSONDecoder().decode(Dynasty.self,from:JSONEncoder().encode(copy)); XCTAssertEqual(loaded,copy); XCTAssertTrue(copy.advanceYear()); XCTAssertTrue(loaded.advanceYear()); XCTAssertEqual(copy,loaded)
     }
-    func testRepeatedPortalRosterIntegrity() throws
+    func testRepeatedPortalRosterIntegrity() throws {
         var d = fresh(); var departures = 0
         for _ in 0..<6 {
             if d.needsCoachingJob {
