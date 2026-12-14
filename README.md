@@ -7,6 +7,8 @@ Native offline single-player basketball for iPhone and iPad, using SwiftUI and S
 - New schools use stable IDs, unique generated player identities, 12-player rosters and varied prestige. Added two regression tests for structure, determinism, coding and legacy isolation.
 - Expanded season core now supports 26 weekly rounds (4,732 games), all 32 conference championships, a 68-team national field with four play-ins, and expanded season save validation. Existing 32-school scheduling and save rules remain unchanged. The expanded format is not yet enabled in the app: recruiting, career regeneration, League Workshop and UI integration are pending. Native CI is pending.
 
+- Expanded dynasty core supports 2,184 recruits per year, recruiting from all 32 conferences, up to 363 opposing programs in the transfer portal, scholarship limits, annual roster replenishment and compatible save loading. Offseason candidate selection uses a linear best-program scan; portal calculations reuse team records. Two expanded dynasty regression tests cover generation, season completion and offseason progression. Native CI and UI integration remain pending.
+
 ## Run on a Mac
 1. Extract the archive and open `CampusKings.xcodeproj` in Xcode with an iOS 17+ simulator runtime.
 2. Select the CampusKings scheme, choose a simulator and press Cmd+R. Use landscape orientation.

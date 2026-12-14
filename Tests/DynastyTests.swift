@@ -44,4 +44,52 @@ final class DynastyTests: XCTestCase {
         }
         XCTAssertEqual(d.history.count,10); XCTAssertEqual(d.careerWins,allWins)
     }
+
+    func testExpandedRecruitingClassAndSave() throws {
+        let league = League.generateExpanded()
+        let d = Dynasty(league:league,user:"X001",seed:17)
+        XCTAssertEqual(d.recruitingClassSize,2184)
+        XCTAssertEqual(d.recruits.count,2184)
+        XCTAssertEqual(Set(d.recruits.map(\.id)).count,2184)
+        XCTAssertEqual(Set(d.recruits.map(\.player.name)).count,2184)
+        XCTAssertEqual(Set(d.recruits.map(\.region)),Set(league.conferences))
+        XCTAssertEqual(Set(d.recruits.map(\.player.position)),Set(Position.allCases))
+        XCTAssertTrue(d.recruits.allSatisfy { $0.rival != d.school.id && league.school($0.rival) != nil })
+        XCTAssertEqual(d,Dynasty(league:league,user:"X001",seed:17))
+        XCTAssertEqual(d,try Dynasty.loadSave(JSONEncoder().encode(d)))
+    }
+    func testExpandedDynastyOffseasonAndPortal() throws {
+        var d = Dynasty(league:League.generateExpanded(),user:"X001",seed:17)
+        let schoolIDs = d.season.league.schools.map(\.id)
+        let recruit = d.recruits.first { $0.stars == 1 }!
+        XCTAssertTrue(d.offer(recruit.id))
+        for _ in 0..<2 {
+            for _ in 0..<5 { XCTAssertTrue(d.contact(recruit.id)) }
+            d.advanceRound()
+        }
+        d.finishSeason()
+        XCTAssertEqual(d.season.nationalSeeds.count,68)
+        XCTAssertTrue(d.openPortal())
+        let candidates = try XCTUnwrap(d.market?.candidates)
+        XCTAssertFalse(candidates.isEmpty)
+        XCTAssertLessThanOrEqual(candidates.count,363)
+        XCTAssertEqual(Set(candidates.map(\.id)).count,candidates.count)
+        XCTAssertTrue(candidates.allSatisfy { $0.source != d.school.id && $0.player.year != .senior })
+        XCTAssertTrue(d.advanceYear())
+        XCTAssertEqual(d.year,2027)
+        XCTAssertEqual(d.season.league.schools.map(\.id),schoolIDs)
+        XCTAssertEqual(d.recruits.count,2184)
+        XCTAssertEqual(d.season.games.count,4732)
+        XCTAssertEqual(d.history.count,1)
+        XCTAssertTrue(d.school.roster.contains { $0.id == recruit.id })
+        XCTAssertNil(d.market)
+        let players = d.season.league.schools.flatMap(\.roster)
+        XCTAssertEqual(Set(players.map(\.id)).count,players.count)
+        for team in d.season.league.schools {
+            XCTAssertTrue((12...13).contains(team.roster.count))
+            XCTAssertEqual(Set(team.roster.map(\.number)).count,team.roster.count)
+            XCTAssertEqual(team.starters.map(\.position),Position.allCases)
+        }
+        XCTAssertEqual(d,try Dynasty.loadSave(JSONEncoder().encode(d)))
+    }
 }

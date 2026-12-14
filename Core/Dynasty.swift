@@ -31,6 +31,7 @@ public struct Dynasty: Codable, Equatable {
     public private(set) var market: RosterMarket? = nil
     public let seed: UInt64
     public var school: School { season.league.school(season.user)! }
+    public var recruitingClassSize: Int { season.league.schools.count * 6 }
     public var returningCount: Int { school.roster.filter { $0.year != .senior }.count }
     public var availableOffers: Int { max(0,13-returningCount-board.values.filter(\.offered).count-(market?.offers.count ?? 0)) }
     public var careerWins: Int { history.map(\.wins).reduce(0,+) + (season.records()[season.user]?.wins ?? 0) }
@@ -56,9 +57,9 @@ public struct Dynasty: Codable, Equatable {
         if amount == 0 { market?.pledges.removeValue(forKey:id) } else { market?.pledges[id] = amount }
         return true
     }
-    private func baseHappiness(_ p:Prospect, team:School) -> Int {
-        let starter = team.starters.contains(where:{$0.id == p.id})
-        let winRate = season.records()[team.id]?.pct ?? 0.5
+    private func baseHappiness(_ p:Prospect, team:School, starterIDs:Set<String>? = nil, winRate:Double? = nil) -> Int {
+        let starter = starterIDs?.contains(p.id) ?? team.starters.contains(where:{$0.id == p.id})
+        let winRate = winRate ?? season.records()[team.id]?.pct ?? 0.5
         let depthPenalty = starter ? 0 : (p.overall >= 70 ? 26 : 16)
         let ambition = max(0,p.potential-p.overall)/2 + max(0,p.overall-72)/2
         return min(100,max(0,72 + Int(winRate*20) - depthPenalty - ambition - (5-team.prestige)*3))
@@ -75,9 +76,13 @@ public struct Dynasty: Codable, Equatable {
         guard season.phase == .complete, market?.opened != true else { return false }
         if market == nil { market = RosterMarket() }
         var candidates:[PortalPlayer] = []
-        for team in season.league.schools where team.id != school.id {
+        let user = season.user
+        let records = season.records()
+        for team in season.league.schools where team.id != user {
             let returning = team.roster.filter { $0.year != .senior }
-            let scored: [(Prospect, Int)] = returning.map { p in (p, baseHappiness(p,team:team)) }
+            let starters = Set(team.starters.map(\.id))
+            let winRate = records[team.id]?.pct ?? 0.5
+            let scored: [(Prospect, Int)] = returning.map { p in (p, baseHappiness(p,team:team,starterIDs:starters,winRate:winRate)) }
             let eligible = scored.sorted { a,b in
                 if a.1 == b.1 { return a.0.id < b.0.id }; return a.1 < b.1
             }
@@ -155,16 +160,22 @@ public struct Dynasty: Codable, Equatable {
             } else { missed.append(r.player.name) }
         }
         // AI programs compete for the remaining class; prioritize their region and roster holes.
+        // Scan each eligible program once rather than sorting every program
+        // for every recruit. The scoring and ID tie-break remain unchanged.
+        let opponents = season.league.schools.filter { $0.id != user }
         for r in recruits where !claimed.contains(r.id) {
-            let eligible = season.league.schools.filter { $0.id != user && rosters[$0.id]!.count < 12 && canAdd(r.player,rosters[$0.id]!,limit:12) }
-            let ranked = eligible.sorted { a,b in
-                func value(_ t:School) -> Int {
-                    let count = rosters[t.id]!.filter { $0.position == r.player.position }.count
-                    return (count == 0 ? 80 : -count*10) + t.prestige*5 + (t.conference == r.region ? 15 : 0) + (t.id == r.rival ? 20 : 0) - rosters[t.id]!.count*4
+            var best: School? = nil
+            var bestValue = Int.min
+            for team in opponents {
+                guard let roster = rosters[team.id], roster.count < 12, canAdd(r.player,roster,limit:12) else { continue }
+                let count = roster.filter { $0.position == r.player.position }.count
+                let value = (count == 0 ? 80 : -count*10) + team.prestige*5
+                    + (team.conference == r.region ? 15 : 0) + (team.id == r.rival ? 20 : 0) - roster.count*4
+                if value > bestValue || (value == bestValue && team.id < (best?.id ?? "")) {
+                    best = team; bestValue = value
                 }
-                return value(a) == value(b) ? a.id < b.id : value(a) > value(b)
             }
-            if let t = ranked.first { add(r.player,t.id) }
+            if let best { add(r.player,best.id) }
         }
         for t in season.league.schools {
             while rosters[t.id]!.count < 12 || Position.allCases.contains(where: { pos in !rosters[t.id]!.contains(where: {$0.position == pos}) }) {
@@ -187,14 +198,25 @@ public struct Dynasty: Codable, Equatable {
     }
     private static func makeClass(league:League,year:Int,seed:UInt64,user:String) -> [Recruit] {
         var rng = DynastyRNG(state:seed &+ UInt64(year) &* 97), result:[Recruit] = []
-        let source = League.generate(seed:seed &+ UInt64(year)).schools.flatMap(\.roster)
-        for i in 0..<192 {
-            let p = source[i], stars = rng.int(1...100), tier = stars <= 5 ? 5 : stars <= 20 ? 4 : stars <= 55 ? 3 : stars <= 85 ? 2 : 1
-            let base = 45+tier*7+rng.int(-4...4), rival = league.schools.filter{$0.id != user}[rng.int(0...30)]
+        let expanded = league.schools.count == 364
+        let sourceLeague = expanded ? League.generateExpanded(seed:seed &+ UInt64(year)) : League.generate(seed:seed &+ UInt64(year))
+        let source = sourceLeague.schools.flatMap(\.roster)
+        let opponents = league.schools.filter { $0.id != user }
+        let regions = league.conferences
+        for i in 0..<(league.schools.count * 6) {
+            // Six prospects per source school, rotating the sampled roster slots
+            // to include every position. Keep the legacy sampling exactly intact.
+            let sourceIndex = expanded ? (i/6)*12 + (i%6 + (i/6)%12)%12 : i
+            let p = source[sourceIndex], stars = rng.int(1...100), tier = stars <= 5 ? 5 : stars <= 20 ? 4 : stars <= 55 ? 3 : stars <= 85 ? 2 : 1
+            let base = 45+tier*7+rng.int(-4...4), rival = opponents[rng.int(0...(opponents.count-1))]
             let player = Prospect(id:"R-\(year)-\(i)",name:p.name,number:0,position:p.position,year:.freshman,height:p.height,shooting:min(99,base+rng.int(-6...6)),speed:min(99,base+rng.int(-6...6)),defense:min(99,base+rng.int(-6...6)),potential:min(99,base+rng.int(8...20)))
-            result.append(Recruit(player:player,stars:tier,region:league.conferences[rng.int(0...3)],rival:rival.id,difficulty: min(95,25+tier*8+rival.prestige*4+rng.int(-5...5))))
+            result.append(Recruit(player:player,stars:tier,region:regions[rng.int(0...(regions.count-1))],rival:rival.id,difficulty: min(95,25+tier*8+rival.prestige*4+rng.int(-5...5))))
         }
-        return result.sorted { $0.stars == $1.stars ? $0.player.overall > $1.player.overall : $0.stars > $1.stars }
+        return result.sorted {
+            if $0.stars != $1.stars { return $0.stars > $1.stars }
+            if $0.player.overall != $1.player.overall { return $0.player.overall > $1.player.overall }
+            return expanded ? $0.id < $1.id : false
+        }
     }
 }
 private struct DynastyRNG {
@@ -206,9 +228,11 @@ extension Dynasty {
     public static func loadSave(_ data: Data) throws -> Dynasty {
         let value = try JSONDecoder().decode(Self.self,from:data)
         try value.season.validateSave()
+        let schoolIDs = Set(value.season.league.schools.map(\.id))
+        let regions = Set(value.season.league.conferences)
         guard (2026...1_000_000).contains(value.year), (0...100).contains(value.points),
-              value.recruits.count == 192, Set(value.recruits.map(\.id)).count == 192,
-              value.recruits.allSatisfy({ (1...5).contains($0.stars) && (0...100).contains($0.difficulty) && value.season.league.school($0.rival) != nil }),
+              value.recruits.count == value.recruitingClassSize, Set(value.recruits.map(\.id)).count == value.recruitingClassSize,
+              value.recruits.allSatisfy({ (1...5).contains($0.stars) && (0...100).contains($0.difficulty) && schoolIDs.contains($0.rival) && regions.contains($0.region) }),
               value.board.values.allSatisfy({ (0...200).contains($0.contact) }),
               value.market?.pledges.values.allSatisfy({ (0...60).contains($0) && $0 % 10 == 0 }) ?? true,
               value.nilSpent <= value.nilBudget else { throw SaveValidationError.invalid }
