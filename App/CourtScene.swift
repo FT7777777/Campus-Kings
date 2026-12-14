@@ -37,7 +37,9 @@ final class CourtScene: SKScene {
     private let selection = SKShapeNode(circleOfRadius: 23)
     private var lastTime: TimeInterval = 0
     private var lastHUD = HUD()
-    private var pausedMatch = false
+    private var pausedMatch = true
+    private var broadcastBreak: String? = "STARTING LINEUPS"
+    private let selectedName = SKLabelNode(fontNamed:"AvenirNext-Bold")
     var onHUD: ((HUD)->Void)?
     override func didMove(to view: SKView) {
         guard playerNodes.isEmpty else { if !pausedMatch && !game.finished { audio.startCrowd() }; return }
@@ -86,7 +88,10 @@ final class CourtScene: SKScene {
         let seams = CGMutablePath(); seams.move(to:CGPoint(x:-6,y:0)); seams.addLine(to:CGPoint(x:6,y:0)); seams.move(to:CGPoint(x:0,y:-6)); seams.addQuadCurve(to:CGPoint(x:0,y:6),control:CGPoint(x:5,y:0))
         let seamNode = SKShapeNode(path:seams); seamNode.strokeColor = .black; seamNode.lineWidth = 1; seamNode.zPosition = 1; ballNode.addChild(seamNode)
         ballNode.fillColor = .orange; ballNode.strokeColor = .black; ballNode.lineWidth = 1.5; ballNode.zPosition = 8; addChild(ballNode)
-        previousPositions = game.players.map { $0.position }; render(); audio.startCrowd()
+        selectedName.fontSize = 10; selectedName.fontColor = .white; selectedName.zPosition = 9
+        selectedName.verticalAlignmentMode = .center; addChild(selectedName)
+        previousPositions = game.players.map { $0.position }; render()
+        if !pausedMatch { audio.startCrowd() }
     }
     override func willMove(from view: SKView) { audio.stop() }
     /// Expand the visible scene around the unchanged 940 x 500 simulation court.
@@ -298,7 +303,18 @@ final class CourtScene: SKScene {
         defer { lastTime = currentTime }
         guard lastTime > 0, !pausedMatch, !game.finished else { return }
         var remaining = min(0.15,currentTime-lastTime)
-        while remaining > 0 { let dt = min(remaining,0.025); game.step(dt); remaining -= dt }
+        while remaining > 0 {
+            let dt = min(remaining,0.025)
+            let oldHalf = game.half
+            game.step(dt); remaining -= dt
+            if oldHalf == 1 && game.half == 2 {
+                broadcastBreak = "HALFTIME"
+                pausedMatch = true
+                game.input = .zero; game.sprinting = false
+                audio.stopCrowd()
+                break
+            }
+        }
         motionPhase += CGFloat(min(0.15,max(0,currentTime-lastTime)))*16
         render()
     }
@@ -315,6 +331,9 @@ final class CourtScene: SKScene {
             if previousPositions.indices.contains(p.id) { previousPositions[p.id] = p.position }
         }
         let p = game.players[game.selected]; selection.position = CGPoint(x:p.position.x,y:p.position.y)
+        selectedName.text = p.name.isEmpty ? "#\(p.number)" : "#\(p.number) \(p.name.split(separator:" ").last.map(String.init) ?? p.name)"
+        selectedName.position = CGPoint(x:min(875,max(65,p.position.x)),y:min(483,max(17,p.position.y+32)))
+        selectedName.isHidden = pausedMatch || game.finished
         ballShadow.position = CGPoint(x:game.ball.x,y:game.ball.y)
         let height = reducedMotion ? 0 : game.ballHeight
         let bounce = game.possession != nil && !reducedMotion && !pausedMatch ? abs(sin(motionPhase*0.7))*5 : 0
@@ -326,7 +345,7 @@ final class CourtScene: SKScene {
         lastPresentation = presentation
         if game.finished { audio.stopCrowd() }
         let offense = game.possession.map { game.players[$0].team == .home } ?? lastHUD.offense
-        let hud = HUD(home:game.homeScore,away:game.awayScore,half:game.half,seconds:Int(ceil(game.gameClock)),shot:Int(ceil(game.shotClock)),makes:game.makes,attempts:game.attempts,turnovers:game.turnovers,status:game.status + (p.name.isEmpty ? "" : " • " + p.name),offense:offense,finished:game.finished,paused:pausedMatch, stamina:Int(p.stamina*100),homeFouls:game.homeFouls,awayFouls:game.awayFouls,freeThrows:game.freeThrowsRemaining,ftMade:game.freeThrowsMade,ftAttempts:game.freeThrowsAttempted,steals:game.steals,meter:game.shotMeter,feedback:game.lastShotFeedback,canShoot:game.canShoot,canPass:game.canPass,canDefend:game.freeThrowsRemaining == 0 && game.possession.map {game.players[$0].team == .away} == true, careerStats:careerStats, requestPass:game.isPlayerLocked && game.possession != game.selected, canCallScreen:game.canCallScreen, canRollPass:game.canRollPass, screenPhase:game.screenPhase, homeTimeouts:game.homeTimeoutsRemaining, timeoutActive:game.timeoutActive, canCallTimeout:game.canCallTimeout)
+        let hud = HUD(home:game.homeScore,away:game.awayScore,half:game.half,seconds:Int(ceil(game.gameClock)),shot:Int(ceil(game.shotClock)),makes:game.makes,attempts:game.attempts,turnovers:game.turnovers,status:game.status + (p.name.isEmpty ? "" : " • " + p.name),offense:offense,finished:game.finished,paused:pausedMatch, stamina:Int(p.stamina*100),homeFouls:game.homeFouls,awayFouls:game.awayFouls,freeThrows:game.freeThrowsRemaining,ftMade:game.freeThrowsMade,ftAttempts:game.freeThrowsAttempted,steals:game.steals,meter:game.shotMeter,feedback:game.lastShotFeedback,canShoot:game.canShoot,canPass:game.canPass,canDefend:game.freeThrowsRemaining == 0 && game.possession.map {game.players[$0].team == .away} == true, careerStats:careerStats, requestPass:game.isPlayerLocked && game.possession != game.selected, canCallScreen:game.canCallScreen, canRollPass:game.canRollPass, screenPhase:game.screenPhase, homeTimeouts:game.homeTimeoutsRemaining, timeoutActive:game.timeoutActive, canCallTimeout:game.canCallTimeout, broadcastBreak:broadcastBreak)
         if hud != lastHUD { lastHUD = hud; onHUD?(hud) }
     }
     func setInput(_ value:Vec) { if !pausedMatch && !game.finished {game.input = value} }
@@ -346,7 +365,8 @@ final class CourtScene: SKScene {
         lastTime = 0
         render()
     }
-    func togglePause() { guard !game.finished else {return}; if pausedMatch && game.timeoutActive { _ = game.endTimeout() }; pausedMatch.toggle(); if pausedMatch { audio.stop() } else { audio.startCrowd() }; game.input = .zero; game.sprinting = false; game.cancelShot(); lastTime = 0; render() }
+    func togglePause() { guard !game.finished else {return}; if pausedMatch && game.timeoutActive { _ = game.endTimeout() }; pausedMatch.toggle(); if !pausedMatch { broadcastBreak = nil }; if pausedMatch { audio.stop() } else { audio.startCrowd() }; game.input = .zero; game.sprinting = false; game.cancelShot(); lastTime = 0; render() }
+    func teamTotals(for team:Team) -> PlayerBox { game.teamTotals(for:team) }
     func boxScore(for team:Team) -> [Game.BoxScoreRow] { game.boxScore(for:team) }
     var pendingSubstitutions: [Int:String] { game.pendingSubstitutions }
     var automaticHomeRotations: Bool { game.automaticHomeRotations }
@@ -369,7 +389,7 @@ final class CourtScene: SKScene {
     func cancelSubstitution(slot:Int) { game.cancelSubstitution(slot:slot) }
     func stopAudio() { audio.stop() }
     func pauseIfActive() { if !pausedMatch && !game.finished {togglePause()} }
-    func resetMatch() { game = Game(seed:UInt64.random(in:1...UInt64.max),halfLength:halfLength,home:home,away:away,homeLineup:homeLineup,awayLineup:awayLineup,lockedPlayer:lockedPlayer,difficulty:difficulty); pausedMatch = false; lastTime = 0; previousHomeScore = 0; previousAwayScore = 0; arenaMessage.removeAction(forKey:"message"); arenaMessage.text = "CAMPUS KINGS"; for section in crowdSections { section.removeAllActions(); section.setScale(1) }; lastPresentation = MatchPresentation(game); previousPositions = game.players.map { $0.position }; audio.startCrowd(); render() }
+    func resetMatch() { game = Game(seed:UInt64.random(in:1...UInt64.max),halfLength:halfLength,home:home,away:away,homeLineup:homeLineup,awayLineup:awayLineup,lockedPlayer:lockedPlayer,difficulty:difficulty); pausedMatch = true; broadcastBreak = "STARTING LINEUPS"; lastTime = 0; previousHomeScore = 0; previousAwayScore = 0; arenaMessage.removeAction(forKey:"message"); arenaMessage.text = "CAMPUS KINGS"; for section in crowdSections { section.removeAllActions(); section.setScale(1) }; lastPresentation = MatchPresentation(game); previousPositions = game.players.map { $0.position }; audio.stop(); render() }
 }
 
 /// All sounds are bundled, original procedural samples. Ambient session respects silent mode.

@@ -33,4 +33,17 @@ final class PresentationTests: XCTestCase {
         var s = ExhibitionSettings(); s.soundEffects = false; s.crowdAudio = false; s.haptics = false; s.leftHanded = true; s.reducedMotion = true
         XCTAssertEqual(try JSONDecoder().decode(ExhibitionSettings.self, from: JSONEncoder().encode(s)), s)
     }
+    func testBroadcastTotalsIncludeEveryRosterRow() {
+        let league = League.generate()
+        var g = Game(seed:12,home:league.schools[0],away:league.schools[1])
+        for _ in 0..<120 { if g.canShoot { g.shoot() }; g.step(0.05) }
+        for team in Team.allCases {
+            let rows = g.boxScore(for:team)
+            let total = g.teamTotals(for:team)
+            XCTAssertEqual(total.points,team == .home ? g.homeScore : g.awayScore)
+            XCTAssertEqual(total.attempts,rows.reduce(0) { $0 + $1.stats.attempts })
+            XCTAssertEqual(total.rebounds,rows.reduce(0) { $0 + $1.stats.rebounds })
+            XCTAssertEqual(total.assists,rows.reduce(0) { $0 + $1.stats.assists })
+        }
+    }
 }

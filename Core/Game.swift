@@ -201,6 +201,10 @@ public struct Game {
                 (reserves[slot] ?? []).map { row($0.player,$0.stats,$0.seconds,false) }
         }
     }
+    /// Aggregate all athletes, including those substituted out earlier in the match.
+    public func teamTotals(for team:Team) -> PlayerBox {
+        boxScore(for:team).reduce(into:PlayerBox()) { $0.add($1.stats) }
+    }
     public func benchPoints(for team:Team) -> Int {
         boxScore(for:team).filter { !$0.started }.reduce(0) { $0 + $1.stats.points }
     }

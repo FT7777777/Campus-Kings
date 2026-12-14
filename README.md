@@ -58,6 +58,8 @@ Every push to the main branch triggers a separate source-code development prerel
 
 - Arena presentation: expanded camera bounds preserve all simulation court coordinates while revealing school-colored spectator sections, visitor seating, coaches, eight numbered reserve seats per team and a central arena message. Bench numbers update after substitutions. Scoring triggers short crowd animations and arena messages; Reduce Motion suppresses crowd scaling. Four baked crowd textures are generated only at scene creation. Smaller screen readability and native frame rate still require device testing.
 
+- Broadcast presentation: pregame starting lineup screen with explicit tip-off, automatic halftime break at the period transition, halftime/final team stat comparison including bench contributions, high-contrast scoreboard with team-color bars and possession/foul indicators, and selected-player name tag. Rematches restore the pregame screen. One core aggregation regression test added. Actual championship ceremonies and native layout verification remain future work.
+
 ## Run on a Mac
 1. Extract the archive and open `CampusKings.xcodeproj` in Xcode with an iOS 17+ simulator runtime.
 2. Select the CampusKings scheme, choose a simulator and press Cmd+R. Use landscape orientation.

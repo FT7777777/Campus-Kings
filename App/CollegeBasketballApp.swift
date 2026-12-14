@@ -16,7 +16,7 @@ final class MatchController: ObservableObject {
 }
 struct HUD: Equatable {
     var home = 0, away = 0, half = 1, seconds = 120, shot = 30, makes = 0, attempts = 0, turnovers = 0
-    var status = "Northbridge ball", offense = true, finished = false, paused = false
+    var status = "Northbridge ball", offense = true, finished = false, paused = true
     var stamina = 100, homeFouls = 0, awayFouls = 0, freeThrows = 0, ftMade = 0, ftAttempts = 0, steals = 0
     var meter: Double? = nil
     var feedback = ""
@@ -25,6 +25,7 @@ struct HUD: Equatable {
     var canCallScreen = false, canRollPass = false
     var screenPhase: ScreenPhase? = nil
     var homeTimeouts = 4, timeoutActive = false, canCallTimeout = true
+    var broadcastBreak: String? = "STARTING LINEUPS"
     var clock: String { String(format: "%d:%02d",seconds/60,seconds%60) }
     var period: String { half <= 2 ? "H\(half)" : "OT\(half-2)" }
 }
@@ -46,12 +47,12 @@ struct GameView: View {
             let compact = proxy.size.height < 500
             VStack(spacing: compact ? 4 : 10) {
                 HStack(spacing: 12) {
-                    teamScore(model.home.name.uppercased(),model.hud.home,Color(teamHex:model.home.primary))
+                    teamScore(model.home.name.uppercased(),model.hud.home,Color(teamHex:model.home.primary),possession:model.hud.offense && !model.hud.finished,fouls:model.hud.homeFouls)
                     VStack(spacing: 2) {
                         Text("\(model.hud.period)  •  \(model.hud.clock)").font(.system(.headline,design:.monospaced)).bold()
                         Text(model.hud.freeThrows > 0 ? "FT \(model.hud.freeThrows) LEFT" : "SHOT \(model.hud.shot)").font(.system(.caption,design:.monospaced)).foregroundStyle(model.hud.shot <= 5 ? Color.red : Color.orange)
                     }.frame(maxWidth: .infinity)
-                    teamScore(model.away.name.uppercased(),model.hud.away,Color(teamHex:model.away.primary))
+                    teamScore(model.away.name.uppercased(),model.hud.away,Color(teamHex:model.away.primary),possession:!model.hud.offense && !model.hud.finished,fouls:model.hud.awayFouls)
                     if lockedPlayer == nil {
                         Button { model.court.callTimeout() } label: {
                             VStack(spacing:2) {
@@ -62,22 +63,26 @@ struct GameView: View {
                         .accessibilityLabel("Call timeout, \(model.hud.homeTimeouts) remaining")
                     }
                     Button { model.court.togglePause() } label: { Image(systemName: model.hud.paused ? "play.fill" : "pause.fill").frame(width:44,height:44) }.accessibilityLabel(model.hud.paused ? "Resume" : "Pause")
-                }.padding(.horizontal,12)
+                }.padding(6).background(.white.opacity(0.07),in:RoundedRectangle(cornerRadius:9)).padding(.horizontal,12)
                 ZStack {
                     SpriteView(scene:model.court,options:[.ignoresSiblingOrder]).frame(maxWidth:.infinity,maxHeight:.infinity)
                     if model.hud.paused || model.hud.finished {
+                        ScrollView {
                         VStack(spacing:12) {
-                            Text(model.hud.finished ? "FINAL" : model.hud.timeoutActive ? "TEAM TIMEOUT" : "PAUSED").font(.title.bold())
+                            Text(model.hud.finished ? "FINAL" : model.hud.broadcastBreak ?? (model.hud.timeoutActive ? "TEAM TIMEOUT" : "PAUSED")).font(.headline.bold())
+                            if model.hud.broadcastBreak == "STARTING LINEUPS" { lineupPreview }
+                            if model.hud.broadcastBreak == "HALFTIME" || model.hud.finished { teamComparison }
                             Text(model.hud.status).font(.headline)
                             if model.hud.timeoutActive { Text("Energy recovered • \(model.hud.homeTimeouts) timeouts left • Set rotations and tactics").font(.caption).foregroundStyle(.orange) }
                             HStack {
                                 Button("Box score & rotations") { showingBoxScore = true }.buttonStyle(.bordered)
                                 if lockedPlayer == nil && !model.hud.finished { Button("Playbook") { showingPlaybook = true }.buttonStyle(.bordered) }
                             }
-                            if !model.hud.finished { Button(model.hud.timeoutActive ? "End timeout" : "Resume") { model.court.togglePause() }.buttonStyle(.borderedProminent) }
+                            if !model.hud.finished { Button(model.hud.broadcastBreak == "STARTING LINEUPS" ? "Tip off" : model.hud.broadcastBreak == "HALFTIME" ? "Start second half" : model.hud.timeoutActive ? "End timeout" : "Resume") { model.court.togglePause() }.buttonStyle(.borderedProminent) }
                             if onFinish == nil && onBoxFinish == nil && onCareerFinish == nil { Button("Rematch") { model.reset(); stick = .zero; shooting = false; sprinting = false }.buttonStyle(.bordered) }
                             Button(onFinish == nil && onBoxFinish == nil && onCareerFinish == nil ? "Return to teams" : (model.hud.finished ? "Return to hub" : "Abandon match"), action:onExit).buttonStyle(.bordered)
-                        }.padding(24).background(.black.opacity(0.86),in:RoundedRectangle(cornerRadius:16))
+                        }.padding(compact ? 8 : 16).frame(maxWidth:480)
+                        }.frame(maxWidth:500).background(.black.opacity(0.92),in:RoundedRectangle(cornerRadius:12)).padding(4)
                     }
                 }.clipShape(RoundedRectangle(cornerRadius:8)).padding(.horizontal,8)
                 HStack(spacing: 10) {
@@ -152,8 +157,57 @@ struct GameView: View {
             }.onEnded { _ in sprinting = false; model.court.setSprint(false) })
             .accessibilityLabel("Hold to sprint")
     }
-    private func teamScore(_ name:String,_ score:Int,_ color:Color)->some View {
-        VStack(alignment:.center,spacing:2) { Text(name).font(.system(size:10,weight:.heavy)).lineLimit(1).minimumScaleFactor(0.65); Text("\(score)").font(.system(size:27,weight:.heavy,design:.monospaced)).foregroundStyle(color) }.frame(maxWidth:.infinity)
+    private func teamScore(_ name:String,_ score:Int,_ color:Color,possession:Bool,fouls:Int)->some View {
+        HStack(spacing:6) {
+            RoundedRectangle(cornerRadius:2).fill(color).frame(width:5)
+            VStack(alignment:.leading,spacing:2) {
+                Text(name).font(.system(size:10,weight:.heavy)).lineLimit(1).minimumScaleFactor(0.65)
+                HStack(spacing:4) {
+                    Text("\(score)").font(.system(size:24,weight:.heavy,design:.monospaced))
+                    if possession { Image(systemName:"basketball.fill").font(.system(size:10)).foregroundStyle(.orange).accessibilityLabel("Possession") }
+                    Spacer(minLength:0)
+                    Text("PF \(fouls)").font(.system(size:9,design:.monospaced)).foregroundStyle(.secondary)
+                }
+            }
+        }.padding(5).frame(maxWidth:.infinity).background(.black.opacity(0.35),in:RoundedRectangle(cornerRadius:6))
+    }
+    private var lineupPreview: some View {
+        HStack(alignment:.top,spacing:12) {
+            ForEach(Team.allCases,id:\.self) { team in
+                VStack(alignment:.leading,spacing:3) {
+                    Text(team == .home ? model.home.name : model.away.name).font(.caption.bold()).lineLimit(1)
+                    ForEach(model.court.boxScore(for:team).filter { $0.active }) { row in
+                        Text("\(Position.allCases[row.slot%5].rawValue)  #\(row.number) \(row.name)")
+                            .font(.system(size:10)).lineLimit(1).minimumScaleFactor(0.7)
+                    }
+                }.frame(maxWidth:.infinity,alignment:.leading)
+            }
+        }
+    }
+    private var teamComparison: some View {
+        let h = model.court.teamTotals(for:.home), a = model.court.teamTotals(for:.away)
+        return VStack(spacing:3) {
+            HStack {
+                Text(model.home.abbreviation).font(.caption.bold())
+                Spacer()
+                Text("\(model.hud.home) – \(model.hud.away)").font(.title3.bold().monospacedDigit())
+                Spacer()
+                Text(model.away.abbreviation).font(.caption.bold())
+            }
+            comparisonRow("\(h.makes)/\(h.attempts)","Field goals","\(a.makes)/\(a.attempts)")
+            comparisonRow("\(h.freeThrowsMade)/\(h.freeThrowsAttempted)","Free throws","\(a.freeThrowsMade)/\(a.freeThrowsAttempted)")
+            comparisonRow("\(h.rebounds)","Rebounds","\(a.rebounds)")
+            comparisonRow("\(h.assists)","Assists","\(a.assists)")
+            comparisonRow("\(h.turnovers)","Turnovers","\(a.turnovers)")
+            comparisonRow("\(h.steals)","Steals","\(a.steals)")
+        }.padding(6).background(.white.opacity(0.08),in:RoundedRectangle(cornerRadius:6))
+    }
+    private func comparisonRow(_ h:String,_ label:String,_ a:String)->some View {
+        HStack {
+            Text(h).frame(maxWidth:.infinity)
+            Text(label).foregroundStyle(.secondary).frame(width:100)
+            Text(a).frame(maxWidth:.infinity)
+        }.font(.caption2.monospacedDigit())
     }
     private func action(_ name:String,color:Color,enabled:Bool,perform:@escaping ()->Void)->some View {
         Button(action:perform) { Text(name).font(.system(size:11,weight:.heavy)).frame(width:64,height:44).background(color.opacity(enabled ? 0.85 : 0.18),in:RoundedRectangle(cornerRadius:8)) }.buttonStyle(.plain).disabled(!enabled || model.hud.paused || model.hud.finished).foregroundStyle(enabled ? .white : .gray)
