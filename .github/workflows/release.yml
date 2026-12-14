@@ -1,0 +1,44 @@
+name: Publish development release
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  publish:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Publish immutable source snapshot as prerelease
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          tag="dev-${GITHUB_SHA}"
+          short="${GITHUB_SHA:0:8}"
+          if gh release view "$tag" >/dev/null 2>&1; then
+            echo "Release already exists for this revision."
+            exit 0
+          fi
+          notes="$(mktemp)"
+          {
+            printf '## Development snapshot\n\n'
+            printf 'Commit: [%s](https://github.com/%s/commit/%s)\n\n' "$short" "$GH_REPO" "$GITHUB_SHA"
+            printf '### Changes\n\n'
+            git log -1 --format=%B
+            printf '\n### Build and installation status\n\n'
+            printf 'This is an automatic source-code prerelease. It does not certify that tests or native iOS compilation have passed. No signed IPA is included.\n\n'
+            printf '[Check validation workflows](https://github.com/%s/actions/workflows/validate.yml).\n' "$GH_REPO"
+          } > "$notes"
+          gh release create "$tag" --target "$GITHUB_SHA" --title "Campus Kings Development — $short" --notes-file "$notes" --prerelease --latest=false
