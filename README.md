@@ -56,6 +56,8 @@ Every push to the main branch triggers a separate source-code development prerel
 ## 1.8 development — graphics and presentation
 - Redesigned illustrated player sprites with visible heads, arms, shorts, shoes, jersey trims and animated limbs. Added a branded center-court medallion, school-colored apron, lane marks, restricted-area arcs and net/rim detail. Hardwood variation and grain are baked into one deterministic texture at scene creation rather than hundreds of plank nodes. Existing court styles, player numbers, team colors and Reduce Motion support are preserved. Presentation only; native rendering and device performance remain unverified.
 
+- Arena presentation: expanded camera bounds preserve all simulation court coordinates while revealing school-colored spectator sections, visitor seating, coaches, eight numbered reserve seats per team and a central arena message. Bench numbers update after substitutions. Scoring triggers short crowd animations and arena messages; Reduce Motion suppresses crowd scaling. Four baked crowd textures are generated only at scene creation. Smaller screen readability and native frame rate still require device testing.
+
 ## Run on a Mac
 1. Extract the archive and open `CampusKings.xcodeproj` in Xcode with an iOS 17+ simulator runtime.
 2. Select the CampusKings scheme, choose a simulator and press Cmd+R. Use landscape orientation.
