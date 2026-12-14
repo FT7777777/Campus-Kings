@@ -39,10 +39,16 @@ public struct PlayerCareer: Codable, Equatable {
         if league.schools.count == 364 {
             // Calculate positional fit once per school, and provide options
             // from different prestige levels and conferences.
-            let ranked = league.schools.map { school in
-                (school:school, rating:school.starters.first { $0.position == position }!.overall)
-            }.sorted { a,b in
-                a.rating == b.rating ? a.school.id < b.school.id : a.rating < b.rating
+            var ranked: [(school: School, rating: Int)] = []
+            ranked.reserveCapacity(league.schools.count)
+            for school in league.schools {
+                let lineup = school.starters
+                let rating: Int = lineup.first(where: { $0.position == position })!.overall
+                ranked.append((school:school, rating:rating))
+            }
+            ranked.sort { a, b in
+                if a.rating == b.rating { return a.school.id < b.school.id }
+                return a.rating < b.rating
             }
             let eligible = ranked.filter { $0.school.prestige <= max(2,stars) || $0.rating <= overall + 3 }
             let pool = eligible.isEmpty ? ranked : eligible
