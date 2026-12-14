@@ -103,9 +103,8 @@ final class LeagueTests: XCTestCase {
         XCTAssertEqual(expanded,League.generateExpanded(seed:19))
         XCTAssertNotEqual(expanded,League.generateExpanded(seed:20))
         XCTAssertEqual(expanded,try JSONDecoder().decode(League.self,from:JSONEncoder().encode(expanded)))
-        // Legacy campaign validators intentionally reject expanded leagues
-        // until schedule and postseason support are implemented.
-        XCTAssertThrowsError(try expanded.validateCustomLeague())
+        try expanded.validateCustomLeague()
+        try expanded.validateCampaignRoster(allowExpanded:true)
         XCTAssertThrowsError(try expanded.validateCampaignRoster())
     }
 }

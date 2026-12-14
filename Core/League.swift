@@ -46,8 +46,7 @@ public struct League: Codable, Equatable {
     public var schools: [School]
     public var conferences: [String] { Array(Set(schools.map(\.conference))).sorted() }
     public func school(_ id: String) -> School? { schools.first { $0.id == id } }
-    /// Experimental expanded universe. Keep the original 32-school generator
-    /// unchanged until the season, career, dynasty and archive formats support it.
+    /// Expanded universe with the original 32-school generator preserved.
     public static func generateExpanded(seed: UInt64 = 2027) -> League {
         var result = generate(seed:seed)
         let regions = ["Copper Coast","Northern Lakes","Bluewater","High Desert",
@@ -189,27 +188,37 @@ public enum LeagueValidationError: LocalizedError {
 public struct LeagueArchive: Codable {
     public let version: Int
     public let league: League
-    public init(league: League) { version = 1; self.league = league }
+    public static let maximumBytes = 8_000_000
+    public init(league: League) { version = league.schools.count == 364 ? 2 : 1; self.league = league }
     public static func load(_ data: Data) throws -> League {
-        guard data.count <= 2_000_000 else { throw LeagueValidationError.invalid("League file exceeds 2 MB.") }
+        guard data.count <= maximumBytes else { throw LeagueValidationError.invalid("League file exceeds 8 MB.") }
         let archive = try JSONDecoder().decode(Self.self, from: data)
-        guard archive.version == 1 else { throw LeagueValidationError.invalid("Unsupported league file version.") }
+        guard (archive.version == 1 && archive.league.schools.count == 32 && data.count <= 2_000_000)
+            || (archive.version == 2 && archive.league.schools.count == 364) else {
+            throw LeagueValidationError.invalid("Unsupported league file version or size.")
+        }
         try archive.league.validateCustomLeague()
         return archive.league
     }
     public func encode() throws -> Data {
         try league.validateCustomLeague()
-        let encoder = JSONEncoder(); encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
-        return try encoder.encode(self)
+        let encoder = JSONEncoder(); encoder.outputFormatting = version == 1 ? [.prettyPrinted, .sortedKeys] : [.sortedKeys]
+        let data = try encoder.encode(self)
+        guard data.count <= (version == 1 ? 2_000_000 : Self.maximumBytes) else { throw LeagueValidationError.invalid("League file exceeds size limit.") }
+        return data
     }
 }
 extension League {
     public func validateCustomLeague() throws {
         func valid(_ s: String, _ max: Int) -> Bool { !s.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && s.count <= max && !s.unicodeScalars.contains { CharacterSet.controlCharacters.contains($0) } }
         func require(_ condition: Bool, _ message: String) throws { if !condition { throw LeagueValidationError.invalid(message) } }
-        try require(schools.count == 32 && Set(schools.map(\.id)) == Set(League.generate().schools.map(\.id)), "Keep the 32 original school slots and IDs.")
-        try require(conferences.count == 4 && conferences.allSatisfy { c in valid(c, 30) && schools.filter { $0.conference == c }.count == 8 }, "Use four conferences with eight schools each.")
-        try require(Set(schools.map { $0.abbreviation.uppercased() }).count == 32, "School abbreviations must be unique.")
+        let expanded = schools.count == 364
+        let reference = expanded ? League.generateExpanded() : League.generate()
+        let expectedSizes = expanded ? Array(repeating:8,count:4) + Array(repeating:11,count:4) + Array(repeating:12,count:24) : Array(repeating:8,count:4)
+        let sizes = conferences.map { c in schools.filter { $0.conference == c }.count }.sorted()
+        try require(schools.count == reference.schools.count && Set(schools.map(\.id)) == Set(reference.schools.map(\.id)), "Keep the original school slots and IDs for this league format.")
+        try require(sizes == expectedSizes && conferences.allSatisfy { valid($0,30) }, "Keep the conference sizes for this league format.")
+        try require(Set(schools.map { $0.abbreviation.uppercased() }).count == schools.count, "School abbreviations must be unique.")
         var ids = Set<String>()
         for s in schools {
             try require(valid(s.name, 40) && valid(s.mascot, 30) && valid(s.abbreviation, 5), "Invalid school name, mascot or abbreviation: \(s.id).")

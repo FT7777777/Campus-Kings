@@ -2,7 +2,11 @@ import SwiftUI
 struct SeasonMenu: View {
     let league: League, settings: ExhibitionSettings
     let onExit: () -> Void
-    @AppStorage("season.save.v1") private var saved = Data()
+    @AppStorage private var saved: Data
+    init(league:League, settings:ExhibitionSettings, onExit:@escaping () -> Void) {
+        self.league = league; self.settings = settings; self.onExit = onExit
+        _saved = AppStorage(wrappedValue:Data(), league.schools.count == 364 ? "season.save.expanded.v2" : "season.save.v1")
+    }
     @AppStorage("season.half.minutes") private var minutes = 10
     @State private var season: Season?
     @State private var team = "NBR"
@@ -31,8 +35,8 @@ struct SeasonMenu: View {
     private var setup: some View {
         ScrollView { VStack(alignment:.leading,spacing:12) {
             Button("Back to exhibition",action:onExit).buttonStyle(.bordered)
-            Text("SEASON MODE").font(.largeTitle.bold()); Text("2026–27 • 26 games • 32 schools").foregroundStyle(.orange)
-            Picker("Your school",selection:$team) { ForEach(league.schools) { Text($0.fullName).tag($0.id) } }.pickerStyle(.menu)
+            Text("SEASON MODE").font(.largeTitle.bold()); Text("2026–27 • 26 games • \(league.schools.count) schools").foregroundStyle(.orange)
+            SchoolSelectionButton(league:league,selection:$team,label:"Your school")
             Picker("Playable half length",selection:$minutes) { ForEach([2,5,10,20],id:\.self) { Text("\($0) min").tag($0) } }.pickerStyle(.segmented)
             Text("Simulated results use full-game scoring. Short played games may lower scoring averages.").font(.caption).foregroundStyle(.secondary)
             if unreadableSave { Button("Discard unreadable save",role:.destructive) { reset = true }.buttonStyle(.bordered) } else { Button("Start season") { let s = Season(league:league,user:team,seed:UInt64.random(in:1...UInt64.max)); conference = s.league.school(s.user)?.conference ?? "Atlantic"; commit(s) }.buttonStyle(.borderedProminent) }
@@ -80,7 +84,7 @@ struct SeasonMenu: View {
     }
     private func gameRow(_ g:SeasonGame,_ s:Season) -> some View {
         HStack(spacing:6) {
-            Text(g.phase == .regular ? "W\(g.round)" : "R\(g.phase == .conference ? g.round-26:g.round-29)").font(.caption2.monospacedDigit()).frame(width:30)
+            Text(g.phase == .regular ? "W\(g.round)" : "R\(g.phase == .conference ? g.round-26:g.round-(s.isExpanded ? 30 : 29))").font(.caption2.monospacedDigit()).frame(width:30)
             Text("\(name(g.away,s)) @ \(name(g.home,s))").font(.caption).lineLimit(1).minimumScaleFactor(0.7)
             Spacer(minLength:2)
             if let h = g.homeScore, let a = g.awayScore { Text("\(a)–\(h)" + (g.played ? " P" : "")).font(.caption.monospacedDigit()).foregroundStyle(g.involves(s.user) ? (g.winner == s.user ? Color.green:Color.red):Color.white) } else { Text("—").foregroundStyle(.secondary) }

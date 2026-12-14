@@ -5,14 +5,16 @@ Native offline single-player basketball for iPhone and iPad, using SwiftUI and S
 ## 1.2 development — expanded universe foundation
 - Experimental `League.generateExpanded(seed:)` creates 364 fictional schools, 32 conferences and 4,368 players. The original 32 schools and their seeded rosters are preserved exactly.
 - New schools use stable IDs, unique generated player identities, 12-player rosters and varied prestige. Added two regression tests for structure, determinism, coding and legacy isolation.
-- Expanded season core now supports 26 weekly rounds (4,732 games), all 32 conference championships, a 68-team national field with four play-ins, and expanded season save validation. Existing 32-school scheduling and save rules remain unchanged. The expanded format is not yet enabled in the app: recruiting, career regeneration, League Workshop and UI integration are pending. Native CI is pending.
+- Expanded season core now supports 26 weekly rounds (4,732 games), all 32 conference championships, a 68-team national field with four play-ins, and expanded season save validation. Existing 32-school scheduling and save rules remain unchanged. The expanded format is now selectable in the app; native UI and regression validation remain pending. Native CI is pending.
 
-- Expanded dynasty core supports 2,184 recruits per year, recruiting from all 32 conferences, up to 363 opposing programs in the transfer portal, scholarship limits, annual roster replenishment and compatible save loading. Offseason candidate selection uses a linear best-program scan; portal calculations reuse team records. Two expanded dynasty regression tests cover generation, season completion and offseason progression. Native CI and UI integration remain pending.
+- Expanded dynasty core supports 2,184 recruits per year, recruiting from all 32 conferences, up to 363 opposing programs in the transfer portal, scholarship limits, annual roster replenishment and compatible save loading. Offseason candidate selection uses a linear best-program scan; portal calculations reuse team records. Two expanded dynasty regression tests cover generation, season completion and offseason progression. Native CI remains pending.
 
 ## GitHub releases
 Every push to the main branch triggers a separate source-code development prerelease, tagged by the full commit SHA (`dev-<commit>`). Release notes include the change summary, exact revision and validation link. Prereleases do not require a successful macOS build and are not marked as stable or App Store-ready. GitHub provides ZIP and tar.gz source archives. Stable versioned releases are reserved for explicitly verified milestones; no signed iOS app is included.
 
-- Expanded player career core now offers up to 24 schools, diversifies scholarship choices by prestige and conference, regenerates all 364 schools' rosters between years, and preserves athlete identity and league alignment. Expanded career save limits and two regression tests added. App-level expanded league selection remains pending.
+- Expanded player career core now offers up to 24 schools, diversifies scholarship choices by prestige and conference, regenerates all 364 schools' rosters between years, and preserves athlete identity and league alignment. Expanded career save limits and two regression tests added. App-level expanded league selection is now implemented.
+
+- App integration: choose Classic 32 or National 364 from the main menu. Each format has independent custom league and season/dynasty/career saves. Searchable school selectors, recruiting name/region search and star filtering, and version-2 expanded JSON archives added. Classic archive version and save keys retained. One expanded archive/realignment regression test added. Native UI validation is pending.
 
 ## Run on a Mac
 1. Extract the archive and open `CampusKings.xcodeproj` in Xcode with an iOS 17+ simulator runtime.

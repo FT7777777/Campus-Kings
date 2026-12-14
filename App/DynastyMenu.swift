@@ -3,7 +3,11 @@ import SwiftUI
 struct DynastyMenu: View {
     let league: League, settings: ExhibitionSettings
     let onExit: () -> Void
-    @AppStorage("dynasty.save.v1") private var saved = Data()
+    @AppStorage private var saved: Data
+    init(league:League, settings:ExhibitionSettings, onExit:@escaping () -> Void) {
+        self.league = league; self.settings = settings; self.onExit = onExit
+        _saved = AppStorage(wrappedValue:Data(), league.schools.count == 364 ? "dynasty.save.expanded.v2" : "dynasty.save.v1")
+    }
     @AppStorage("dynasty.half.minutes") private var minutes = 10
     @State private var dynasty: Dynasty?
     @State private var team = "NBR"
@@ -11,6 +15,8 @@ struct DynastyMenu: View {
     @State private var tab = 0
     @State private var position = "All"
     @State private var targetsOnly = false
+    @State private var recruitQuery = ""
+    @State private var minimumStars = 1
     @State private var reset = false
     @State private var error = false
     @State private var unreadable = false
@@ -33,7 +39,7 @@ struct DynastyMenu: View {
         ScrollView { VStack(alignment:.leading,spacing:12) {
             Button("Main menu",action:onExit).buttonStyle(.bordered)
             Text("DYNASTY MODE").font(.largeTitle.bold()); Text("Build a program. Recruit. Repeat.").foregroundStyle(.orange)
-            Picker("Your school",selection:$team) { ForEach(league.schools) { Text($0.fullName).tag($0.id) } }.pickerStyle(.menu)
+            SchoolSelectionButton(league:league,selection:$team,label:"Your school")
             Picker("Half length",selection:$minutes) { ForEach([2,5,10,20],id:\.self) { Text("\($0) min").tag($0) } }.pickerStyle(.segmented)
             if unreadable { Button("Discard unreadable save",role:.destructive) { reset = true }.buttonStyle(.bordered) }
             else { Button("Start coaching") { commit(Dynasty(league:league,user:team,seed:UInt64.random(in:1...UInt64.max))) }.buttonStyle(.borderedProminent) }
@@ -77,7 +83,7 @@ struct DynastyMenu: View {
                     if tab == 0 { ForEach(d.season.games.filter{$0.involves(d.school.id)}) { g in
                         HStack { Text("R\(g.round)").font(.caption2); Text("\(g.home == d.school.id ? "vs" : "at") \(d.season.league.school(g.home == d.school.id ? g.away:g.home)?.name ?? "—")").font(.caption); Spacer(); if let h = g.homeScore, let a = g.awayScore { Text("\(a)–\(h)").foregroundStyle(g.winner == d.school.id ? Color.green:Color.red) } else { Text("—") } }.padding(6).background(.white.opacity(0.06),in:RoundedRectangle(cornerRadius:5))
                     } }
-                    else if tab == 1 { ForEach(d.recruits.filter { (position == "All" || $0.player.position.rawValue == position) && (!targetsOnly || d.board[$0.id] != nil) }) { r in recruitRow(r,d) } }
+                    else if tab == 1 { ForEach(d.recruits.filter { (position == "All" || $0.player.position.rawValue == position) && (!targetsOnly || d.board[$0.id] != nil) && $0.stars >= minimumStars && (recruitQuery.isEmpty || $0.player.name.localizedCaseInsensitiveContains(recruitQuery) || $0.region.localizedCaseInsensitiveContains(recruitQuery)) }) { r in recruitRow(r,d) } }
                     else if tab == 2 { ForEach(d.school.roster) { p in rosterRow(p,d) } }
                     else if tab == 5 { ForEach(d.market?.candidates ?? []) { p in portalRow(p,d) } }
                     else if tab == 3 { if d.history.isEmpty { Text("Complete your first offseason to see career history.").font(.caption) }; ForEach(d.history.reversed()) { y in historyRow(y,d) } }
@@ -90,6 +96,11 @@ struct DynastyMenu: View {
         VStack(alignment:.leading,spacing:4) {
             HStack { Text("\(d.points)/100 points").foregroundStyle(.orange); Spacer(); Text("\(d.availableOffers) offers left • \(d.returningCount) returning") }.font(.caption.bold())
             HStack { Picker("Position",selection:$position) { Text("All").tag("All"); ForEach(Position.allCases,id:\.rawValue) { Text($0.rawValue).tag($0.rawValue) } }.pickerStyle(.menu); Toggle("Targets only",isOn:$targetsOnly).toggleStyle(.switch).font(.caption) }
+            HStack {
+                TextField("Search recruits or regions",text:$recruitQuery).textFieldStyle(.roundedBorder).font(.caption)
+                Picker("Minimum stars",selection:$minimumStars) { ForEach(1...5,id:\.self) { Text("\($0)+★").tag($0) } }.pickerStyle(.menu)
+            }
+            Text("\(d.recruits.count) national recruits").font(.caption2).foregroundStyle(.secondary)
             Text("Scout 10 • Contact 20 • Offers free • NIL available: $\(d.nilRemaining)K • Signings resolve in offseason.").font(.caption2).foregroundStyle(.secondary)
         }
     }

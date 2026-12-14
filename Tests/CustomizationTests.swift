@@ -59,4 +59,22 @@ final class CustomizationTests: XCTestCase {
         for _ in 0..<33 { career.advanceRound() }
         XCTAssertTrue(career.advanceYear()); XCTAssertEqual(career.season?.league.school(id)?.name,"Custom College"); XCTAssertEqual(career.season?.league.school(id)?.conference,"Coastal")
     }
+
+    func testExpandedArchiveAndRealignment() throws {
+        var league = League.generateExpanded()
+        let id = "X001"
+        let originalConference = try XCTUnwrap(league.school(id)?.conference)
+        try league.renameConference(originalConference,to:"New Frontier")
+        try league.swapConferences(id,"NBR")
+        XCTAssertEqual(league.school("NBR")?.conference,"New Frontier")
+        XCTAssertEqual(league.school(id)?.conference,"Atlantic")
+        let archive = LeagueArchive(league:league)
+        XCTAssertEqual(archive.version,2)
+        XCTAssertEqual(try LeagueArchive.load(archive.encode()),league)
+        let season = Season(league:league,user:id)
+        XCTAssertEqual(season.games.count,4732)
+        try season.validateSave()
+        league.schools.removeLast()
+        XCTAssertThrowsError(try league.validateCustomLeague())
+    }
 }

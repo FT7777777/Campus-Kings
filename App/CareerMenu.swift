@@ -4,7 +4,11 @@ struct CareerMenu: View {
     let league: League
     let gameSettings: ExhibitionSettings
     let onExit: () -> Void
-    @AppStorage("career.save.v1") private var saved = Data()
+    @AppStorage private var saved: Data
+    init(league:League, gameSettings:ExhibitionSettings, onExit:@escaping () -> Void) {
+        self.league = league; self.gameSettings = gameSettings; self.onExit = onExit
+        _saved = AppStorage(wrappedValue:Data(), league.schools.count == 364 ? "career.save.expanded.v2" : "career.save.v1")
+    }
     @State private var career: PlayerCareer?
     @State private var name = ""
     @State private var position: Position = .pg
