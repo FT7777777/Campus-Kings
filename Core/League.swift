@@ -46,6 +46,76 @@ public struct League: Codable, Equatable {
     public var schools: [School]
     public var conferences: [String] { Array(Set(schools.map(\.conference))).sorted() }
     public func school(_ id: String) -> School? { schools.first { $0.id == id } }
+    /// Experimental expanded universe. Keep the original 32-school generator
+    /// unchanged until the season, career, dynasty and archive formats support it.
+    public static func generateExpanded(seed: UInt64 = 2027) -> League {
+        var result = generate(seed:seed)
+        let regions = ["Copper Coast","Northern Lakes","Bluewater","High Desert",
+            "Pioneer Valley","Great Basin","Red River","Silver Plains",
+            "Eastern Ridge","Cedar Country","Sunset Coast","Mountain Westland",
+            "Old Dominion Valley","Gulf Highlands","Prairie Coast","Timber Country",
+            "Granite Shore","Golden Prairie","Pine Highlands","Midland Rivers",
+            "Far North","Canyon Country","Emerald Hills","South Atlantic",
+            "Delta Valley","Western Range","Lake Country","Appalachian Foothills"]
+        let towns = ["Alder","Beacon","Cobalt","Driftwood","Elm","Fairmont","Glen",
+            "Hawthorn","Juniper","Kingsley","Laurel","Morrow"]
+        let mascots = ["Ravens","Foxes","Mustangs","Hawks","Wolves","Bears","Otters","Owls",
+            "Bison","Falcons","Herons","Condors","Panthers","Stallions","Eagles","Cougars"]
+        let colors: [UInt32] = [0x2359A8,0xA92D43,0x247752,0x7648A4,0xAD692D,0x336B78,
+            0x454B69,0xAE8A30,0x873F35,0x246F9E,0x516F42,0x744858]
+        let first = ["Marcus","Eli","Jordan","Noah","Darius","Isaiah","Jalen","Miles","Adrian","Caleb",
+            "Devin","Theo","Malik","Andre","Owen","Jayden","Micah","Luca","Nico","Cameron",
+            "Aaron","Tyrese","Julian","Zion","Dante","Bryce"]
+        let last = ["Walker","Brooks","Cole","Reed","Bennett","Hayes","Carter","Ellis","Grant","Foster",
+            "Price","Hill","Rhodes","Sims","Harris","Banks","Davis","Morris","Ford","Young",
+            "Parker","Lewis","Morgan","Wright","Stone","Wells","King","Hughes","Scott","Pierce"]
+        let initials = ["A","D","J","M","R","T"]
+        let positions: [Position] = [.pg,.sg,.sf,.pf,.c,.pg,.sg,.sf,.pf,.c,.pg,.sf]
+        let numbers = [0,1,2,3,4,5,10,11,12,13,14,15,20,21,22,23,24,25,30,31,32,33,34,35,40,41,42,43,44,45,50,51,52,53,54,55]
+        var rng = LeagueRNG(seed:seed &+ 0xC4A9B58D)
+        let nameCapacity = first.count * last.count * initials.count
+        let offset = Int(rng.next() % UInt64(nameCapacity))
+        var serial = 0
+        var schoolIndex = 0
+        // 24 twelve-team conferences + 4 eleven-team conferences, in addition
+        // to the original four eight-team conferences: 364 schools total.
+        for (regionIndex,region) in regions.enumerated() {
+            let count = regionIndex < 24 ? 12 : 11
+            for townIndex in 0..<count {
+                schoolIndex += 1
+                let code = String(format:"X%03d",schoolIndex)
+                let name = towns[townIndex] + " " + region
+                let prestige = townIndex == 0 ? 5 : rng.int(1...4)
+                var available = numbers
+                var roster: [Prospect] = []
+                for (i,pos) in positions.enumerated() {
+                    // 109 is coprime to 4680, giving a collision-free name sequence
+                    // without unbounded retry loops. Middle initials distinguish
+                    // expanded names from the legacy two-part name pool.
+                    let n = (offset + serial * 109) % nameCapacity
+                    serial += 1
+                    let playerName = first[n % first.count] + " " +
+                        initials[(n / first.count) % initials.count] + ". " +
+                        last[n / (first.count * initials.count)]
+                    let number = available.remove(at:rng.int(0...(available.count-1)))
+                    let y = rng.int(0...3), p = Position.allCases.firstIndex(of:pos)!
+                    let base = 55 + prestige * 4 + y * 2 + rng.int(-8...8)
+                    func cap(_ v:Int) -> Int { min(99,max(35,v)) }
+                    let shooting = cap(base + [5,9,3,-4,-8][p] + rng.int(-8...8))
+                    let speed = cap(base + [12,8,2,-5,-10][p] + rng.int(-8...8))
+                    let defense = cap(base + [-2,0,4,6,8][p] + rng.int(-8...8))
+                    let potential = max((shooting+speed+defense)/3,cap(base + rng.int(4...20)))
+                    roster.append(Prospect(id:"\(code)-\(i)",name:playerName,number:number,
+                        position:pos,year:ClassYear.allCases[y],height:[73,76,79,81,84][p]+rng.int(-2...2),
+                        shooting:shooting,speed:speed,defense:defense,potential:potential))
+                }
+                result.schools.append(School(id:code,name:name,mascot:mascots[(regionIndex+townIndex)%mascots.count],
+                    abbreviation:code,conference:region,primary:colors[(regionIndex+townIndex)%colors.count],
+                    secondary:0xF5F0E5,prestige:prestige,roster:roster))
+            }
+        }
+        return result
+    }
     public static func generate(seed: UInt64 = 2027) -> League {
         let groups: [(String,[(String,String,String,UInt32)])] = [
             ("Atlantic", [("Northbridge","Falcons","NBR",0x2259BC),("Port Sterling","Mariners","PST",0x167E80),("Eastmere","Owls","EMR",0x7047A6),("Harborwick","Breakers","HBW",0x125C82),("Maple Coast","Foxes","MPC",0xBC5924),("Stonehaven","Sentinels","SHV",0x44546D),("Briarfield","Bears","BRF",0x8A3D35),("Crown Point","Royals","CRP",0x713B99)]),

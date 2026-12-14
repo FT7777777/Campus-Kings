@@ -2,6 +2,11 @@
 
 Native offline single-player basketball for iPhone and iPad, using SwiftUI and SpriteKit. Fictional schools and generated players. Continues version 0.9; all four modes remain available.
 
+## 1.2 development — expanded universe foundation
+- Experimental `League.generateExpanded(seed:)` creates 364 fictional schools, 32 conferences and 4,368 players. The original 32 schools and their seeded rosters are preserved exactly.
+- New schools use stable IDs, unique generated player identities, 12-player rosters and varied prestige. Added two regression tests for structure, determinism, coding and legacy isolation.
+- **Not yet enabled in the app:** regular-season scheduling, 68-team postseason, recruiting, career regeneration and archive validation still need expanded-league support. Existing campaigns and the default league remain unchanged. Native CI is pending.
+
 ## Run on a Mac
 1. Extract the archive and open `CampusKings.xcodeproj` in Xcode with an iOS 17+ simulator runtime.
 2. Select the CampusKings scheme, choose a simulator and press Cmd+R. Use landscape orientation.

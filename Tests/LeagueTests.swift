@@ -73,4 +73,39 @@ final class LeagueTests: XCTestCase {
         XCTAssertEqual(school.depthChart()[.pg]?.map(\.id),expected)
         XCTAssertEqual(school.depthChart(overrides:["PG":"missing"])[.pg]?.map(\.id),expected)
     }
+
+    func testExpandedUniverseStructureAndUniqueIdentities() {
+        let league = League.generateExpanded()
+        XCTAssertEqual(league.schools.count,364)
+        XCTAssertEqual(league.conferences.count,32)
+        XCTAssertEqual(Set(league.schools.map(\.id)).count,364)
+        XCTAssertEqual(Set(league.schools.map(\.abbreviation)).count,364)
+        XCTAssertEqual(Set(league.schools.map(\.name)).count,364)
+        let players = league.schools.flatMap(\.roster)
+        XCTAssertEqual(players.count,4368)
+        XCTAssertEqual(Set(players.map(\.id)).count,4368)
+        XCTAssertEqual(Set(players.map(\.name)).count,4368)
+        let sizes = league.conferences.map { c in league.schools.filter { $0.conference == c }.count }
+        XCTAssertEqual(sizes.filter { $0 == 8 }.count,4)
+        XCTAssertEqual(sizes.filter { $0 == 11 }.count,4)
+        XCTAssertEqual(sizes.filter { $0 == 12 }.count,24)
+        for school in league.schools {
+            XCTAssertEqual(school.roster.count,12)
+            XCTAssertEqual(Set(school.roster.map(\.number)).count,12)
+            XCTAssertEqual(school.starters.map(\.position),Position.allCases)
+            XCTAssertTrue(school.roster.allSatisfy { (35...99).contains($0.overall) && $0.potential >= $0.overall && $0.potential <= 99 })
+        }
+    }
+    func testExpandedGeneratorIsDeterministicAndPreservesLegacySchools() throws {
+        let legacy = League.generate(seed:19)
+        let expanded = League.generateExpanded(seed:19)
+        XCTAssertEqual(Array(expanded.schools.prefix(32)),legacy.schools)
+        XCTAssertEqual(expanded,League.generateExpanded(seed:19))
+        XCTAssertNotEqual(expanded,League.generateExpanded(seed:20))
+        XCTAssertEqual(expanded,try JSONDecoder().decode(League.self,from:JSONEncoder().encode(expanded)))
+        // Legacy campaign validators intentionally reject expanded leagues
+        // until schedule and postseason support are implemented.
+        XCTAssertThrowsError(try expanded.validateCustomLeague())
+        XCTAssertThrowsError(try expanded.validateCampaignRoster())
+    }
 }
