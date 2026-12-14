@@ -24,14 +24,22 @@ public struct Season: Codable, Equatable {
     public private(set) var champion: String? = nil
     public var current: [SeasonGame] { games.filter { $0.round == round } }
     public var next: SeasonGame? { current.first { $0.involves(user) && $0.winner == nil } }
+    public var isExpanded: Bool { league.schools.count == 364 }
     public var label: String {
         if phase == .regular { return "Week \(round) / 26" }
         if phase == .complete { return "Final results" }
+        if isExpanded {
+            return phase == .conference ? ["Conference opening round","Quarterfinals","Semifinals","Final"][round-27] : ["National play-in","Round of 64","Round of 32","Sweet 16","Elite Eight","Final Four","Final"][round-31]
+        }
         return phase == .conference ? ["Quarterfinals","Semifinals","Final"][round-27] : ["Round of 16","Quarterfinals","Final Four","Final"][round-30]
     }
     public init(league: League, user: String, seed: UInt64 = 2027) {
         self.league = league; self.user = league.school(user)?.id ?? league.schools[0].id; self.seed = seed
         let groups = league.conferences.map { c in league.schools.filter { $0.conference == c }.map(\.id) }
+        if isExpanded {
+            buildExpandedSchedule(groups)
+            return
+        }
         precondition(groups.count == 4 && groups.allSatisfy { $0.count == 8 })
         for (p,pairs) in [[(0,1),(2,3)],[(0,2),(1,3)],[(0,3),(1,2)]].enumerated() {
             for shift in 0..<4 { for (a,b) in pairs { for i in 0..<8 {
@@ -48,15 +56,59 @@ public struct Season: Codable, Equatable {
         }
         games.sort { $0.round == $1.round ? $0.id < $1.id : $0.round < $1.round }
     }
+    /// Twelve regional rounds followed by fourteen distinct cross-group opponents.
+    /// Odd-conference bye teams play one another, keeping every school active weekly.
+    private mutating func buildExpandedSchedule(_ groups:[[String]]) {
+        let bySize = Dictionary(grouping:groups,by: { $0.count })
+        precondition(bySize[8]?.count == 4 && bySize[11]?.count == 4 && bySize[12]?.count == 24)
+        var left:[String] = [], right:[String] = []
+        for size in [8,11,12] {
+            let sameSize = bySize[size]!
+            left += sameSize.prefix(sameSize.count/2).flatMap { $0 }
+            right += sameSize.suffix(sameSize.count/2).flatMap { $0 }
+        }
+        precondition(left.count == 182 && right.count == 182)
+        for r in 0..<12 {
+            var byes:[String] = []
+            for group in groups {
+                var rotation = group.map { Optional($0) }
+                if rotation.count % 2 != 0 { rotation.append(nil) }
+                let cycle = rotation.count-1
+                for _ in 0..<(r % cycle) {
+                    let last = rotation.removeLast(); rotation.insert(last,at:1)
+                }
+                for i in 0..<(rotation.count/2) {
+                    let a = rotation[i], b = rotation[rotation.count-1-i]
+                    if let a, let b {
+                        let flip = (r + i + r/cycle) % 2 == 1
+                        add(r+1,flip ? b:a,flip ? a:b,.regular,"")
+                    } else if let bye = a ?? b { byes.append(bye) }
+                }
+            }
+            for i in stride(from:0,to:byes.count,by:2) {
+                let a = byes[i], b = byes[i+1]
+                add(r+1,r%2 == 0 ? a:b,r%2 == 0 ? b:a,.regular,"")
+            }
+        }
+        let shift = Int(seed % UInt64(left.count))
+        for r in 0..<14 {
+            for i in left.indices {
+                let a = left[i], b = right[(i+shift+r)%right.count]
+                add(13+r,r%2 == 0 ? a:b,r%2 == 0 ? b:a,.regular,"")
+            }
+        }
+        games.sort { $0.round == $1.round ? $0.id < $1.id : $0.round < $1.round }
+    }
     mutating func updateSchool(with school:School) {
         league = League(schools:league.schools.map { $0.id == school.id ? school : $0 })
     }
     private mutating func add(_ r:Int,_ h:String,_ a:String,_ p:SeasonPhase,_ b:String) { games.append(SeasonGame(id:"\(r)-\(h)-\(a)",round:r,home:h,away:a,phase:p,bracket:b)) }
     public func records(regularOnly: Bool = false) -> [String:TeamRecord] {
         var rec = Dictionary(uniqueKeysWithValues:league.schools.map { ($0.id,TeamRecord(id:$0.id)) })
+        let conferencesByID = Dictionary(uniqueKeysWithValues:league.schools.map { ($0.id,$0.conference) })
         for g in games where !regularOnly || g.phase == .regular {
             guard let h = g.homeScore, let a = g.awayScore, var hr = rec[g.home], var ar = rec[g.away] else { continue }
-            let conf = g.phase == .regular && league.school(g.home)?.conference == league.school(g.away)?.conference
+            let conf = g.phase == .regular && conferencesByID[g.home] == conferencesByID[g.away]
             if h > a { hr.wins += 1; ar.losses += 1; if conf { hr.confWins += 1; ar.confLosses += 1 } }
             else { ar.wins += 1; hr.losses += 1; if conf { ar.confWins += 1; hr.confLosses += 1 } }
             hr.points += h; hr.allowed += a; ar.points += a; ar.allowed += h
@@ -82,8 +134,9 @@ public struct Season: Codable, Equatable {
     }
     public mutating func simulateRound(depthCharts:[String:[String:String]] = [:]) {
         guard phase != .complete else { return }
+        let schoolsByID = Dictionary(uniqueKeysWithValues:league.schools.map { ($0.id,$0) })
         for i in games.indices where games[i].round == round && games[i].winner == nil {
-            let g = games[i], h = league.school(g.home)!, a = league.school(g.away)!
+            let g = games[i], h = schoolsByID[g.home]!, a = schoolsByID[g.away]!
             var rng = SeasonRNG(state:g.id.utf8.reduce(seed) { ($0 ^ UInt64($1)) &* 1099511628211 })
             let hl = h.lineup(overrides:depthCharts[h.id] ?? [:]), al = a.lineup(overrides:depthCharts[a.id] ?? [:])
             func avg(_ p:[Prospect],_ key:KeyPath<Prospect,Int>) -> Double { Double(p.map { $0[keyPath:key] }.reduce(0,+))/5 }
@@ -95,6 +148,7 @@ public struct Season: Codable, Equatable {
             games[i].homeScore = hp; games[i].awayScore = ap
         }
         let done = current
+        if isExpanded { advanceExpanded(done); return }
         switch phase {
         case .regular:
             round += 1
@@ -112,6 +166,75 @@ public struct Season: Codable, Equatable {
         case .complete: break
         }
     }
+    private mutating func advanceExpanded(_ done:[SeasonGame]) {
+        switch phase {
+        case .regular:
+            round += 1
+            guard round == 27 else { return }
+            phase = .conference
+            for c in league.conferences {
+                let seeds = standings(c).map(\.id)
+                // 8-team leagues wait for the quarterfinals. Larger leagues
+                // play down to eight with their highest seeds receiving byes.
+                let first = 16-seeds.count
+                if first < 8 {
+                    for i in first..<8 {
+                        add(round,seeds[i],seeds[15-i],phase,c)
+                    }
+                }
+            }
+        case .conference:
+            round += 1
+            if round == 28 {
+                for c in league.conferences {
+                    var seeds = standings(c).map(\.id)
+                    for i in 0..<8 {
+                        if let g = done.first(where: { $0.bracket == c && $0.home == seeds[i] }), let winner = g.winner {
+                            seeds[i] = winner
+                        }
+                    }
+                    for (a,b) in [(0,7),(3,4),(1,6),(2,5)] { add(round,seeds[a],seeds[b],phase,c) }
+                }
+            } else if round == 31 {
+                for g in done { conferenceChampions[g.bracket] = g.winner! }
+                let ranked = rankings().map(\.id)
+                let champs = Set(conferenceChampions.values)
+                let atLarge = ranked.filter { !champs.contains($0) }.prefix(36)
+                let field = champs.union(atLarge)
+                nationalSeeds = ranked.filter { field.contains($0) }
+                phase = .national
+                let lowChamps = Array(ranked.filter { champs.contains($0) }.suffix(4))
+                let lowAtLarge = Array(atLarge.suffix(4))
+                for group in [lowChamps,lowAtLarge] {
+                    add(round,group[0],group[3],phase,"National")
+                    add(round,group[1],group[2],phase,"National")
+                }
+            } else {
+                for c in league.conferences { advance(done.filter { $0.bracket == c },c) }
+            }
+        case .national:
+            if round == 31 {
+                let losers = Set(done.compactMap { game -> String? in
+                    guard let winner = game.winner else { return nil }
+                    return winner == game.home ? game.away : game.home
+                })
+                let field = nationalSeeds.filter { !losers.contains($0) }
+                round += 1
+                // Standard seeded bracket order; adjacent games feed each other.
+                var order = [1,2]
+                while order.count < 64 {
+                    let next = order.count * 2 + 1
+                    order = order.flatMap { [$0,next-$0] }
+                }
+                for i in stride(from:0,to:order.count,by:2) {
+                    add(round,field[order[i]-1],field[order[i+1]-1],phase,"National")
+                }
+            } else if done.count == 1 {
+                champion = done[0].winner; phase = .complete
+            } else { round += 1; advance(done,"National") }
+        case .complete: break
+        }
+    }
     private mutating func advance(_ previous:[SeasonGame],_ bracket:String) { let w = previous.compactMap(\.winner); for i in stride(from:0,to:w.count,by:2) { add(round,w[i],w[i+1],phase,bracket) } }
 }
 private struct SeasonRNG {
@@ -125,12 +248,15 @@ public enum SaveValidationError: LocalizedError {
     public var errorDescription: String? { "Invalid or inconsistent campaign save." }
 }
 extension League {
-    func validateCampaignRoster() throws {
+    func validateCampaignRoster(allowExpanded:Bool = false) throws {
         let schoolIDs = Set(schools.map(\.id))
-        guard schools.count == 32, schoolIDs.count == 32,
-              schoolIDs == Set(League.generate().schools.map(\.id)),
-              conferences.count == 4,
-              conferences.allSatisfy({ c in schools.filter { $0.conference == c }.count == 8 }) else { throw SaveValidationError.invalid }
+        let sizes = conferences.map { c in schools.filter { $0.conference == c }.count }.sorted()
+        let legacy = schools.count == 32 && schoolIDs == Set(League.generate().schools.map(\.id))
+            && sizes == Array(repeating:8,count:4)
+        let expanded = allowExpanded && schools.count == 364
+            && schoolIDs == Set(League.generateExpanded().schools.map(\.id))
+            && sizes == Array(repeating:8,count:4) + Array(repeating:11,count:4) + Array(repeating:12,count:24)
+        guard legacy || expanded else { throw SaveValidationError.invalid }
         var playerIDs = Set<String>()
         for school in schools {
             guard (1...5).contains(school.prestige), (5...13).contains(school.roster.count),
@@ -149,11 +275,14 @@ extension Season {
         try value.validateSave(); return value
     }
     public func validateSave() throws {
-        try league.validateCampaignRoster()
-        guard league.school(user) != nil, (1...33).contains(round), games.count <= 459,
+        try league.validateCampaignRoster(allowExpanded:true)
+        let lastRound = isExpanded ? 37 : 33
+        let maximumGames = isExpanded ? 5131 : 459
+        guard league.school(user) != nil, (1...lastRound).contains(round), games.count <= maximumGames,
               Set(games.map(\.id)).count == games.count else { throw SaveValidationError.invalid }
+        let schoolIDs = Set(league.schools.map(\.id))
         for g in games {
-            guard g.home != g.away, league.school(g.home) != nil, league.school(g.away) != nil else { throw SaveValidationError.invalid }
+            guard g.home != g.away, schoolIDs.contains(g.home), schoolIDs.contains(g.away) else { throw SaveValidationError.invalid }
             switch (g.homeScore,g.awayScore) {
             case (nil,nil): if g.played { throw SaveValidationError.invalid }
             case let (h?,a?): if !(0...9999).contains(h) || !(0...9999).contains(a) || h == a { throw SaveValidationError.invalid }
@@ -166,11 +295,12 @@ extension Season {
         var replay = Season(league:league,user:user,seed:seed)
         while true {
             let current = replay.current
+            let indices = Dictionary(uniqueKeysWithValues:replay.games.indices.filter { replay.games[$0].round == replay.round }.map { (replay.games[$0].id,$0) })
             guard !current.isEmpty else { throw SaveValidationError.invalid }
             for g in current {
                 guard let stored = byID[g.id], g.round == stored.round, g.home == stored.home,
                       g.away == stored.away, g.phase == stored.phase, g.bracket == stored.bracket,
-                      let i = replay.games.firstIndex(where: { $0.id == g.id }) else { throw SaveValidationError.invalid }
+                      let i = indices[g.id] else { throw SaveValidationError.invalid }
                 if replay.round < round || phase == .complete {
                     guard stored.winner != nil else { throw SaveValidationError.invalid }
                 } else if stored.winner != nil && !stored.played { throw SaveValidationError.invalid }

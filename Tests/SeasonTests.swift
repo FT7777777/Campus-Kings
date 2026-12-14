@@ -49,4 +49,50 @@ final class SeasonTests: XCTestCase {
     func testMultipleCompleteSeasons() {
         for seed in 1...5 { var s = Season(league:league,user:"RWS",seed:UInt64(seed)); for _ in 0..<33 { s.simulateRound() }; XCTAssertEqual(s.phase,.complete); XCTAssertNotNil(s.champion); XCTAssertEqual(s.games.count,459) }
     }
+
+    func testExpandedSeasonWeeklySchedule() {
+        let league = League.generateExpanded()
+        let s = Season(league:league,user:"X001",seed:42)
+        XCTAssertEqual(s.games.count,4732)
+        XCTAssertEqual(Set(s.games.map(\.id)).count,4732)
+        for round in 1...26 {
+            let games = s.games.filter { $0.round == round }
+            XCTAssertEqual(games.count,182)
+            XCTAssertEqual(Set(games.flatMap { [$0.home,$0.away] }).count,364)
+        }
+        for school in league.schools {
+            let games = s.games.filter { $0.involves(school.id) }
+            XCTAssertEqual(games.count,26)
+            let cross = games.filter { $0.round >= 13 }
+            XCTAssertEqual(cross.filter { $0.home == school.id }.count,7)
+            XCTAssertEqual(Set(cross.map { $0.home == school.id ? $0.away : $0.home }).count,14)
+            XCTAssertTrue(cross.allSatisfy { league.school($0.home)?.conference != league.school($0.away)?.conference })
+        }
+    }
+    func testExpandedSeasonChampionshipAndSaveReplay() throws {
+        let league = League.generateExpanded()
+        var season = Season(league:league,user:"X001",seed:42)
+        for _ in 0..<26 { season.simulateRound() }
+        XCTAssertEqual(season.phase,.conference)
+        for expected in [108,128,64,32] {
+            XCTAssertEqual(season.current.count,expected)
+            season.simulateRound()
+        }
+        XCTAssertEqual(season.phase,.national)
+        XCTAssertEqual(season.conferenceChampions.count,32)
+        XCTAssertEqual(season.nationalSeeds.count,68)
+        XCTAssertEqual(Set(season.nationalSeeds).count,68)
+        XCTAssertTrue(Set(season.conferenceChampions.values).isSubset(of:Set(season.nationalSeeds)))
+        for expected in [4,32,16,8,4,2,1] {
+            XCTAssertEqual(season.current.count,expected)
+            XCTAssertEqual(Set(season.current.flatMap { [$0.home,$0.away] }).count,expected*2)
+            season.simulateRound()
+        }
+        XCTAssertEqual(season.phase,.complete)
+        XCTAssertNotNil(season.champion)
+        XCTAssertEqual(season.round,37)
+        XCTAssertEqual(season.games.count,5131)
+        XCTAssertTrue(season.games.allSatisfy { $0.winner != nil })
+        XCTAssertEqual(season,try Season.loadSave(JSONEncoder().encode(season)))
+    }
 }
