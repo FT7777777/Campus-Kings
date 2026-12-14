@@ -17,11 +17,29 @@ public struct School: Identifiable, Codable, Equatable {
     public var fullName: String { "\(name) \(mascot)" }
     public var starters: [Prospect] { lineup(overrides: [:]) }
     public var overall: Int { starters.map(\.overall).reduce(0,+) / 5 }
+    /// Position order is stable; a valid manually selected starter is promoted
+    /// ahead of the remaining players, who are ordered by overall and ID.
+    public func depthChart(overrides: [String:String] = [:]) -> [Position:[Prospect]] {
+        Dictionary(uniqueKeysWithValues: Position.allCases.map { pos in
+            var eligible = roster.filter { $0.position == pos }.sorted {
+                $0.overall == $1.overall ? $0.id < $1.id : $0.overall > $1.overall
+            }
+            if let selected = overrides[pos.rawValue],
+               let index = eligible.firstIndex(where: { $0.id == selected }) {
+                let starter = eligible.remove(at: index)
+                eligible.insert(starter, at: 0)
+            }
+            return (pos, eligible)
+        })
+    }
     public func lineup(overrides: [String:String]) -> [Prospect] {
-        Position.allCases.map { pos in
-            let eligible = roster.filter { $0.position == pos }
-            return eligible.first { $0.id == overrides[pos.rawValue] } ?? eligible.sorted { a,b in a.overall == b.overall ? a.id < b.id : a.overall > b.overall }.first!
-        }
+        let chart = depthChart(overrides: overrides)
+        return Position.allCases.map { chart[$0]!.first! }
+    }
+    /// All non-starters, grouped by position in depth order.
+    public func bench(overrides: [String:String] = [:]) -> [Prospect] {
+        let chart = depthChart(overrides: overrides)
+        return Position.allCases.flatMap { Array((chart[$0] ?? []).dropFirst()) }
     }
 }
 public struct League: Codable, Equatable {

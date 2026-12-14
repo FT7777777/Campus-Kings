@@ -44,4 +44,33 @@ final class LeagueTests: XCTestCase {
         settings.depthCharts[settings.homeID] = ["PG":league.school(settings.homeID)!.starters[0].id]
         XCTAssertEqual(settings,try JSONDecoder().decode(ExhibitionSettings.self,from:JSONEncoder().encode(settings)))
     }
+
+    func testFullDepthChartPromotesStarterAndPreservesRoster() {
+        let school = League.generate().schools[0]
+        let original = school.depthChart()
+        let backup = original[.pg]!.last!
+        let overrides = ["PG":backup.id]
+        let chart = school.depthChart(overrides:overrides)
+        XCTAssertEqual(chart[.pg]?.first,backup)
+        XCTAssertEqual(school.lineup(overrides:overrides).first,backup)
+        XCTAssertEqual(chart[.pg]!.dropFirst().map(\.id),original[.pg]!.filter { $0.id != backup.id }.map(\.id))
+        let combined = school.lineup(overrides:overrides) + school.bench(overrides:overrides)
+        XCTAssertEqual(combined.count,school.roster.count)
+        XCTAssertEqual(Set(combined.map(\.id)),Set(school.roster.map(\.id)))
+        XCTAssertEqual(school.bench(overrides:overrides).count,7)
+    }
+    func testDepthChartRejectsInvalidPositionAndBreaksTiesByID() {
+        var school = League.generate().schools[0]
+        for index in school.roster.indices where school.roster[index].position == .pg {
+            school.roster[index].shooting = 70
+            school.roster[index].speed = 70
+            school.roster[index].defense = 70
+        }
+        let wrongPosition = school.roster.first { $0.position == .c }!.id
+        let expected = school.roster.filter { $0.position == .pg }.map(\.id).sorted()
+        XCTAssertEqual(school.depthChart(overrides:["PG":wrongPosition])[.pg]?.map(\.id),expected)
+        school.roster.reverse()
+        XCTAssertEqual(school.depthChart()[.pg]?.map(\.id),expected)
+        XCTAssertEqual(school.depthChart(overrides:["PG":"missing"])[.pg]?.map(\.id),expected)
+    }
 }

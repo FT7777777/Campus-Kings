@@ -54,14 +54,16 @@ struct LeagueMenu: View {
                         VStack(alignment:.leading,spacing:8) {
                             Picker("Roster",selection:$rosterSide) { Text("Your roster").tag(0); Text("Opponent roster").tag(1) }.pickerStyle(.segmented)
                             Text(rosterSchool.fullName).font(.title3.bold()).lineLimit(1)
-                            Text("Tap START to set a starter at that position.").font(.caption).foregroundStyle(.secondary)
+                            Text("Depth order by position. Tap a backup to promote them.").font(.caption).foregroundStyle(.secondary)
                             rosterHeader
                             ScrollView {
                                 LazyVStack(spacing:4) {
-                                    ForEach(rosterSchool.roster.sorted { a,b in
-                                        let p = Position.allCases.firstIndex(of:a.position)!, q = Position.allCases.firstIndex(of:b.position)!
-                                        return p == q ? a.overall > b.overall : p < q
-                                    }) { player in rosterRow(player,school:rosterSchool) }
+                                    ForEach(Position.allCases, id: \.self) { position in
+                                        let chart = rosterSchool.depthChart(overrides:settings.depthCharts[rosterSchool.id] ?? [:])
+                                        ForEach(Array((chart[position] ?? []).enumerated()), id: \.element.id) { entry in
+                                            rosterRow(entry.element,school:rosterSchool,rank:entry.offset + 1)
+                                        }
+                                    }
                                 }
                             }
                         }.padding(.vertical,8).frame(maxWidth:.infinity)
@@ -105,8 +107,8 @@ struct LeagueMenu: View {
             Text("POS").frame(width:28); Text("YR").frame(width:24); Text("OVR").frame(width:32); Text("POT").frame(width:30); Text("LINEUP").frame(width:65)
         }.font(.system(size:9,weight:.bold)).foregroundStyle(.secondary).padding(.horizontal,6)
     }
-    private func rosterRow(_ player:Prospect,school:School) -> some View {
-        let starting = school.lineup(overrides:settings.depthCharts[school.id] ?? [:]).contains {$0.id == player.id}
+    private func rosterRow(_ player:Prospect,school:School,rank:Int) -> some View {
+        let starting = rank == 1
         return HStack(spacing:4) {
             VStack(alignment:.leading,spacing:2) {
                 Text("#\(player.number) \(player.name)").font(.system(size:12,weight:.semibold)).lineLimit(1).minimumScaleFactor(0.65)
@@ -114,7 +116,7 @@ struct LeagueMenu: View {
             }.frame(maxWidth:.infinity,alignment:.leading)
             Text(player.position.rawValue).frame(width:28); Text(player.year.rawValue).frame(width:24)
             Text("\(player.overall)").foregroundStyle(.orange).frame(width:32); Text("\(player.potential)").frame(width:30)
-            Button(starting ? "STARTER" : "START") { settings.depthCharts[school.id,default:[:]][player.position.rawValue] = player.id }
+            Button(starting ? "STARTER" : "DEPTH \(rank) ↑") { settings.depthCharts[school.id,default:[:]][player.position.rawValue] = player.id }
                 .font(.system(size:9,weight:.bold)).frame(width:65,height:30).background(starting ? Color.green.opacity(0.23) : Color.white.opacity(0.08),in:RoundedRectangle(cornerRadius:5)).foregroundStyle(starting ? Color.green : Color.white).disabled(starting).buttonStyle(.plain)
         }.font(.system(size:11,design:.monospaced)).padding(.horizontal,6).padding(.vertical,4).background(.white.opacity(0.045),in:RoundedRectangle(cornerRadius:5))
     }
