@@ -111,6 +111,11 @@ public struct CareerStatLine: Identifiable, Equatable {
     public var games: Int, seconds: Int, stats: PlayerBox
     public var ppg: Double { games == 0 ? 0 : Double(stats.points)/Double(games) }
 }
+public struct HallOfFameEntry: Codable, Equatable, Identifiable {
+    public let id: String, name: String, schoolID: String
+    public let number: Int, inductionYear: Int, nationalAwards: Int, allAmericanSeasons: Int
+    public let recordedPoints: Int
+}
 public struct DynastyYear: Identifiable, Codable, Equatable {
     public let year: Int, wins: Int, losses: Int, champion: String, conferenceChampion: Bool, prestige: Int
     public let graduates: [String], signed: [String], missed: [String], walkOns: [String]
@@ -121,6 +126,7 @@ public struct DynastyYear: Identifiable, Codable, Equatable {
     public var medicalRedshirtedPlayers: [String]? = nil
     public var honors: SeasonHonors? = nil
     public var recordedStats: [RecordedSeasonLine]? = nil
+    public var conferenceTitleSchools: [String]? = nil
     public var id: Int { year }
 }
 public struct Dynasty: Codable, Equatable {
@@ -135,6 +141,58 @@ public struct Dynasty: Codable, Equatable {
     public private(set) var coachingMoves: [CoachMove]? = nil
     public private(set) var assistants: [AssistantCoach]? = nil
     public private(set) var usedRedshirts: Set<String>? = nil
+    public private(set) var hallOfFame: [HallOfFameEntry]? = nil
+    public private(set) var retiredJerseys: [String:[Int]]? = nil
+    public func nationalTitleYears(schoolID:String) -> [Int] {
+        history.filter { $0.champion == schoolID }.map(\.year) +
+            (season.phase == .complete && season.champion == schoolID ? [year] : [])
+    }
+    public func conferenceTitleYears(schoolID:String) -> [Int] {
+        history.filter { entry in
+            if let ids = entry.conferenceTitleSchools { return ids.contains(schoolID) }
+            return entry.conferenceChampion && entry.coachReview?.schoolID == schoolID
+        }.map(\.year) + (season.phase == .complete && season.conferenceChampions.values.contains(schoolID) ? [year] : [])
+    }
+    public func retiredNumbers(schoolID:String) -> [Int] { retiredJerseys?[schoolID] ?? [] }
+    public func canRetireJersey(_ playerID:String) -> Bool {
+        guard !needsCoachingJob, season.canEditRedshirts,
+              let entry = hallOfFame?.first(where: { $0.id == playerID && $0.schoolID == season.user }),
+              !retiredNumbers(schoolID:season.user).contains(entry.number),
+              retiredNumbers(schoolID:season.user).count < 8 else { return false }
+        return !school.roster.contains { $0.number == entry.number }
+    }
+    @discardableResult public mutating func retireJersey(_ playerID:String) -> Bool {
+        guard canRetireJersey(playerID), let entry = hallOfFame?.first(where: { $0.id == playerID }) else { return false }
+        var numbers = retiredJerseys ?? [:]
+        numbers[entry.schoolID,default:[]].append(entry.number)
+        numbers[entry.schoolID]?.sort()
+        retiredJerseys = numbers
+        return true
+    }
+    private mutating func inductGraduates(honors:SeasonHonors?) {
+        let seasons = history.compactMap(\.honors) + (honors.map { [$0] } ?? [])
+        var national:[String:Int] = [:], allAmerican:[String:Int] = [:]
+        for snapshot in seasons {
+            for award in snapshot.awards where award.id == "national-poy" { national[award.player.id,default:0] += 1 }
+            for id in Set(snapshot.awards.filter { $0.id.hasPrefix("all-american-") }.map { $0.player.id }) {
+                allAmerican[id,default:0] += 1
+            }
+        }
+        let points = Dictionary(uniqueKeysWithValues:careerRecords().map { ($0.id,$0.stats.points) })
+        var entries = hallOfFame ?? []
+        let existing = Set(entries.map(\.id))
+        for team in season.league.schools {
+            for player in team.roster where player.year == .senior && !existing.contains(player.id) {
+                let n = national[player.id,default:0], aa = allAmerican[player.id,default:0], pts = points[player.id,default:0]
+                guard n >= 1 || aa >= 2 || pts >= 2000 else { continue }
+                entries.append(HallOfFameEntry(id:player.id,name:player.name,schoolID:team.id,number:player.number,
+                    inductionYear:year,nationalAwards:n,allAmericanSeasons:aa,recordedPoints:pts))
+            }
+        }
+        if !entries.isEmpty {
+            hallOfFame = entries.sorted { a,b in a.inductionYear == b.inductionYear ? a.id < b.id : a.inductionYear < b.inductionYear }
+        }
+    }
     public func hasUsedRedshirt(_ id:String) -> Bool { usedRedshirts?.contains(id) == true }
     public func isRedshirting(_ id:String) -> Bool { season.allRedshirts.contains(id) }
     public func canMedicalRedshirt(_ id:String) -> Bool {
@@ -553,6 +611,7 @@ public struct Dynasty: Codable, Equatable {
         let old = school, user = season.user, records = season.records(), conferenceChamps = Set(season.conferenceChampions.values)
         let honors = season.seasonHonors()
         let recordedStats = season.recordedPlayerStats()
+        inductGraduates(honors:honors)
         var rng = DynastyRNG(state:seed &+ UInt64(year)), rosters: [String:[Prospect]] = [:]
         let developmentBonus = developmentStaffBonus
         let redshirted = season.allRedshirts
@@ -569,7 +628,7 @@ public struct Dynasty: Codable, Equatable {
             return roster.count+1+missing <= limit
         }
         func add(_ p:Prospect,_ team:String,year:ClassYear = .freshman) {
-            let used = Set(rosters[team,default:[]].map(\.number))
+            let used = Set(rosters[team,default:[]].map(\.number)).union(retiredNumbers(schoolID:team))
             let number = (0...55).first { !used.contains($0) && $0%10 <= 5 }!
             rosters[team,default:[]].append(Self.copy(p,year:year,number:number,growth:0))
         }
@@ -673,7 +732,7 @@ public struct Dynasty: Codable, Equatable {
             }
             assistants = staff
         }
-        history.append(DynastyYear(year:year,wins:r.wins,losses:r.losses,champion:champion,conferenceChampion:conferenceChamps.contains(user),prestige:newLeague.school(user)!.prestige,graduates:old.roster.filter{$0.year == .senior}.map(\.name),signed:signed,missed:missed,walkOns:walkOns,marketReport:market == nil ? nil : report,recruitingRank:lastRecruitingRank,coachReview:review,redshirtedPlayers:redshirted.isEmpty ? nil : old.roster.filter { redshirted.contains($0.id) }.map(\.name),medicalRedshirtedPlayers:season.medicalRedshirts.isEmpty ? nil : old.roster.filter { season.medicalRedshirts.contains($0.id) }.map(\.name),honors:honors,recordedStats:recordedStats.isEmpty ? nil : recordedStats))
+        history.append(DynastyYear(year:year,wins:r.wins,losses:r.losses,champion:champion,conferenceChampion:conferenceChamps.contains(user),prestige:newLeague.school(user)!.prestige,graduates:old.roster.filter{$0.year == .senior}.map(\.name),signed:signed,missed:missed,walkOns:walkOns,marketReport:market == nil ? nil : report,recruitingRank:lastRecruitingRank,coachReview:review,redshirtedPlayers:redshirted.isEmpty ? nil : old.roster.filter { redshirted.contains($0.id) }.map(\.name),medicalRedshirtedPlayers:season.medicalRedshirts.isEmpty ? nil : old.roster.filter { season.medicalRedshirts.contains($0.id) }.map(\.name),honors:honors,recordedStats:recordedStats.isEmpty ? nil : recordedStats,conferenceTitleSchools:conferenceChamps.sorted()))
         year += 1; season = Season(league:newLeague,user:user,seed:seed &+ UInt64(year),injuriesEnabled:season.injuriesAreEnabled); season.configureMedicalStaff(tier:medicalTier); recruits = Self.makeClass(league:newLeague,year:year,seed:seed,user:user); board = [:]; points = 100; market = nil; return true
     }
     private static func copy(_ p:Prospect,year:ClassYear,number:Int,growth:Int) -> Prospect {
@@ -714,6 +773,28 @@ extension Dynasty {
         let schoolIDs = Set(value.season.league.schools.map(\.id))
         let regions = Set(value.season.league.conferences)
         let rosterIDs = Set(value.season.league.schools.flatMap(\.roster).map(\.id))
+        let legends = value.hallOfFame ?? []
+        guard Set(legends.map(\.id)).count == legends.count,
+              legends.allSatisfy({ entry in
+                  !entry.id.isEmpty && !entry.name.isEmpty && schoolIDs.contains(entry.schoolID)
+                    && !rosterIDs.contains(entry.id) && (0...99).contains(entry.number)
+                    && entry.inductionYear >= 2026 && entry.inductionYear < value.year
+                    && (0...5).contains(entry.nationalAwards) && (0...5).contains(entry.allAmericanSeasons)
+                    && entry.recordedPoints >= 0 && (entry.nationalAwards >= 1 || entry.allAmericanSeasons >= 2 || entry.recordedPoints >= 2000)
+              }) else { throw SaveValidationError.invalid }
+        for (schoolID,numbers) in value.retiredJerseys ?? [:] {
+            guard let team = value.season.league.school(schoolID), numbers.count <= 8,
+                  Set(numbers).count == numbers.count,
+                  numbers.allSatisfy({ number in
+                      (0...99).contains(number) && !team.roster.contains { $0.number == number }
+                      && legends.contains { $0.schoolID == schoolID && $0.number == number }
+                  }) else { throw SaveValidationError.invalid }
+        }
+        guard value.history.allSatisfy({ entry in
+            guard let ids = entry.conferenceTitleSchools else { return true }
+            return ids.count == value.season.league.conferences.count && Set(ids).count == ids.count
+                && Set(ids).isSubset(of:schoolIDs)
+        }) else { throw SaveValidationError.invalid }
         guard (value.usedRedshirts ?? []).isSubset(of:rosterIDs),
               value.season.allRedshirts.isDisjoint(with:value.usedRedshirts ?? []), (2026...1_000_000).contains(value.year), (0...100).contains(value.points),
               value.recruits.count == value.recruitingClassSize, Set(value.recruits.map(\.id)).count == value.recruitingClassSize,

@@ -583,4 +583,56 @@ final class DynastyTests: XCTestCase {
         XCTAssertEqual(d.recordedCareerSeasons,2)
         XCTAssertEqual(d,try Dynasty.loadSave(JSONEncoder().encode(d)))
     }
+
+    func testHallOfFameAndChampionshipCollections() throws {
+        var d = Dynasty(league:league,user:"NBR",seed:17)
+        let senior = try XCTUnwrap(d.school.roster.first { $0.year == .senior })
+        // A genuine recorded scoring milestone qualifies this graduating player.
+        for _ in 0..<20 {
+            let game = try XCTUnwrap(d.season.next)
+            let opponent = try XCTUnwrap(d.season.league.school(game.home == d.school.id ? game.away : game.home))
+            func lines(_ school:School,scorer:String,score:Int) -> [RecordedPlayerLine] {
+                school.roster.map { p in
+                    var stats = PlayerBox()
+                    if p.id == scorer { stats.points = score; stats.makes = score/2; stats.attempts = score/2 }
+                    return RecordedPlayerLine(id:p.id,seconds:p.id == scorer ? 1200 : 0,stats:stats)
+                }
+            }
+            let box = RecordedGameBox(home:lines(d.school,scorer:senior.id,score:100),away:lines(opponent,scorer:opponent.roster[0].id,score:60))
+            XCTAssertTrue(d.record(id:game.id,userPoints:100,opponentPoints:60,userBox:box))
+            d.advanceRound()
+        }
+        d.finishSeason()
+        let champion = try XCTUnwrap(d.season.champion)
+        let conference = try XCTUnwrap(d.season.conferenceChampions.values.first)
+        XCTAssertEqual(d.nationalTitleYears(schoolID:champion),[2026])
+        XCTAssertEqual(d.conferenceTitleYears(schoolID:conference),[2026])
+        XCTAssertTrue(d.advanceYear())
+        let entry = try XCTUnwrap(d.hallOfFame?.first { $0.id == senior.id })
+        XCTAssertEqual(entry.recordedPoints,2000)
+        XCTAssertEqual(entry.number,senior.number)
+        XCTAssertEqual(entry.schoolID,"NBR")
+        XCTAssertEqual(d.nationalTitleYears(schoolID:champion),[2026])
+        XCTAssertEqual(d.conferenceTitleYears(schoolID:conference),[2026])
+        XCTAssertEqual(d,try Dynasty.loadSave(JSONEncoder().encode(d)))
+        if d.canRetireJersey(senior.id) {
+            XCTAssertTrue(d.retireJersey(senior.id))
+            XCTAssertFalse(d.retireJersey(senior.id))
+            XCTAssertTrue(d.retiredNumbers(schoolID:"NBR").contains(senior.number))
+            d.finishSeason()
+            XCTAssertTrue(d.advanceYear())
+            XCTAssertFalse(d.season.league.school("NBR")!.roster.contains { $0.number == senior.number })
+            XCTAssertEqual(d,try Dynasty.loadSave(JSONEncoder().encode(d)))
+        } else {
+            XCTAssertTrue(d.school.roster.contains { $0.number == senior.number })
+            XCTAssertFalse(d.retireJersey(senior.id))
+        }
+    }
+    func testLegacyRejectsUnknownJerseyRetirement() {
+        var d = Dynasty(league:league,user:"NBR",seed:17)
+        XCTAssertFalse(d.retireJersey("unknown"))
+        XCTAssertFalse(d.canRetireJersey("unknown"))
+        XCTAssertTrue(d.retiredNumbers(schoolID:"NBR").isEmpty)
+        XCTAssertTrue(d.nationalTitleYears(schoolID:"NBR").isEmpty)
+    }
 }

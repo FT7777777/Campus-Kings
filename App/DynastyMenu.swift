@@ -95,7 +95,7 @@ struct DynastyMenu: View {
                 Button("Delete dynasty",role:.destructive) { reset = true }.font(.caption)
             }.frame(maxWidth:.infinity,alignment:.leading).padding(.vertical,8) }.frame(width:geo.size.width*0.31)
             VStack(alignment:.leading,spacing:6) {
-                Picker("Section",selection:$tab) { Text("Schedule").tag(0); Text("Recruit").tag(1); Text("Roster").tag(2); Text("History").tag(3); Text("Top 25").tag(4); Text("Portal / NIL").tag(5); Text("Signing classes").tag(6); Text("Coach career").tag(7); Text("Coaching staff").tag(8); Text("Injuries").tag(9); Text("Awards").tag(10); Text("Played stats").tag(11); Text("Record book").tag(12) }.pickerStyle(.menu)
+                Picker("Section",selection:$tab) { Text("Schedule").tag(0); Text("Recruit").tag(1); Text("Roster").tag(2); Text("History").tag(3); Text("Top 25").tag(4); Text("Portal / NIL").tag(5); Text("Signing classes").tag(6); Text("Coach career").tag(7); Text("Coaching staff").tag(8); Text("Injuries").tag(9); Text("Awards").tag(10); Text("Played stats").tag(11); Text("Record book").tag(12); Text("Legacy").tag(13) }.pickerStyle(.menu)
                 if tab == 1 { recruitingHeader(d) }
                 if tab == 5 { portalHeader(d) }
                 ScrollView { LazyVStack(alignment:.leading,spacing:5) {
@@ -116,6 +116,7 @@ struct DynastyMenu: View {
                     else if tab == 9 { CampaignInjuryReport(season:d.season) }
                     else if tab == 11 { RecordedStatsView(season:d.season) }
                     else if tab == 12 { DynastyRecordBook(dynasty:d) }
+                    else if tab == 13 { legacyDashboard(d) }
                     else if tab == 10 {
                         if d.season.phase == .complete { CampaignHonorsView(honors:d.season.seasonHonors(),league:d.season.league) }
                         else { CampaignHonorsView(honors:d.history.last?.honors,league:d.season.league) }
@@ -390,6 +391,35 @@ struct DynastyMenu: View {
             Text("Interest \(d.portalInterest(p))% / Target \(p.targetInterest)%").font(.caption).foregroundStyle(d.portalInterest(p) >= p.targetInterest ? Color.green : Color.orange)
             HStack { nilControls(p.id,d); Button(offered ? "Withdraw" : "Offer") { change { if offered { $0.withdrawTransfer(p.id) } else { _ = $0.offerTransfer(p.id) } } }.disabled(!offered && d.availableOffers == 0).font(.caption2).buttonStyle(.bordered) }
         }.padding(6).background(.white.opacity(0.06),in:RoundedRectangle(cornerRadius:6))
+    }
+    private func legacyDashboard(_ d:Dynasty) -> some View {
+        VStack(alignment:.leading,spacing:8) {
+            Text("PROGRAM LEGACY • " + d.school.name).font(.headline)
+            Text("National titles: \(d.nationalTitleYears(schoolID:d.school.id).count)").font(.subheadline.bold()).foregroundStyle(.orange)
+            Text(d.nationalTitleYears(schoolID:d.school.id).map(String.init).joined(separator:", ")).font(.caption)
+            Text("Conference titles: \(d.conferenceTitleYears(schoolID:d.school.id).count)").font(.subheadline.bold())
+            Text(d.conferenceTitleYears(schoolID:d.school.id).map(String.init).joined(separator:", ")).font(.caption)
+            Text("Retired numbers").font(.headline)
+            Text(d.retiredNumbers(schoolID:d.school.id).isEmpty ? "None yet" : d.retiredNumbers(schoolID:d.school.id).map { "#\($0)" }.joined(separator:" • ")).font(.caption)
+            Text("National Hall of Fame").font(.headline)
+            Text("Graduates qualify with a national Player of the Year award, two All-American seasons, or 2,000 recorded points. Retire an available jersey at your own school during preseason.").font(.caption2).foregroundStyle(.secondary)
+            let entries = (d.hallOfFame ?? []).reversed()
+            if entries.isEmpty { Text("No inductees yet.").font(.caption) }
+            ForEach(Array(entries)) { entry in
+                VStack(alignment:.leading,spacing:4) {
+                    Text(entry.name + " • #" + String(entry.number)).font(.subheadline.bold())
+                    Text((d.season.league.school(entry.schoolID)?.name ?? entry.schoolID) + " • \(entry.inductionYear)").font(.caption)
+                    Text("National POY \(entry.nationalAwards) • All-American seasons \(entry.allAmericanSeasons) • Recorded PTS \(entry.recordedPoints)").font(.caption2)
+                    if entry.schoolID == d.school.id {
+                        if d.retiredNumbers(schoolID:entry.schoolID).contains(entry.number) {
+                            Text("Number retired").font(.caption.bold()).foregroundStyle(.orange)
+                        } else {
+                            Button("Retire jersey") { change { _ = $0.retireJersey(entry.id) } }.buttonStyle(.bordered).disabled(!d.canRetireJersey(entry.id))
+                        }
+                    }
+                }.padding(6).frame(maxWidth:.infinity,alignment:.leading).background(.white.opacity(0.06),in:RoundedRectangle(cornerRadius:6))
+            }
+        }.padding(6)
     }
     private func historyRow(_ y:DynastyYear,_ d:Dynasty) -> some View {
         VStack(alignment:.leading,spacing:4) {
