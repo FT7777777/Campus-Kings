@@ -1,9 +1,43 @@
 import Foundation
 public enum SeasonPhase: String, Codable { case regular = "Regular season", conference = "Conference tournaments", national = "National tournament", complete = "Season complete" }
+public struct RecordedPlayerLine: Codable, Equatable, Identifiable {
+    public let id: String, seconds: Int, stats: PlayerBox
+    public init(id:String,seconds:Int,stats:PlayerBox) {
+        self.id = id; self.seconds = seconds; self.stats = stats
+    }
+    public var appeared: Bool { seconds > 0 || stats != PlayerBox() }
+    var valid: Bool {
+        let values = [stats.points,stats.rebounds,stats.assists,stats.steals,stats.turnovers,stats.fouls,stats.attempts,stats.makes,stats.freeThrowsAttempted,stats.freeThrowsMade]
+        return (0...86400).contains(seconds) && values.allSatisfy { (0...9999).contains($0) }
+            && stats.makes <= stats.attempts && stats.freeThrowsMade <= stats.freeThrowsAttempted
+            && stats.points >= stats.makes*2+stats.freeThrowsMade && stats.points <= stats.makes*3+stats.freeThrowsMade
+    }
+}
+public struct RecordedGameBox: Codable, Equatable {
+    public let home: [RecordedPlayerLine], away: [RecordedPlayerLine]
+    public init(home:[RecordedPlayerLine],away:[RecordedPlayerLine]) {
+        self.home = home; self.away = away
+    }
+    public init(home:[Game.BoxScoreRow],away:[Game.BoxScoreRow]) {
+        func convert(_ rows:[Game.BoxScoreRow]) -> [RecordedPlayerLine] {
+            rows.compactMap { row in
+                guard let id = row.rosterID else { return nil }
+                return RecordedPlayerLine(id:id,seconds:row.seconds,stats:row.stats)
+            }
+        }
+        self.init(home:convert(home),away:convert(away))
+    }
+}
+public struct RecordedSeasonLine: Identifiable, Codable, Equatable {
+    public let id: String, name: String, schoolID: String
+    public var games: Int, seconds: Int, stats: PlayerBox
+    public var ppg: Double { games == 0 ? 0 : Double(stats.points)/Double(games) }
+}
 public struct SeasonGame: Codable, Equatable, Identifiable {
     public let id: String, round: Int, home: String, away: String, phase: SeasonPhase, bracket: String
     public var homeScore: Int? = nil, awayScore: Int? = nil
     public var played = false
+    public var boxScore: RecordedGameBox? = nil
     public var winner: String? { guard let h = homeScore, let a = awayScore else { return nil }; return h > a ? home : away }
     public func involves(_ team: String) -> Bool { home == team || away == team }
 }
@@ -223,8 +257,25 @@ public struct Season: Codable, Equatable {
         league = League(schools:league.schools.map { $0.id == school.id ? school : $0 })
     }
     private mutating func add(_ r:Int,_ h:String,_ a:String,_ p:SeasonPhase,_ b:String) { games.append(SeasonGame(id:"\(r)-\(h)-\(a)",round:r,home:h,away:a,phase:p,bracket:b)) }
-    /// Estimated scoring lines reconstruct team scoring from saved game results.
-    /// They are NOT measured player box scores, even for manually played games.
+    public var recordedBoxCount: Int { games.filter { $0.boxScore != nil }.count }
+    public func recordedPlayerStats() -> [RecordedSeasonLine] {
+        let players = Dictionary(uniqueKeysWithValues:league.schools.flatMap(\.roster).map { ($0.id,$0) })
+        var totals:[String:RecordedSeasonLine] = [:]
+        for game in games {
+            guard let box = game.boxScore else { continue }
+            for (school,lines) in [(game.home,box.home),(game.away,box.away)] {
+                for line in lines where line.appeared {
+                    guard let p = players[line.id] else { continue }
+                    var row = totals[line.id] ?? RecordedSeasonLine(id:p.id,name:p.name,schoolID:school,games:0,seconds:0,stats:PlayerBox())
+                    row.games += 1; row.seconds += line.seconds; row.stats.add(line.stats)
+                    totals[line.id] = row
+                }
+            }
+        }
+        return totals.values.sorted { a,b in a.stats.points == b.stats.points ? a.id < b.id : a.stats.points > b.stats.points }
+    }
+    /// Uses recorded individual scoring where available and estimates otherwise.
+    /// Mixed-source totals must not be described as entirely measured statistics.
     public func estimatedScoring() -> [SeasonScoringLine] {
         let schools = Dictionary(uniqueKeysWithValues:league.schools.map { ($0.id,$0) })
         let injuries = Dictionary(grouping:injuryHistory ?? [],by: { $0.playerID })
@@ -233,6 +284,16 @@ public struct Season: Codable, Equatable {
             guard let hp = game.homeScore, let ap = game.awayScore else { continue }
             for (id,score) in [(game.home,hp),(game.away,ap)] {
                 guard let school = schools[id] else { continue }
+                if let box = game.boxScore {
+                    let lines = id == game.home ? box.home : box.away
+                    let roster = Dictionary(uniqueKeysWithValues:school.roster.map { ($0.id,$0) })
+                    for line in lines where line.appeared {
+                        guard let p = roster[line.id] else { continue }
+                        var row = totals[p.id] ?? SeasonScoringLine(id:p.id,name:p.name,schoolID:id,position:p.position,year:p.year,games:0,points:0)
+                        row.games += 1; row.points += line.stats.points; totals[p.id] = row
+                    }
+                    continue
+                }
                 let eligible = school.roster.filter { player in
                     !(id == user && redshirts.contains(player.id)) &&
                     !(injuries[player.id] ?? []).contains { $0.injuredRound < game.round && game.round < $0.returnRound }
@@ -323,9 +384,30 @@ public struct Season: Codable, Equatable {
         for s in league.schools { let r = rec[s.id]!, o = opp[s.id] ?? [], w = min(1,Double(r.count)/8); let sos = o.isEmpty ? 0.5 : o.reduce(0,+)/Double(o.count); ratings[s.id] = w*(0.78*r.pct+0.22*sos)+(1-w)*Double(s.overall)/100 }
         return rec.values.sorted { let a = ratings[$0.id]!, b = ratings[$1.id]!; return a == b ? $0.id < $1.id : a > b }
     }
-    @discardableResult public mutating func record(id:String, userPoints:Int, opponentPoints:Int) -> Bool {
+    private func validBox(_ box:RecordedGameBox,game:SeasonGame,homeScore:Int,awayScore:Int) -> Bool {
+        for (schoolID,lines,score) in [(game.home,box.home,homeScore),(game.away,box.away,awayScore)] {
+            guard let school = league.school(schoolID), (5...13).contains(lines.count),
+                  Set(lines.map(\.id)).count == lines.count else { return false }
+            let rosterIDs = Set(school.roster.map(\.id))
+            for line in lines {
+                guard line.valid, rosterIDs.contains(line.id),
+                      !(schoolID == user && redshirts.contains(line.id)),
+                      !(injuryHistory ?? []).contains(where: { $0.playerID == line.id && $0.injuredRound < game.round && game.round < $0.returnRound }) else { return false }
+            }
+            guard lines.reduce(0,{ $0+$1.stats.points }) == score else { return false }
+        }
+        return true
+    }
+    @discardableResult public mutating func record(id:String, userPoints:Int, opponentPoints:Int, userBox:RecordedGameBox? = nil) -> Bool {
         guard phase != .complete, (0...9999).contains(userPoints), (0...9999).contains(opponentPoints), userPoints != opponentPoints, let i = games.firstIndex(where: { $0.id == id && $0.round == round && $0.involves(user) && $0.winner == nil }) else { return false }
-        let home = games[i].home == user; games[i].homeScore = home ? userPoints:opponentPoints; games[i].awayScore = home ? opponentPoints:userPoints; games[i].played = true; return true
+        let home = games[i].home == user
+        let hs = home ? userPoints:opponentPoints, ascore = home ? opponentPoints:userPoints
+        if let userBox {
+            let box = home ? userBox : RecordedGameBox(home:userBox.away,away:userBox.home)
+            guard validBox(box,game:games[i],homeScore:hs,awayScore:ascore) else { return false }
+            games[i].boxScore = box
+        }
+        games[i].homeScore = hs; games[i].awayScore = ascore; games[i].played = true; return true
     }
     public mutating func simulateRound(depthCharts:[String:[String:String]] = [:]) {
         guard phase != .complete else { return }
@@ -512,6 +594,10 @@ extension Season {
             default: throw SaveValidationError.invalid
             }
             if g.played && !g.involves(user) { throw SaveValidationError.invalid }
+            if let box = g.boxScore {
+                guard g.played, let hs = g.homeScore, let ascore = g.awayScore,
+                      validBox(box,game:g,homeScore:hs,awayScore:ascore) else { throw SaveValidationError.invalid }
+            }
         }
         // Rebuild the bracket from recorded outcomes, never generate replacement scores.
         let byID = Dictionary(uniqueKeysWithValues: games.map { ($0.id,$0) })

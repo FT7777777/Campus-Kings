@@ -490,7 +490,7 @@ public struct Dynasty: Codable, Equatable {
             if board[id]?.visitBonus == nil { board[id]?.visitRound = nil }
         }
     }
-    @discardableResult public mutating func record(id:String,userPoints:Int,opponentPoints:Int) -> Bool { guard !needsCoachingJob else { return false }; return season.record(id:id,userPoints:userPoints,opponentPoints:opponentPoints) }
+    @discardableResult public mutating func record(id:String,userPoints:Int,opponentPoints:Int,userBox:RecordedGameBox? = nil) -> Bool { guard !needsCoachingJob else { return false }; return season.record(id:id,userPoints:userPoints,opponentPoints:opponentPoints,userBox:userBox) }
     public mutating func advanceRound(depthCharts: [String:[String:String]] = [:]) {
         guard !needsCoachingJob, season.phase != .complete else { return }
         let completedRound = season.round

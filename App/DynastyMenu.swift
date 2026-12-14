@@ -25,8 +25,12 @@ struct DynastyMenu: View {
     var body: some View {
         Group {
             if let d = dynasty, let g = active, let home = d.season.availableSchool(d.school.id), let opponent = d.season.availableSchool(g.home == d.season.user ? g.away:g.home) {
-                GameView(home:home,away:opponent,settings:settings,halfLength:Double(minutes*60),onFinish:{ h,a in
-                    guard var current = dynasty, current.record(id:g.id,userPoints:h,opponentPoints:a) else { return }; commit(current)
+                GameView(home:home,away:opponent,settings:settings,halfLength:Double(minutes*60),onBoxFinish:{ h,a,box in
+                    guard var current = dynasty else { return }
+                    if current.record(id:g.id,userPoints:h,opponentPoints:a,userBox:box) { commit(current) }
+                    else if current.record(id:g.id,userPoints:h,opponentPoints:a) {
+                        commit(current); error = true
+                    }
                 }) { active = nil }.id("\(d.year)-\(g.id)")
             } else if let d = dynasty, d.needsCoachingJob { recoveryDashboard(d) }
             else if let d = dynasty { dashboard(d) }
@@ -91,7 +95,7 @@ struct DynastyMenu: View {
                 Button("Delete dynasty",role:.destructive) { reset = true }.font(.caption)
             }.frame(maxWidth:.infinity,alignment:.leading).padding(.vertical,8) }.frame(width:geo.size.width*0.31)
             VStack(alignment:.leading,spacing:6) {
-                Picker("Section",selection:$tab) { Text("Schedule").tag(0); Text("Recruit").tag(1); Text("Roster").tag(2); Text("History").tag(3); Text("Top 25").tag(4); Text("Portal / NIL").tag(5); Text("Signing classes").tag(6); Text("Coach career").tag(7); Text("Coaching staff").tag(8); Text("Injuries").tag(9); Text("Awards").tag(10) }.pickerStyle(.menu)
+                Picker("Section",selection:$tab) { Text("Schedule").tag(0); Text("Recruit").tag(1); Text("Roster").tag(2); Text("History").tag(3); Text("Top 25").tag(4); Text("Portal / NIL").tag(5); Text("Signing classes").tag(6); Text("Coach career").tag(7); Text("Coaching staff").tag(8); Text("Injuries").tag(9); Text("Awards").tag(10); Text("Played stats").tag(11) }.pickerStyle(.menu)
                 if tab == 1 { recruitingHeader(d) }
                 if tab == 5 { portalHeader(d) }
                 ScrollView { LazyVStack(alignment:.leading,spacing:5) {
@@ -110,6 +114,7 @@ struct DynastyMenu: View {
                     else if tab == 7 { coachingDashboard(d) }
                     else if tab == 8 { staffDashboard(d) }
                     else if tab == 9 { CampaignInjuryReport(season:d.season) }
+                    else if tab == 11 { RecordedStatsView(season:d.season) }
                     else if tab == 10 {
                         if d.season.phase == .complete { CampaignHonorsView(honors:d.season.seasonHonors(),league:d.season.league) }
                         else { CampaignHonorsView(honors:d.history.last?.honors,league:d.season.league) }

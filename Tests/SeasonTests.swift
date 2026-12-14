@@ -155,4 +155,34 @@ final class SeasonTests: XCTestCase {
         XCTAssertEqual(honors.scoringLeaders.count,25)
         XCTAssertEqual(honors,try Season.loadSave(JSONEncoder().encode(s)).seasonHonors())
     }
+
+    func testPlayedBoxScorePersistsAndConservesScoring() throws {
+        var s = Season(league:league,user:"NBR",seed:17)
+        s.simulateRound()
+        let game = try XCTUnwrap(s.next)
+        let opponentID = game.home == s.user ? game.away : game.home
+        let home = try XCTUnwrap(league.school(s.user))
+        let away = try XCTUnwrap(league.school(opponentID))
+        func lines(_ school:School,score:Int) -> [RecordedPlayerLine] {
+            school.roster.enumerated().map { index,player in
+                var stats = PlayerBox()
+                if index == 0 { stats.points = score; stats.makes = score/2; stats.attempts = score/2; stats.assists = 3 }
+                return RecordedPlayerLine(id:player.id,seconds:index < 5 ? 1200 : 0,stats:stats)
+            }
+        }
+        let box = RecordedGameBox(home:lines(home,score:80),away:lines(away,score:60))
+        XCTAssertFalse(s.record(id:game.id,userPoints:82,opponentPoints:60,userBox:box))
+        XCTAssertTrue(s.record(id:game.id,userPoints:80,opponentPoints:60,userBox:box))
+        XCTAssertFalse(s.record(id:game.id,userPoints:80,opponentPoints:60,userBox:box))
+        XCTAssertEqual(s.recordedBoxCount,1)
+        let stats = s.recordedPlayerStats()
+        XCTAssertEqual(stats.reduce(0){ $0+$1.stats.points },140)
+        XCTAssertEqual(stats.count,10)
+        XCTAssertEqual(stats.first?.stats.points,80)
+        XCTAssertEqual(s,try Season.loadSave(JSONEncoder().encode(s)))
+        s.simulateRound()
+        XCTAssertEqual(s,try Season.loadSave(JSONEncoder().encode(s)))
+        let mixed = s.estimatedScoring()
+        XCTAssertEqual(mixed.reduce(0){ $0+$1.points },s.records().values.reduce(0){ $0+$1.points })
+    }
 }

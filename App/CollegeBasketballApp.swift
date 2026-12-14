@@ -29,9 +29,10 @@ struct GameView: View {
     @StateObject private var model: MatchController
     let onExit: () -> Void
     let onFinish: ((Int,Int) -> Void)?
+    let onBoxFinish: ((Int,Int,RecordedGameBox) -> Void)?
     let onCareerFinish: ((Int,Int,PlayerBox) -> Void)?
     let lockedPlayer: Int?
-    init(home: School, away: School, settings: ExhibitionSettings, halfLength: Double = 120, onFinish: ((Int,Int) -> Void)? = nil, lockedPlayer: Int? = nil, onCareerFinish: ((Int,Int,PlayerBox) -> Void)? = nil, onExit: @escaping () -> Void) { _model = StateObject(wrappedValue: MatchController(home: home, away: away, settings: settings, halfLength: halfLength, lockedPlayer:lockedPlayer)); self.onExit = onExit; self.onFinish = onFinish; self.lockedPlayer = lockedPlayer; self.onCareerFinish = onCareerFinish }
+    init(home: School, away: School, settings: ExhibitionSettings, halfLength: Double = 120, onFinish: ((Int,Int) -> Void)? = nil, onBoxFinish: ((Int,Int,RecordedGameBox) -> Void)? = nil, lockedPlayer: Int? = nil, onCareerFinish: ((Int,Int,PlayerBox) -> Void)? = nil, onExit: @escaping () -> Void) { _model = StateObject(wrappedValue: MatchController(home: home, away: away, settings: settings, halfLength: halfLength, lockedPlayer:lockedPlayer)); self.onExit = onExit; self.onFinish = onFinish; self.onBoxFinish = onBoxFinish; self.lockedPlayer = lockedPlayer; self.onCareerFinish = onCareerFinish }
     @State private var stick = CGSize.zero
     @State private var shooting = false
     @State private var sprinting = false
@@ -57,8 +58,8 @@ struct GameView: View {
                             Text(model.hud.status).font(.headline)
                             Button("Box score & rotations") { showingBoxScore = true }.buttonStyle(.bordered)
                             if !model.hud.finished { Button("Resume") { model.court.togglePause() }.buttonStyle(.borderedProminent) }
-                            if onFinish == nil && onCareerFinish == nil { Button("Rematch") { model.reset(); stick = .zero; shooting = false; sprinting = false }.buttonStyle(.bordered) }
-                            Button(onFinish == nil && onCareerFinish == nil ? "Return to teams" : (model.hud.finished ? "Return to hub" : "Abandon match"), action:onExit).buttonStyle(.bordered)
+                            if onFinish == nil && onBoxFinish == nil && onCareerFinish == nil { Button("Rematch") { model.reset(); stick = .zero; shooting = false; sprinting = false }.buttonStyle(.bordered) }
+                            Button(onFinish == nil && onBoxFinish == nil && onCareerFinish == nil ? "Return to teams" : (model.hud.finished ? "Return to hub" : "Abandon match"), action:onExit).buttonStyle(.bordered)
                         }.padding(24).background(.black.opacity(0.86),in:RoundedRectangle(cornerRadius:16))
                     }
                 }.clipShape(RoundedRectangle(cornerRadius:8)).padding(.horizontal,8)
@@ -89,7 +90,7 @@ struct GameView: View {
         }
         .onDisappear { model.court.stopAudio() }
         .onChange(of:model.hud.paused) { _, paused in if paused { stick = .zero; shooting = false; sprinting = false } }
-        .onChange(of:model.hud.finished) { _, finished in if finished { onFinish?(model.hud.home,model.hud.away); onCareerFinish?(model.hud.home,model.hud.away,model.court.careerStats) } }
+        .onChange(of:model.hud.finished) { _, finished in if finished { onFinish?(model.hud.home,model.hud.away); onBoxFinish?(model.hud.home,model.hud.away,RecordedGameBox(home:model.court.boxScore(for:.home),away:model.court.boxScore(for:.away))); onCareerFinish?(model.hud.home,model.hud.away,model.court.careerStats) } }
         .onReceive(NotificationCenter.default.publisher(for:UIApplication.willResignActiveNotification)) { _ in model.court.pauseIfActive(); stick = .zero; shooting = false; sprinting = false }
     }
     private var actionControls: some View {
