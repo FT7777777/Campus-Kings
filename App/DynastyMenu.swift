@@ -131,7 +131,7 @@ struct DynastyMenu: View {
                 Text("Pipelines: " + pipelines.keys.sorted().map { "\($0) L\(pipelines[$0] ?? 0)" }.joined(separator:" • "))
                     .font(.caption2).foregroundStyle(.orange).lineLimit(2)
             }
-            Text("Scout 10 • Contact 20 • Visit 30 • Offers free • NIL available: $\(d.nilRemaining)K • Early commitments from week 8; remaining signings in offseason.").font(.caption2).foregroundStyle(.secondary)
+            Text("Scout 10 • Evaluate 20 • Contact 20 • Visit 30 • Offers free • NIL available: $\(d.nilRemaining)K • Early commitments from week 8; remaining signings in offseason.").font(.caption2).foregroundStyle(.secondary)
         }
     }
     private func recruitRow(_ r:Recruit,_ d:Dynasty) -> some View {
@@ -143,10 +143,15 @@ struct DynastyMenu: View {
                 Text("Regional pipeline L\(d.pipelineLevel(for:r.region)) • +\(d.pipelineBonus(for:r.region)) interest")
                     .font(.caption2).foregroundStyle(.green)
             }
+            let hs = r.highSchoolStats
+            Text(String(format:"HS averages: %.1f PPG • %.1f RPG • %.1f APG • %.1f SPG",hs.points,hs.rebounds,hs.assists,hs.steals))
+                .font(.caption2).foregroundStyle(.secondary)
             if e.offered || e.scouted {
-                let rival = d.season.league.school(r.rival)?.name ?? r.rival
-                Text("Competing offer: \(rival) • Interest \(d.rivalInterest(r))%")
-                    .font(.caption2).foregroundStyle(d.interest(r) >= d.signingTarget(r) ? Color.green : Color.orange)
+                ForEach(d.competitors(for:r)) { competitor in
+                    let name = d.season.league.school(competitor.id)?.name ?? competitor.id
+                    Text("Competing offer: \(name) • Interest \(competitor.interest)%")
+                        .font(.caption2).foregroundStyle(d.interest(r) >= competitor.interest ? Color.green : Color.orange)
+                }
             }
             if let week = e.committedRound {
                 Label("Committed to \(d.school.name) • Week \(week)",systemImage:"checkmark.seal.fill")
@@ -154,7 +159,15 @@ struct DynastyMenu: View {
             }
             if e.scouted {
                 Text("Priority: \(r.priority.rawValue)").font(.caption2).foregroundStyle(.orange)
-                Text("OVR \(r.player.overall) • POT \(r.player.potential) • SHO \(r.player.shooting) SPD \(r.player.speed) DEF \(r.player.defense) • Target interest \(d.signingTarget(r))%").font(.caption2).foregroundStyle(.secondary) }
+                Text("OVR \(scoutingLabel(r,r.player.overall,d)) • POT \(scoutingLabel(r,r.player.potential,d)) • SHO \(scoutingLabel(r,r.player.shooting,d)) • SPD \(scoutingLabel(r,r.player.speed,d)) • DEF \(scoutingLabel(r,r.player.defense,d))")
+                    .font(.caption2).foregroundStyle(.secondary)
+                Text("Target interest \(d.signingTarget(r))% • \(e.fullyEvaluated == true ? "Fully evaluated" : "Estimated ratings")")
+                    .font(.caption2).foregroundStyle(.secondary)
+                if e.fullyEvaluated != true {
+                    Button("Evaluate prospect (20 pts)") { change { _ = $0.evaluate(r.id) } }
+                        .font(.caption2).buttonStyle(.bordered).disabled(d.points < 20)
+                }
+            }
             if let week = e.visitRound {
                 Text(e.visitBonus.map { "Campus visit completed • +\($0) interest" } ?? "Campus visit scheduled • Week \(week)")
                     .font(.caption2).foregroundStyle(.green)
@@ -169,6 +182,10 @@ struct DynastyMenu: View {
                 Button(e.committedRound != nil ? "Committed" : e.offered ? "Withdraw" : "Offer") { change { if e.offered { $0.withdraw(r.id) } else { _ = $0.offer(r.id) } } }.disabled(e.committedRound != nil || (!e.offered && d.availableOffers == 0)).tint(e.offered ? .green:.blue)
             }.font(.caption2).buttonStyle(.bordered)
         }.padding(6).background(.white.opacity(0.06),in:RoundedRectangle(cornerRadius:6))
+    }
+    private func scoutingLabel(_ recruit:Recruit,_ rating:Int,_ dynasty:Dynasty) -> String {
+        guard let range = dynasty.scoutingRange(for:recruit,rating:rating) else { return "?" }
+        return range.lowerBound == range.upperBound ? String(range.lowerBound) : "\(range.lowerBound)–\(range.upperBound)"
     }
     private func nilControls(_ id:String,_ d:Dynasty) -> some View {
         let amount = d.nilPledge(id)

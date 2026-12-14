@@ -3,13 +3,31 @@ import Foundation
 public enum RecruitPriority: String, CaseIterable {
     case playingTime = "Playing time", prestige = "Program prestige", local = "Staying close to home", development = "Player development"
 }
+public struct HighSchoolStats: Equatable {
+    public let points: Double, rebounds: Double, assists: Double, steals: Double
+}
+public struct RecruitingCompetitor: Identifiable, Equatable {
+    public let id: String, interest: Int
+}
 public struct Recruit: Identifiable, Codable, Equatable {
     public let player: Prospect, stars: Int, region: String, rival: String
     public let difficulty: Int
     public var id: String { player.id }
+    fileprivate var stableHash: UInt64 {
+        id.utf8.reduce(UInt64(14695981039346656037)) { ($0 ^ UInt64($1)) &* 1099511628211 }
+    }
     public var priority: RecruitPriority {
-        let hash = id.utf8.reduce(UInt64(14695981039346656037)) { ($0 ^ UInt64($1)) &* 1099511628211 }
-        return RecruitPriority.allCases[Int(hash % UInt64(RecruitPriority.allCases.count))]
+        RecruitPriority.allCases[Int(stableHash % UInt64(RecruitPriority.allCases.count))]
+    }
+    /// Fictional high-school per-game averages, derived from ratings and position.
+    public var highSchoolStats: HighSchoolStats {
+        let h = stableHash
+        let scoring = 80 + player.shooting * 2 + Int(h % 51)
+        let boards = (player.position == .c || player.position == .pf ? 55 : 20) + player.defense/3 + Int((h >> 8) % 21)
+        let assists = (player.position == .pg ? 42 : player.position == .sg ? 25 : 12) + player.speed/5 + Int((h >> 16) % 21)
+        let steals = 5 + player.defense/8 + Int((h >> 24) % 9)
+        return HighSchoolStats(points:Double(scoring)/10,rebounds:Double(boards)/10,
+            assists:Double(assists)/10,steals:Double(steals)/10)
     }
 }
 public struct RecruitingEffort: Codable, Equatable {
@@ -17,6 +35,7 @@ public struct RecruitingEffort: Codable, Equatable {
     public var visitRound: Int? = nil
     public var visitBonus: Int? = nil
     public var committedRound: Int? = nil
+    public var fullyEvaluated: Bool? = nil
 }
 public struct PortalPlayer: Identifiable, Codable, Equatable {
     public let player: Prospect, source: String, targetInterest: Int
@@ -77,8 +96,42 @@ public struct Dynasty: Codable, Equatable {
         let elapsed = min(26,max(0,season.round-1))
         return min(95,max(0,recruit.difficulty-12+elapsed/2+regionalFit))
     }
+    /// Primary rival plus two additional programs. Stable across save/load.
+    public func competitors(for recruit:Recruit) -> [RecruitingCompetitor] {
+        let primary = rivalInterest(recruit)
+        var result = [RecruitingCompetitor(id:recruit.rival,interest:primary)]
+        let schools = season.league.schools
+        guard !schools.isEmpty else { return result }
+        let start = Int(recruit.stableHash % UInt64(schools.count))
+        let elapsed = min(26,max(0,season.round-1))
+        for offset in 0..<schools.count {
+            let team = schools[(start+offset)%schools.count]
+            guard team.id != season.user, team.id != recruit.rival else { continue }
+            let local = team.conference == recruit.region ? 4 : 0
+            let pressure = primary - 10 + team.prestige + local + elapsed/4
+            result.append(RecruitingCompetitor(id:team.id,interest:min(95,max(0,pressure))))
+            if result.count == 3 { break }
+        }
+        return result.sorted { a,b in
+            a.interest == b.interest ? a.id < b.id : a.interest > b.interest
+        }
+    }
     public func signingTarget(_ recruit: Recruit) -> Int {
-        max(recruit.difficulty,rivalInterest(recruit))
+        max(recruit.difficulty,competitors(for:recruit).first?.interest ?? 0)
+    }
+    public func scoutingRange(for recruit:Recruit, rating:Int) -> ClosedRange<Int>? {
+        let e = effort(recruit.id)
+        guard e.scouted else { return nil }
+        if e.fullyEvaluated == true { return rating...rating }
+        return max(35,rating-5)...min(99,rating+5)
+    }
+    @discardableResult public mutating func evaluate(_ id:String) -> Bool {
+        let e = effort(id)
+        guard points >= 20, e.scouted, e.fullyEvaluated != true,
+              recruits.contains(where: { $0.id == id }) else { return false }
+        points -= 20
+        board[id]?.fullyEvaluated = true
+        return true
     }
     public var earlyCommitmentCount: Int {
         board.values.filter { $0.committedRound != nil }.count
@@ -376,6 +429,7 @@ extension Dynasty {
                     && (effort.visitRound.map { (1...26).contains($0) } ?? true)
                     && (effort.visitBonus.map { (6...24).contains($0) && effort.visitRound != nil && effort.scouted } ?? true)
                     && (effort.committedRound.map { (8...26).contains($0) && $0 < value.season.round && effort.offered && effort.scouted } ?? true)
+                    && (effort.fullyEvaluated != true || effort.scouted)
               }),
               value.market?.pledges.values.allSatisfy({ (0...60).contains($0) && $0 % 10 == 0 }) ?? true,
               value.pipelines?.allSatisfy({ regions.contains($0.key) && (1...5).contains($0.value) }) ?? true,

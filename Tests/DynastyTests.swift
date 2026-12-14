@@ -205,4 +205,38 @@ final class DynastyTests: XCTestCase {
             d.season.league.schools.flatMap(\.roster).filter { $0.id.hasPrefix("R-2026-") }.count)
         XCTAssertEqual(d,try Dynasty.loadSave(JSONEncoder().encode(d)))
     }
+
+    func testMultipleRecruitingCompetitorsAreStable() throws {
+        var d = Dynasty(league:League.generateExpanded(),user:"X001",seed:17)
+        let recruit = d.recruits[0]
+        let competitors = d.competitors(for:recruit)
+        XCTAssertEqual(competitors.count,3)
+        XCTAssertEqual(Set(competitors.map(\.id)).count,3)
+        XCTAssertTrue(competitors.contains { $0.id == recruit.rival })
+        XCTAssertTrue(competitors.allSatisfy { $0.id != d.school.id && (0...95).contains($0.interest) })
+        XCTAssertEqual(competitors.map(\.interest),competitors.map(\.interest).sorted(by:>))
+        XCTAssertGreaterThanOrEqual(d.signingTarget(recruit),competitors[0].interest)
+        d.advanceRound()
+        XCTAssertEqual(Set(d.competitors(for:recruit).map(\.id)),Set(competitors.map(\.id)))
+        let restored = try Dynasty.loadSave(JSONEncoder().encode(d))
+        XCTAssertEqual(restored.competitors(for:recruit),d.competitors(for:recruit))
+    }
+    func testScoutingEvaluationRevealsRatingsAndPersists() throws {
+        var d = Dynasty(league:league,user:"NBR",seed:17)
+        let recruit = d.recruits[0]
+        let rating = recruit.player.overall
+        XCTAssertGreaterThan(recruit.highSchoolStats.points,0)
+        XCTAssertEqual(recruit.highSchoolStats,recruit.highSchoolStats)
+        XCTAssertNil(d.scoutingRange(for:recruit,rating:rating))
+        XCTAssertFalse(d.evaluate(recruit.id))
+        XCTAssertTrue(d.scout(recruit.id))
+        let range = try XCTUnwrap(d.scoutingRange(for:recruit,rating:rating))
+        XCTAssertTrue(range.contains(rating))
+        XCTAssertGreaterThan(range.upperBound,range.lowerBound)
+        XCTAssertTrue(d.evaluate(recruit.id))
+        XCTAssertEqual(d.points,70)
+        XCTAssertFalse(d.evaluate(recruit.id))
+        XCTAssertEqual(d.scoutingRange(for:recruit,rating:rating),rating...rating)
+        XCTAssertEqual(d,try Dynasty.loadSave(JSONEncoder().encode(d)))
+    }
 }
