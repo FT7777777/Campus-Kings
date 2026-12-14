@@ -27,7 +27,8 @@ struct DynastyMenu: View {
                 GameView(home:d.school,away:opponent,settings:settings,halfLength:Double(minutes*60),onFinish:{ h,a in
                     guard var current = dynasty, current.record(id:g.id,userPoints:h,opponentPoints:a) else { return }; commit(current)
                 }) { active = nil }.id("\(d.year)-\(g.id)")
-            } else if let d = dynasty { dashboard(d) }
+            } else if let d = dynasty, d.needsCoachingJob { recoveryDashboard(d) }
+            else if let d = dynasty { dashboard(d) }
             else { setup }
         }.background(Color(red:0.045,green:0.065,blue:0.10)).preferredColorScheme(.dark)
         .onAppear { team = settings.homeID; if !saved.isEmpty { if let d = try? Dynasty.loadSave(saved) { dynasty = d } else { unreadable = true; error = true } } }
@@ -108,6 +109,28 @@ struct DynastyMenu: View {
             }.padding(.vertical,8).frame(maxWidth:.infinity)
         }.padding(.horizontal,12) }
     }
+    private func recoveryDashboard(_ d:Dynasty) -> some View {
+        ScrollView {
+            VStack(alignment:.leading,spacing:12) {
+                Button("Main menu",action:onExit).buttonStyle(.bordered)
+                Text("COACHING CAREER • DISMISSED").font(.title2.bold()).foregroundStyle(.orange)
+                Text("Your contract at \(d.school.name) has ended. Your career is not over. Accept a recovery offer to return to the bench.").font(.subheadline)
+                Text("Reputation: \(d.reputation)/100 • Career: \(d.careerWins)–\(d.careerLosses)").font(.caption)
+                ForEach(d.availableCoachingOffers) { offer in
+                    VStack(alignment:.leading,spacing:4) {
+                        HStack {
+                            Text(d.season.league.school(offer.id)?.fullName ?? offer.id).font(.headline)
+                            Spacer()
+                            Button("Review offer") { proposedJob = offer }.buttonStyle(.borderedProminent).tint(.purple)
+                        }
+                        Text("\(offer.prestige)★ prestige • $\(offer.contract.salaryThousands)K / year • 3 seasons").font(.caption)
+                        Text("Previous record: \(offer.previousWins)–\(offer.previousLosses) • Target \(offer.contract.targetWins) wins").font(.caption2)
+                    }.padding(10).background(.white.opacity(0.06),in:RoundedRectangle(cornerRadius:8))
+                }
+                Button("Delete dynasty",role:.destructive) { reset = true }.font(.caption)
+            }.frame(maxWidth:640,alignment:.leading).padding(16).frame(maxWidth:.infinity)
+        }
+    }
     private func coachingDashboard(_ d:Dynasty) -> some View {
         let contract = d.contract
         return VStack(alignment:.leading,spacing:8) {
@@ -119,7 +142,7 @@ struct DynastyMenu: View {
             Text("Regular-season wins: \(d.regularSeasonWins) / \(contract.targetWins)").font(.caption)
             ProgressView(value:Double(min(d.regularSeasonWins,contract.targetWins)),total:Double(max(1,contract.targetWins))).tint(.green)
             Text(contract.expectsNationalBid ? "National tournament qualification required" : "National tournament qualification is a bonus").font(.caption)
-            Text("Salary is fictional. Job security is reviewed after each season; dismissals are not enabled yet.").font(.caption2).foregroundStyle(.secondary)
+            Text("Salary is fictional. Repeated severe underperformance may result in dismissal when a contract expires.").font(.caption2).foregroundStyle(.secondary)
             Divider()
             Text("Coaching carousel").font(.headline)
             if d.availableCoachingOffers.isEmpty {

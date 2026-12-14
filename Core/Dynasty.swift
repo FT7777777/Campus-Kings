@@ -55,7 +55,7 @@ public struct SigningClass: Identifiable, Codable, Equatable {
     public var averageStars: Double { signings == 0 ? 0 : Double(totalStars)/Double(signings) }
 }
 public enum CoachStanding: String, Codable, Equatable {
-    case secure = "Secure", underReview = "Under review", hotSeat = "Hot seat"
+    case secure = "Secure", underReview = "Under review", hotSeat = "Hot seat", dismissed = "Dismissed"
 }
 public struct CoachContract: Codable, Equatable {
     public let schoolID: String, startYear: Int, endYear: Int, salaryThousands: Int, targetWins: Int
@@ -106,6 +106,7 @@ public struct Dynasty: Codable, Equatable {
     public var contract: CoachContract { coachingContract ?? .initial(school:school,year:year) }
     public var reputation: Int { coachingReputation ?? 40 }
     public var jobStanding: CoachStanding { coachingStanding ?? .secure }
+    public var needsCoachingJob: Bool { jobStanding == .dismissed }
     public var regularSeasonWins: Int { season.records(regularOnly:true)[season.user]?.wins ?? 0 }
     public var availableCoachingOffers: [CoachJobOffer] {
         guard season.round == 1, season.phase == .regular, points == 100,
@@ -115,6 +116,19 @@ public struct Dynasty: Codable, Equatable {
     private func makeCoachingOffers(in league:League,records:[String:TeamRecord],nextYear:Int) -> [CoachJobOffer] {
         // A simplified vacancy market: struggling programs seek a new coach.
         // Higher-prestige programs require stronger coaching reputations.
+        if needsCoachingJob {
+            // Guarantee a path back into coaching, even with zero reputation.
+            let recovery = league.schools.filter { $0.id != season.user && records[$0.id] != nil }.sorted { a,b in
+                if a.prestige != b.prestige { return a.prestige < b.prestige }
+                let ap = records[a.id]?.pct ?? 0, bp = records[b.id]?.pct ?? 0
+                return ap == bp ? a.id < b.id : ap < bp
+            }
+            return recovery.prefix(5).compactMap { team in
+                guard let record = records[team.id] else { return nil }
+                return CoachJobOffer(contract:.initial(school:team,year:nextYear),previousWins:record.wins,
+                    previousLosses:record.losses,prestige:team.prestige)
+            }
+        }
         let candidates = league.schools.filter { team in
             guard team.id != season.user, let record = records[team.id] else { return false }
             let required = (team.prestige-1)*20
@@ -171,11 +185,14 @@ public struct Dynasty: Codable, Equatable {
         let conferenceBonus = season.conferenceChampions.values.contains(season.user) ? 5 : 0
         let adjustment = min(10,max(-12,difference*2)) + (bid ? 3 : current.expectsNationalBid ? -5 : 0)
         let newReputation = min(100,max(0,reputation+adjustment+championBonus+conferenceBonus))
-        let standing: CoachStanding = met ? .secure : (difference <= -5 || jobStanding != .secure ? .hotSeat : .underReview)
         let expired = year >= current.endYear
-        // Interim one-year extensions keep the dynasty playable until
-        // the dismissal system is implemented.
-        if expired {
+        // Dismissal is reserved for repeated, severe underperformance at expiry.
+        let dismissed = expired && jobStanding == .hotSeat && wins <= max(3,current.targetWins-10)
+            && newReputation <= 15 && !met
+        let standing: CoachStanding = dismissed ? .dismissed : (met ? .secure : (difference <= -5 || jobStanding != .secure ? .hotSeat : .underReview))
+        if dismissed {
+            coachingContract = current
+        } else if expired {
             let term = standing == .secure ? 3 : 1
             let next = CoachContract.initial(school:nextSchool,year:year+1)
             coachingContract = CoachContract(schoolID:next.schoolID,startYear:year+1,endYear:year+term,
@@ -185,7 +202,7 @@ public struct Dynasty: Codable, Equatable {
         coachingStanding = standing
         return CoachReview(schoolID:current.schoolID,year:year,regularWins:wins,targetWins:current.targetWins,
             nationalBid:bid,expectsNationalBid:current.expectsNationalBid,reputation:newReputation,
-            standing:standing,renewed:expired,salaryThousands:current.salaryThousands)
+            standing:standing,renewed:expired && !dismissed,salaryThousands:current.salaryThousands)
     }
     public func effort(_ id: String) -> RecruitingEffort { board[id] ?? RecruitingEffort() }
     public func interest(_ recruit: Recruit) -> Int {
@@ -236,6 +253,7 @@ public struct Dynasty: Codable, Equatable {
         return max(35,rating-5)...min(99,rating+5)
     }
     @discardableResult public mutating func evaluate(_ id:String) -> Bool {
+        guard !needsCoachingJob else { return false }
         let e = effort(id)
         guard points >= 20, e.scouted, e.fullyEvaluated != true,
               recruits.contains(where: { $0.id == id }) else { return false }
@@ -276,6 +294,7 @@ public struct Dynasty: Codable, Equatable {
         }?.round
     }
     @discardableResult public mutating func scheduleVisit(_ id:String) -> Bool {
+        guard !needsCoachingJob else { return false }
         guard recruits.contains(where:{$0.id == id}), let round = nextVisitRound(for:id) else { return false }
         points -= Self.campusVisitCost
         board[id,default:RecruitingEffort()].visitRound = round
@@ -306,6 +325,7 @@ public struct Dynasty: Codable, Equatable {
     public var nilRemaining: Int { nilBudget-nilSpent }
     public func nilPledge(_ id:String) -> Int { market?.pledges[id] ?? 0 }
     @discardableResult public mutating func setNIL(_ id:String, amount:Int) -> Bool {
+        guard !needsCoachingJob else { return false }
         guard (0...60).contains(amount), amount % 10 == 0, amount <= nilRemaining + nilPledge(id),
               school.roster.contains(where:{$0.id == id && $0.year != .senior}) || recruits.contains(where:{$0.id == id}) || market?.candidates.contains(where:{$0.id == id}) == true else { return false }
         if market == nil { market = RosterMarket() }
@@ -324,10 +344,12 @@ public struct Dynasty: Codable, Equatable {
     }
     public func atRisk(_ p:Prospect) -> Bool { p.year != .senior && happiness(p) < 55 }
     @discardableResult public mutating func meetPlayer(_ id:String) -> Bool {
+        guard !needsCoachingJob else { return false }
         guard points >= 10, school.roster.contains(where:{$0.id == id && $0.year != .senior}), market?.meetings.contains(id) != true else { return false }
         if market == nil { market = RosterMarket() }; points -= 10; market?.meetings.insert(id); return true
     }
     @discardableResult public mutating func openPortal() -> Bool {
+        guard !needsCoachingJob else { return false }
         guard season.phase == .complete, market?.opened != true else { return false }
         if market == nil { market = RosterMarket() }
         var candidates:[PortalPlayer] = []
@@ -353,31 +375,36 @@ public struct Dynasty: Codable, Equatable {
         return min(100,25+school.prestige*7+(need == 0 ? 20 : need == 1 ? 10 : 0)+nilPledge(p.id)/2)
     }
     @discardableResult public mutating func offerTransfer(_ id:String) -> Bool {
+        guard !needsCoachingJob else { return false }
         guard market?.opened == true, availableOffers > 0, market?.candidates.contains(where:{$0.id == id}) == true, market?.offers.contains(id) != true else { return false }
         market?.offers.insert(id); return true
     }
-    public mutating func withdrawTransfer(_ id:String) { market?.offers.remove(id) }
+    public mutating func withdrawTransfer(_ id:String) { guard !needsCoachingJob else { return }; market?.offers.remove(id) }
     @discardableResult public mutating func scout(_ id: String) -> Bool {
+        guard !needsCoachingJob else { return false }
         guard points >= 10, !effort(id).scouted, recruits.contains(where: {$0.id == id}) else { return false }
         points -= 10; board[id,default:RecruitingEffort()].scouted = true; return true
     }
     @discardableResult public mutating func contact(_ id: String) -> Bool {
+        guard !needsCoachingJob else { return false }
         guard points >= 20, recruits.contains(where: {$0.id == id}), effort(id).committedRound == nil, effort(id).contact < 200 else { return false }
         points -= 20; board[id,default:RecruitingEffort()].contact += 20; return true
     }
     @discardableResult public mutating func offer(_ id: String) -> Bool {
+        guard !needsCoachingJob else { return false }
         guard availableOffers > 0, !effort(id).offered, recruits.contains(where: {$0.id == id}) else { return false }
         board[id,default:RecruitingEffort()].offered = true; return true
     }
     public mutating func withdraw(_ id: String) {
+        guard !needsCoachingJob else { return }
         if board[id] != nil && effort(id).committedRound == nil {
             board[id]?.offered = false
             if board[id]?.visitBonus == nil { board[id]?.visitRound = nil }
         }
     }
-    @discardableResult public mutating func record(id:String,userPoints:Int,opponentPoints:Int) -> Bool { season.record(id:id,userPoints:userPoints,opponentPoints:opponentPoints) }
+    @discardableResult public mutating func record(id:String,userPoints:Int,opponentPoints:Int) -> Bool { guard !needsCoachingJob else { return false }; return season.record(id:id,userPoints:userPoints,opponentPoints:opponentPoints) }
     public mutating func advanceRound(depthCharts: [String:[String:String]] = [:]) {
-        guard season.phase != .complete else { return }
+        guard !needsCoachingJob, season.phase != .complete else { return }
         let completedRound = season.round
         if completedRound == 1 { coachingOffers = nil }
         season.simulateRound(depthCharts:depthCharts)
@@ -385,8 +412,9 @@ public struct Dynasty: Codable, Equatable {
         resolveEarlyCommitments(round:completedRound)
         points = 100
     }
-    public mutating func finishSeason(depthCharts: [String:[String:String]] = [:]) { while season.phase != .complete { advanceRound(depthCharts:depthCharts) } }
+    public mutating func finishSeason(depthCharts: [String:[String:String]] = [:]) { guard !needsCoachingJob else { return }; while season.phase != .complete { advanceRound(depthCharts:depthCharts) } }
     @discardableResult public mutating func advanceYear() -> Bool {
+        guard !needsCoachingJob else { return false }
         guard season.phase == .complete, let champion = season.champion else { return false }
         let old = school, user = season.user, records = season.records(), conferenceChamps = Set(season.conferenceChampions.values)
         var rng = DynastyRNG(state:seed &+ UInt64(year)), rosters: [String:[Prospect]] = [:]
@@ -559,7 +587,8 @@ extension Dynasty {
               value.coachingReputation.map({ (0...100).contains($0) }) ?? true,
               value.coachingContract.map({ contract in
                   contract.schoolID == value.season.user && (2026...value.year).contains(contract.startYear)
-                  && contract.endYear >= value.year && contract.endYear-contract.startYear <= 2
+                  && (value.needsCoachingJob ? contract.endYear == value.year-1 : contract.endYear >= value.year)
+                  && (0...2).contains(contract.endYear-contract.startYear)
                   && (100...3000).contains(contract.salaryThousands) && (0...26).contains(contract.targetWins)
               }) ?? true,
               value.coachingOffers.map({ offers in
@@ -579,6 +608,7 @@ extension Dynasty {
                       && (100...3000).contains(move.salaryThousands)
                   }
               }) ?? true,
+              (!value.needsCoachingJob || (value.season.round == 1 && value.season.phase == .regular && !value.availableCoachingOffers.isEmpty && value.history.last?.coachReview?.standing == .dismissed)),
               value.nilSpent <= value.nilBudget else { throw SaveValidationError.invalid }
         return value
     }

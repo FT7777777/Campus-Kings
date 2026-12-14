@@ -259,7 +259,7 @@ final class DynastyTests: XCTestCase {
         XCTAssertEqual(d.contract,contract)
         XCTAssertEqual(d,try Dynasty.loadSave(JSONEncoder().encode(d)))
     }
-    func testCoachingHotSeatAndInterimExtension() throws {
+    func testCoachingHotSeatDismissalAndRecovery() throws {
         var d = Dynasty(league:league,user:"NBR",seed:17)
         for _ in 0..<3 {
             for _ in 0..<26 {
@@ -270,11 +270,30 @@ final class DynastyTests: XCTestCase {
             d.finishSeason()
             XCTAssertTrue(d.advanceYear())
         }
-        XCTAssertEqual(d.jobStanding,.hotSeat)
-        XCTAssertLessThan(d.reputation,40)
-        XCTAssertEqual(d.contract.startYear,d.year)
-        XCTAssertEqual(d.contract.endYear,d.year)
-        XCTAssertTrue(d.history.last?.coachReview?.renewed == true)
+        XCTAssertEqual(d.jobStanding,.dismissed)
+        XCTAssertTrue(d.needsCoachingJob)
+        XCTAssertLessThanOrEqual(d.reputation,15)
+        XCTAssertEqual(d.contract.endYear,d.year-1)
+        XCTAssertFalse(d.history.last?.coachReview?.renewed ?? true)
+        XCTAssertEqual(d.availableCoachingOffers.count,5)
+        XCTAssertTrue(d.availableCoachingOffers.allSatisfy { $0.id != d.school.id })
+        let old = d
+        d.advanceRound()
+        d.finishSeason()
+        XCTAssertFalse(d.advanceYear())
+        XCTAssertFalse(d.scout(d.recruits[0].id))
+        XCTAssertFalse(d.offer(d.recruits[0].id))
+        XCTAssertEqual(d,old)
+        XCTAssertEqual(d,try Dynasty.loadSave(JSONEncoder().encode(d)))
+        let offer = try XCTUnwrap(d.availableCoachingOffers.first)
+        XCTAssertTrue(d.acceptCoachingOffer(offer.id))
+        XCTAssertFalse(d.needsCoachingJob)
+        XCTAssertEqual(d.school.id,offer.id)
+        XCTAssertEqual(d.history,old.history)
+        XCTAssertEqual(d.reputation,old.reputation)
+        XCTAssertEqual(d.contract,offer.contract)
+        d.advanceRound()
+        XCTAssertEqual(d.season.round,2)
         XCTAssertEqual(d,try Dynasty.loadSave(JSONEncoder().encode(d)))
     }
 
