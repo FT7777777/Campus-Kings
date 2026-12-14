@@ -210,7 +210,7 @@ public struct Dynasty: Codable, Equatable {
         let previous = season.user
         let universe = season.league
         let scheduleSeed = season.seed
-        season = Season(league:universe,user:schoolID,seed:scheduleSeed)
+        season = Season(league:universe,user:schoolID,seed:scheduleSeed,injuriesEnabled:season.injuriesAreEnabled)
         recruits = Self.makeClass(league:universe,year:year,seed:seed,user:schoolID)
         coachingContract = offer.contract
         coachingStanding = .secure
@@ -228,8 +228,8 @@ public struct Dynasty: Codable, Equatable {
     public var availableOffers: Int { max(0,13-returningCount-board.values.filter(\.offered).count-(market?.offers.count ?? 0)) }
     public var careerWins: Int { history.map(\.wins).reduce(0,+) + (season.records()[season.user]?.wins ?? 0) }
     public var careerLosses: Int { history.map(\.losses).reduce(0,+) + (season.records()[season.user]?.losses ?? 0) }
-    public init(league: League, user: String, seed: UInt64 = 2027) {
-        self.seed = seed; season = Season(league:league,user:user,seed:seed)
+    public init(league: League, user: String, seed: UInt64 = 2027, injuriesEnabled:Bool = false) {
+        self.seed = seed; season = Season(league:league,user:user,seed:seed,injuriesEnabled:injuriesEnabled)
         recruits = Self.makeClass(league:league,year:2026,seed:seed,user:season.user)
         coachingContract = .initial(school:school,year:year)
         coachingReputation = 40
@@ -593,7 +593,7 @@ public struct Dynasty: Codable, Equatable {
             assistants = staff
         }
         history.append(DynastyYear(year:year,wins:r.wins,losses:r.losses,champion:champion,conferenceChampion:conferenceChamps.contains(user),prestige:newLeague.school(user)!.prestige,graduates:old.roster.filter{$0.year == .senior}.map(\.name),signed:signed,missed:missed,walkOns:walkOns,marketReport:market == nil ? nil : report,recruitingRank:lastRecruitingRank,coachReview:review))
-        year += 1; season = Season(league:newLeague,user:user,seed:seed &+ UInt64(year)); recruits = Self.makeClass(league:newLeague,year:year,seed:seed,user:user); board = [:]; points = 100; market = nil; return true
+        year += 1; season = Season(league:newLeague,user:user,seed:seed &+ UInt64(year),injuriesEnabled:season.injuriesAreEnabled); recruits = Self.makeClass(league:newLeague,year:year,seed:seed,user:user); board = [:]; points = 100; market = nil; return true
     }
     private static func copy(_ p:Prospect,year:ClassYear,number:Int,growth:Int) -> Prospect {
         Prospect(id:p.id,name:p.name,number:number,position:p.position,year:year,height:p.height,shooting:min(99,p.shooting+growth),speed:min(99,p.speed+growth),defense:min(99,p.defense+growth),potential:p.potential)

@@ -15,6 +15,14 @@ public struct TeamRecord: Equatable, Identifiable {
     public var ppg: Double { count == 0 ? 0 : Double(points)/Double(count) }
     public var oppg: Double { count == 0 ? 0 : Double(allowed)/Double(count) }
 }
+public enum InjuryType: String, Codable, CaseIterable {
+    case ankle = "Ankle sprain", knee = "Knee strain", wrist = "Wrist sprain", muscle = "Muscle strain"
+}
+public struct PlayerInjury: Codable, Equatable, Identifiable {
+    public let playerID: String, schoolID: String, type: InjuryType
+    public let injuredRound: Int, returnRound: Int
+    public var id: String { "\(playerID)-\(injuredRound)" }
+}
 public struct Season: Codable, Equatable {
     public private(set) var league: League
     public let user: String, seed: UInt64
@@ -22,6 +30,42 @@ public struct Season: Codable, Equatable {
     public private(set) var round = 1, phase: SeasonPhase = .regular
     public private(set) var conferenceChampions: [String:String] = [:], nationalSeeds: [String] = []
     public private(set) var champion: String? = nil
+    public private(set) var injuriesEnabled: Bool? = nil
+    public private(set) var injuryHistory: [PlayerInjury]? = nil
+    public var injuriesAreEnabled: Bool { injuriesEnabled == true }
+    public func activeInjuries(for schoolID:String) -> [PlayerInjury] {
+        guard phase != .complete else { return [] }
+        return (injuryHistory ?? []).filter { $0.schoolID == schoolID && $0.injuredRound < round && round < $0.returnRound }
+    }
+    public func injury(for playerID:String) -> PlayerInjury? {
+        guard phase != .complete else { return nil }
+        return (injuryHistory ?? []).first { $0.playerID == playerID && $0.injuredRound < round && round < $0.returnRound }
+    }
+    public func availableSchool(_ schoolID:String) -> School? {
+        guard var school = league.school(schoolID) else { return nil }
+        let unavailable = Set(activeInjuries(for:schoolID).map(\.playerID))
+        school.roster.removeAll { unavailable.contains($0.id) }
+        return school
+    }
+    private mutating func generateInjuries(after played:[SeasonGame]) {
+        guard injuriesAreEnabled else { return }
+        let participants = Set(played.flatMap { [$0.home,$0.away] })
+        for team in league.schools where participants.contains(team.id) {
+            var rng = SeasonRNG(state:team.id.utf8.reduce(seed &+ UInt64(round) &* 503) { ($0 ^ UInt64($1)) &* 1099511628211 })
+            guard rng.int(1...100) <= 12 else { continue }
+            let unavailable = Set(activeInjuries(for:team.id).map(\.playerID))
+            let healthy = team.roster.filter { !unavailable.contains($0.id) }
+            // Never remove the final available player at a position.
+            let candidates = healthy.filter { player in healthy.filter { $0.position == player.position }.count > 1 }
+            guard !candidates.isEmpty else { continue }
+            let player = candidates[rng.int(0...(candidates.count-1))]
+            let types = InjuryType.allCases
+            let injury = PlayerInjury(playerID:player.id,schoolID:team.id,type:types[rng.int(0...(types.count-1))],
+                injuredRound:round,returnRound:round+1+rng.int(1...5))
+            if injuryHistory == nil { injuryHistory = [] }
+            injuryHistory?.append(injury)
+        }
+    }
     public var current: [SeasonGame] { games.filter { $0.round == round } }
     public var next: SeasonGame? { current.first { $0.involves(user) && $0.winner == nil } }
     public var isExpanded: Bool { league.schools.count == 364 }
@@ -33,7 +77,8 @@ public struct Season: Codable, Equatable {
         }
         return phase == .conference ? ["Quarterfinals","Semifinals","Final"][round-27] : ["Round of 16","Quarterfinals","Final Four","Final"][round-30]
     }
-    public init(league: League, user: String, seed: UInt64 = 2027) {
+    public init(league: League, user: String, seed: UInt64 = 2027, injuriesEnabled:Bool = false) {
+        self.injuriesEnabled = injuriesEnabled ? true : nil
         self.league = league; self.user = league.school(user)?.id ?? league.schools[0].id; self.seed = seed
         let groups = league.conferences.map { c in league.schools.filter { $0.conference == c }.map(\.id) }
         if isExpanded {
@@ -134,7 +179,7 @@ public struct Season: Codable, Equatable {
     }
     public mutating func simulateRound(depthCharts:[String:[String:String]] = [:]) {
         guard phase != .complete else { return }
-        let schoolsByID = Dictionary(uniqueKeysWithValues:league.schools.map { ($0.id,$0) })
+        let schoolsByID = Dictionary(uniqueKeysWithValues:league.schools.map { ($0.id,injuriesAreEnabled ? (availableSchool($0.id) ?? $0) : $0) })
         for i in games.indices where games[i].round == round && games[i].winner == nil {
             let g = games[i], h = schoolsByID[g.home]!, a = schoolsByID[g.away]!
             var rng = SeasonRNG(state:g.id.utf8.reduce(seed) { ($0 ^ UInt64($1)) &* 1099511628211 })
@@ -148,6 +193,7 @@ public struct Season: Codable, Equatable {
             games[i].homeScore = hp; games[i].awayScore = ap
         }
         let done = current
+        generateInjuries(after:done)
         if isExpanded { advanceExpanded(done); return }
         switch phase {
         case .regular:
@@ -281,6 +327,21 @@ extension Season {
         guard league.school(user) != nil, (1...lastRound).contains(round), games.count <= maximumGames,
               Set(games.map(\.id)).count == games.count else { throw SaveValidationError.invalid }
         let schoolIDs = Set(league.schools.map(\.id))
+        if let history = injuryHistory {
+            guard injuriesAreEnabled, history.count <= games.count*2,
+                  Set(history.map(\.id)).count == history.count else { throw SaveValidationError.invalid }
+            let rosters = Dictionary(uniqueKeysWithValues:league.schools.map { ($0.id,Set($0.roster.map(\.id))) })
+            for injury in history {
+                guard rosters[injury.schoolID]?.contains(injury.playerID) == true,
+                      (1...lastRound).contains(injury.injuredRound),
+                      injury.injuredRound < round || phase == .complete,
+                      (2...6).contains(injury.returnRound-injury.injuredRound) else { throw SaveValidationError.invalid }
+            }
+            for team in league.schools {
+                let available = availableSchool(team.id)?.roster ?? []
+                guard Position.allCases.allSatisfy({ pos in available.contains { $0.position == pos } }) else { throw SaveValidationError.invalid }
+            }
+        }
         for g in games {
             guard g.home != g.away, schoolIDs.contains(g.home), schoolIDs.contains(g.away) else { throw SaveValidationError.invalid }
             switch (g.homeScore,g.awayScore) {

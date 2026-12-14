@@ -32,6 +32,9 @@ Every push to the main branch triggers a separate source-code development prerel
 
 - Compatibility regression coverage: the ten-year dynasty and six-year transfer-portal tests now accept a recovery job when dismissed, retain all roster-integrity checks and assert that every simulated season completes. This exercises the new career rules instead of attempting to coach while unemployed.
 
+## 1.5 development — injuries
+- Optional injury simulation for new Season and Dynasty campaigns (enabled by default in their setup screens; legacy saves remain disabled). A deterministic 12% per participating team per round injury chance can sideline a player for one to five subsequent rounds. Healthy backups replace unavailable players in simulations and playable matches; the last healthy player at each position is protected. Injury history and expected return rounds are shown in an injury report, and Dynasty roster rows display injury status. Season-end injuries do not carry into the following year. Injury setting persists when changing schools. Player Career and exhibition are unaffected. No in-game fatigue injuries, redshirts or medical staff yet. Two regression tests added.
+
 ## Run on a Mac
 1. Extract the archive and open `CampusKings.xcodeproj` in Xcode with an iOS 17+ simulator runtime.
 2. Select the CampusKings scheme, choose a simulator and press Cmd+R. Use landscape orientation.

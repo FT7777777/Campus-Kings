@@ -95,4 +95,35 @@ final class SeasonTests: XCTestCase {
         XCTAssertTrue(season.games.allSatisfy { $0.winner != nil })
         XCTAssertEqual(season,try Season.loadSave(JSONEncoder().encode(season)))
     }
+
+    func testOptionalInjurySimulationAndRecovery() throws {
+        var s = Season(league:league,user:"NBR",seed:42,injuriesEnabled:true)
+        var recovered = false
+        for _ in 0..<26 {
+            s.simulateRound()
+            for team in league.schools {
+                let available = try XCTUnwrap(s.availableSchool(team.id))
+                let active = s.activeInjuries(for:team.id)
+                XCTAssertTrue(active.allSatisfy { injury in !available.roster.contains { $0.id == injury.playerID } })
+                XCTAssertTrue(Position.allCases.allSatisfy { pos in available.roster.contains { $0.position == pos } })
+            }
+            recovered = recovered || (s.injuryHistory ?? []).contains { $0.returnRound <= s.round }
+        }
+        XCTAssertFalse((s.injuryHistory ?? []).isEmpty)
+        XCTAssertTrue(recovered)
+        XCTAssertEqual(s,try Season.loadSave(JSONEncoder().encode(s)))
+        var legacy = Season(league:league,user:"NBR",seed:42)
+        legacy.simulateRound()
+        XCTAssertFalse(legacy.injuriesAreEnabled)
+        XCTAssertNil(legacy.injuryHistory)
+    }
+    func testInjurySimulationIsDeterministicAcrossSaveResume() throws {
+        var a = Season(league:league,user:"NBR",seed:17,injuriesEnabled:true)
+        for _ in 0..<10 { a.simulateRound() }
+        var b = try Season.loadSave(JSONEncoder().encode(a))
+        while a.phase != .complete { a.simulateRound(); b.simulateRound() }
+        XCTAssertEqual(a,b)
+        XCTAssertEqual(a,try Season.loadSave(JSONEncoder().encode(a)))
+        XCTAssertTrue(a.activeInjuries(for:a.user).isEmpty)
+    }
 }

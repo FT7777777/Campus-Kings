@@ -10,6 +10,7 @@ struct SeasonMenu: View {
     @AppStorage("season.half.minutes") private var minutes = 10
     @State private var season: Season?
     @State private var team = "NBR"
+    @State private var enableInjuries = true
     @State private var active: SeasonGame?
     @State private var tab = 0
     @State private var conference = "Atlantic"
@@ -18,7 +19,7 @@ struct SeasonMenu: View {
     @State private var unreadableSave = false
     var body: some View {
         Group {
-            if let s = season, let g = active, let home = s.league.school(s.user), let away = s.league.school(g.home == s.user ? g.away:g.home) {
+            if let s = season, let g = active, let home = s.availableSchool(s.user), let away = s.availableSchool(g.home == s.user ? g.away:g.home) {
                 GameView(home:home,away:away,settings:settings,halfLength:Double(minutes*60),onFinish:{ h,a in
                     guard var current = season, current.record(id:g.id,userPoints:h,opponentPoints:a) else { return }; commit(current)
                 }) { active = nil }.id(g.id)
@@ -38,8 +39,9 @@ struct SeasonMenu: View {
             Text("SEASON MODE").font(.largeTitle.bold()); Text("2026–27 • 26 games • \(league.schools.count) schools").foregroundStyle(.orange)
             SchoolSelectionButton(league:league,selection:$team,label:"Your school")
             Picker("Playable half length",selection:$minutes) { ForEach([2,5,10,20],id:\.self) { Text("\($0) min").tag($0) } }.pickerStyle(.segmented)
+            Toggle("Enable injuries",isOn:$enableInjuries)
             Text("Simulated results use full-game scoring. Short played games may lower scoring averages.").font(.caption).foregroundStyle(.secondary)
-            if unreadableSave { Button("Discard unreadable save",role:.destructive) { reset = true }.buttonStyle(.bordered) } else { Button("Start season") { let s = Season(league:league,user:team,seed:UInt64.random(in:1...UInt64.max)); conference = s.league.school(s.user)?.conference ?? "Atlantic"; commit(s) }.buttonStyle(.borderedProminent) }
+            if unreadableSave { Button("Discard unreadable save",role:.destructive) { reset = true }.buttonStyle(.bordered) } else { Button("Start season") { let s = Season(league:league,user:team,seed:UInt64.random(in:1...UInt64.max),injuriesEnabled:enableInjuries); conference = s.league.school(s.user)?.conference ?? "Atlantic"; commit(s) }.buttonStyle(.borderedProminent) }
         }.frame(maxWidth:500,alignment:.leading).padding(20).frame(maxWidth:.infinity) }
     }
     private func dashboard(_ s:Season) -> some View {
@@ -63,12 +65,13 @@ struct SeasonMenu: View {
                 Button("New season",role:.destructive) { reset = true }.font(.caption)
             }.frame(maxWidth:.infinity,alignment:.leading).padding(.vertical,8) }.frame(width:geo.size.width*0.33)
             VStack(alignment:.leading,spacing:6) {
-                Picker("View",selection:$tab) { Text("Schedule").tag(0); Text("Standings").tag(1); Text("Top 25").tag(2); Text("Brackets").tag(3) }.pickerStyle(.segmented)
+                Picker("View",selection:$tab) { Text("Schedule").tag(0); Text("Standings").tag(1); Text("Top 25").tag(2); Text("Brackets").tag(3); Text("Injuries").tag(4) }.pickerStyle(.menu)
                 if tab == 1 { Picker("Conference",selection:$conference) { ForEach(s.league.conferences,id:\.self) { Text($0).tag($0) } }.pickerStyle(.menu) }
                 ScrollView { LazyVStack(alignment:.leading,spacing:4) {
                     if tab == 0 { ForEach(s.games.filter { $0.involves(s.user) }) { g in gameRow(g,s) } }
                     else if tab == 1 { ForEach(s.standings(conference)) { r in recordRow(r,s,rank:nil) } }
                     else if tab == 2 { ForEach(Array(s.rankings().prefix(25).enumerated()),id:\.offset) { pair in recordRow(pair.element,s,rank:pair.offset+1) } }
+                    else if tab == 4 { CampaignInjuryReport(season:s) }
                     else {
                         if s.nationalSeeds.isEmpty { Text("National field will be selected after the conference finals.").font(.caption).foregroundStyle(.secondary) }
                         ForEach(s.league.conferences,id:\.self) { c in
@@ -92,5 +95,29 @@ struct SeasonMenu: View {
     }
     private func recordRow(_ r:TeamRecord,_ s:Season,rank:Int?) -> some View {
         HStack(spacing:6) { if let rank = rank { Text("\(rank)").frame(width:24) }; Text(name(r.id,s)).fontWeight(r.id == s.user ? .bold:.regular).foregroundStyle(r.id == s.user ? Color.orange:Color.white).lineLimit(1); Spacer(minLength:2); Text("\(r.wins)-\(r.losses)").frame(width:45); Text("\(r.confWins)-\(r.confLosses)").frame(width:45); Text(String(format:"%.1f / %.1f",r.ppg,r.oppg)).frame(width:92) }.font(.caption.monospacedDigit()).padding(6).background(.white.opacity(0.06),in:RoundedRectangle(cornerRadius:5))
+    }
+}
+
+struct CampaignInjuryReport: View {
+    let season: Season
+    var body: some View {
+        VStack(alignment:.leading,spacing:6) {
+            Text("INJURY REPORT").font(.headline)
+            if !season.injuriesAreEnabled { Text("Injuries are disabled for this campaign.").font(.caption) }
+            else {
+                let history = (season.injuryHistory ?? []).filter { $0.schoolID == season.user }.reversed()
+                if history.isEmpty { Text("No injuries reported.").font(.caption).foregroundStyle(.secondary) }
+                ForEach(Array(history)) { injury in
+                    let player = season.league.school(injury.schoolID)?.roster.first { $0.id == injury.playerID }
+                    let active = season.injury(for:injury.playerID)?.id == injury.id
+                    VStack(alignment:.leading,spacing:3) {
+                        Text(player?.name ?? injury.playerID).font(.subheadline.bold())
+                        Text("\(injury.type.rawValue) • Round \(injury.injuredRound)").font(.caption)
+                        Text(active ? "Out • Expected return round \(injury.returnRound)" : "Inactive / season ended")
+                            .font(.caption2).foregroundStyle(active ? Color.orange : Color.secondary)
+                    }.padding(6).frame(maxWidth:.infinity,alignment:.leading).background(.white.opacity(0.06),in:RoundedRectangle(cornerRadius:6))
+                }
+            }
+        }
     }
 }
