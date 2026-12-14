@@ -345,4 +345,44 @@ final class DynastyTests: XCTestCase {
         XCTAssertFalse(d.acceptCoachingOffer(offer.id))
         XCTAssertEqual(d.school.id,"NBR")
     }
+
+    func testAssistantHiringBudgetAndPreseasonRestrictions() throws {
+        var d = Dynasty(league:league,user:"NBR",seed:17)
+        let recruit = d.recruits[0]
+        let initial = d.interest(recruit)
+        let recruiting = try XCTUnwrap(d.assistantCandidates(for:.recruiting).last)
+        let development = try XCTUnwrap(d.assistantCandidates(for:.development).last)
+        let scout = try XCTUnwrap(d.assistantCandidates(for:.scouting).first)
+        XCTAssertTrue(d.hireAssistant(recruiting.id,role:.recruiting))
+        XCTAssertEqual(d.interest(recruit),min(100,initial+d.recruitingStaffBonus))
+        XCTAssertFalse(d.hireAssistant(recruiting.id,role:.recruiting))
+        XCTAssertTrue(d.hireAssistant(development.id,role:.development))
+        XCTAssertEqual(d.assistantFunds,20)
+        XCTAssertFalse(d.hireAssistant(scout.id,role:.scouting))
+        XCTAssertTrue(d.releaseAssistant(.development))
+        XCTAssertTrue(d.hireAssistant(scout.id,role:.scouting))
+        XCTAssertEqual(d.assistantSpending,200)
+        XCTAssertEqual(d,try Dynasty.loadSave(JSONEncoder().encode(d)))
+        d.advanceRound()
+        XCTAssertFalse(d.releaseAssistant(.scouting))
+        XCTAssertFalse(d.hireAssistant(development.id,role:.development))
+    }
+    func testAssistantDevelopmentBonusAndAnnualSkillGrowth() throws {
+        var staffed = Dynasty(league:league,user:"NBR",seed:17)
+        var baseline = staffed
+        let candidate = try XCTUnwrap(staffed.assistantCandidates(for:.development).last)
+        XCTAssertTrue(staffed.hireAssistant(candidate.id,role:.development))
+        XCTAssertGreaterThan(staffed.developmentStaffBonus,0)
+        staffed.finishSeason()
+        baseline.finishSeason()
+        XCTAssertTrue(staffed.advanceYear())
+        XCTAssertTrue(baseline.advanceYear())
+        let coach = try XCTUnwrap(staffed.assistant(for:.development))
+        XCTAssertGreaterThan(coach.skill,candidate.skill)
+        let other = Dictionary(uniqueKeysWithValues:baseline.school.roster.map { ($0.id,$0) })
+        let pairs = staffed.school.roster.compactMap { player in other[player.id].map { (player,$0) } }
+        XCTAssertTrue(pairs.contains { $0.0.overall > $0.1.overall })
+        XCTAssertTrue(pairs.allSatisfy { $0.0.overall >= $0.1.overall })
+        XCTAssertEqual(staffed,try Dynasty.loadSave(JSONEncoder().encode(staffed)))
+    }
 }

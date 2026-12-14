@@ -57,6 +57,14 @@ public struct SigningClass: Identifiable, Codable, Equatable {
 public enum CoachStanding: String, Codable, Equatable {
     case secure = "Secure", underReview = "Under review", hotSeat = "Hot seat", dismissed = "Dismissed"
 }
+public enum AssistantRole: String, CaseIterable, Codable {
+    case recruiting = "Recruiting coordinator", development = "Player development", scouting = "Scouting coordinator"
+}
+public struct AssistantCoach: Identifiable, Codable, Equatable {
+    public let id: String, name: String, role: AssistantRole
+    public let salaryThousands: Int, hiredYear: Int
+    public var skill: Int
+}
 public struct CoachContract: Codable, Equatable {
     public let schoolID: String, startYear: Int, endYear: Int, salaryThousands: Int, targetWins: Int
     public let expectsNationalBid: Bool
@@ -101,12 +109,63 @@ public struct Dynasty: Codable, Equatable {
     public private(set) var coachingStanding: CoachStanding? = nil
     public private(set) var coachingOffers: [CoachJobOffer]? = nil
     public private(set) var coachingMoves: [CoachMove]? = nil
+    public private(set) var assistants: [AssistantCoach]? = nil
     public let seed: UInt64
     public var school: School { season.league.school(season.user)! }
     public var contract: CoachContract { coachingContract ?? .initial(school:school,year:year) }
     public var reputation: Int { coachingReputation ?? 40 }
     public var jobStanding: CoachStanding { coachingStanding ?? .secure }
     public var needsCoachingJob: Bool { jobStanding == .dismissed }
+    public static let assistantBudget = 300
+    public var assistantSpending: Int { (assistants ?? []).reduce(0) { $0+$1.salaryThousands } }
+    public var assistantFunds: Int { Self.assistantBudget-assistantSpending }
+    public var canManageStaff: Bool {
+        !needsCoachingJob && season.round == 1 && season.phase == .regular
+            && points == 100 && board.isEmpty && market == nil
+            && season.current.allSatisfy { $0.winner == nil }
+    }
+    public func assistant(for role:AssistantRole) -> AssistantCoach? {
+        assistants?.first { $0.role == role }
+    }
+    public var recruitingStaffBonus: Int {
+        guard let staff = assistant(for:.recruiting) else { return 0 }
+        return max(0,(staff.skill-35)/10)
+    }
+    public var developmentStaffBonus: Int {
+        guard let staff = assistant(for:.development) else { return 0 }
+        return max(1,(staff.skill-35)/20)
+    }
+    public var scoutingStaffRadius: Int {
+        guard let staff = assistant(for:.scouting) else { return 5 }
+        return max(2,5-(staff.skill-35)/20)
+    }
+    public func assistantCandidates(for role:AssistantRole) -> [AssistantCoach] {
+        let first = ["Jordan","Cameron","Morgan","Riley","Taylor","Avery","Parker","Casey","Quinn"]
+        let last = ["Bennett","Hayes","Carter","Ellis","Grant","Brooks","Mills","Reed","Warren"]
+        let roleIndex = AssistantRole.allCases.firstIndex(of:role) ?? 0
+        let code = season.user.utf8.reduce(seed &+ UInt64(year)) { ($0 ^ UInt64($1)) &* 1099511628211 }
+        return (0..<3).map { tier in
+            let index = roleIndex*3+tier
+            let firstName = first[(Int(code % 9)+index)%9]
+            let lastName = last[(Int((code >> 8) % 9)+index*2)%9]
+            let skill = [48,68,85][tier] + Int((code >> (index*3))%5)
+            return AssistantCoach(id:"A-\(year)-\(season.user)-\(roleIndex)-\(tier)",name:firstName+" "+lastName,
+                role:role,salaryThousands:[60,100,140][tier],hiredYear:year,skill:skill)
+        }
+    }
+    @discardableResult public mutating func hireAssistant(_ id:String,role:AssistantRole) -> Bool {
+        guard canManageStaff, assistant(for:role) == nil,
+              let candidate = assistantCandidates(for:role).first(where: { $0.id == id }),
+              candidate.salaryThousands <= assistantFunds else { return false }
+        if assistants == nil { assistants = [] }
+        assistants?.append(candidate)
+        return true
+    }
+    @discardableResult public mutating func releaseAssistant(_ role:AssistantRole) -> Bool {
+        guard canManageStaff, assistant(for:role) != nil else { return false }
+        assistants?.removeAll { $0.role == role }
+        return true
+    }
     public var regularSeasonWins: Int { season.records(regularOnly:true)[season.user]?.wins ?? 0 }
     public var availableCoachingOffers: [CoachJobOffer] {
         guard season.round == 1, season.phase == .regular, points == 100,
@@ -161,6 +220,7 @@ public struct Dynasty: Codable, Equatable {
         coachingOffers = nil
         // Pipelines belong to the former program, not the new employer.
         pipelines = nil
+        assistants = nil
         return true
     }
     public var recruitingClassSize: Int { season.league.schools.count * 6 }
@@ -210,7 +270,7 @@ public struct Dynasty: Codable, Equatable {
         let contactBonus = effort(recruit.id).contact/2
         let visitBonus = effort(recruit.id).visitBonus ?? 0
         let base = 15 + school.prestige*7 + regionBonus - recruit.stars*5
-        return min(100,max(0,base + contactBonus + nilPledge(recruit.id)/2 + visitBonus + pipelineBonus(for:recruit.region)))
+        return min(100,max(0,base + contactBonus + nilPledge(recruit.id)/2 + visitBonus + pipelineBonus(for:recruit.region) + recruitingStaffBonus))
     }
     public func pipelineLevel(for region:String) -> Int { pipelines?[region] ?? 0 }
     public func pipelineBonus(for region:String) -> Int { pipelineLevel(for:region)*2 }
@@ -250,7 +310,8 @@ public struct Dynasty: Codable, Equatable {
         let e = effort(recruit.id)
         guard e.scouted else { return nil }
         if e.fullyEvaluated == true { return rating...rating }
-        return max(35,rating-5)...min(99,rating+5)
+        let radius = scoutingStaffRadius
+        return max(35,rating-radius)...min(99,rating+radius)
     }
     @discardableResult public mutating func evaluate(_ id:String) -> Bool {
         guard !needsCoachingJob else { return false }
@@ -418,8 +479,10 @@ public struct Dynasty: Codable, Equatable {
         guard season.phase == .complete, let champion = season.champion else { return false }
         let old = school, user = season.user, records = season.records(), conferenceChamps = Set(season.conferenceChampions.values)
         var rng = DynastyRNG(state:seed &+ UInt64(year)), rosters: [String:[Prospect]] = [:]
+        let developmentBonus = developmentStaffBonus
         for team in season.league.schools { rosters[team.id] = team.roster.filter { $0.year != .senior }.map { p in
-            let gain = rng.int(1...5), headroom = max(0,p.potential-p.overall), growth = min(gain,headroom)
+            let gain = rng.int(1...5) + (team.id == user ? developmentBonus : 0)
+            let headroom = max(0,p.potential-p.overall), growth = min(gain,headroom)
             return Self.copy(p,year:ClassYear.allCases[ClassYear.allCases.firstIndex(of:p.year)!+1],number:p.number,growth:growth)
         } }
         var signed:[String] = [], missed:[String] = [], walkOns:[String] = [], claimed = Set<String>()
@@ -522,6 +585,13 @@ public struct Dynasty: Codable, Equatable {
         let r = records[user]!
         let review = reviewCoachingSeason(nextSchool:newLeague.school(user)!)
         coachingOffers = makeCoachingOffers(in:newLeague,records:records,nextYear:year+1)
+        if needsCoachingJob { assistants = nil }
+        else if var staff = assistants {
+            for i in staff.indices {
+                staff[i].skill = min(95,staff[i].skill+(review.metExpectations ? 2 : 1))
+            }
+            assistants = staff
+        }
         history.append(DynastyYear(year:year,wins:r.wins,losses:r.losses,champion:champion,conferenceChampion:conferenceChamps.contains(user),prestige:newLeague.school(user)!.prestige,graduates:old.roster.filter{$0.year == .senior}.map(\.name),signed:signed,missed:missed,walkOns:walkOns,marketReport:market == nil ? nil : report,recruitingRank:lastRecruitingRank,coachReview:review))
         year += 1; season = Season(league:newLeague,user:user,seed:seed &+ UInt64(year)); recruits = Self.makeClass(league:newLeague,year:year,seed:seed,user:user); board = [:]; points = 100; market = nil; return true
     }
@@ -609,6 +679,15 @@ extension Dynasty {
                   }
               }) ?? true,
               (!value.needsCoachingJob || (value.season.round == 1 && value.season.phase == .regular && !value.availableCoachingOffers.isEmpty && value.history.last?.coachReview?.standing == .dismissed)),
+              value.assistants.map({ staff in
+                  staff.count <= AssistantRole.allCases.count && Set(staff.map(\.role)).count == staff.count
+                  && Set(staff.map(\.id)).count == staff.count
+                  && staff.allSatisfy { coach in
+                      (35...95).contains(coach.skill) && [60,100,140].contains(coach.salaryThousands)
+                      && (2026...value.year).contains(coach.hiredYear) && !coach.name.isEmpty && coach.name.count <= 60
+                  } && value.assistantSpending <= Self.assistantBudget
+                  && (!value.needsCoachingJob || staff.isEmpty)
+              }) ?? true,
               value.nilSpent <= value.nilBudget else { throw SaveValidationError.invalid }
         return value
     }

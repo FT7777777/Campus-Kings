@@ -39,7 +39,7 @@ struct DynastyMenu: View {
                 if let offer = proposedJob { change { _ = $0.acceptCoachingOffer(offer.id) }; tab = 7 }
                 proposedJob = nil
             }
-        } message: { Text("Your career history and league rosters carry over. Regional recruiting pipelines stay with the former program.") }
+        } message: { Text("Your career history and league rosters carry over. Regional recruiting pipelines and assistant staff stay with the former program.") }
         .alert("Dynasty save error",isPresented:$error) { Button("OK",role:.cancel) {} } message: { Text("The save could not be read or encoded. Existing saved data was not intentionally replaced.") }
     }
     private func commit(_ d:Dynasty) { guard let data = try? JSONEncoder().encode(d) else { error = true; return }; saved = data; dynasty = d }
@@ -89,7 +89,7 @@ struct DynastyMenu: View {
                 Button("Delete dynasty",role:.destructive) { reset = true }.font(.caption)
             }.frame(maxWidth:.infinity,alignment:.leading).padding(.vertical,8) }.frame(width:geo.size.width*0.31)
             VStack(alignment:.leading,spacing:6) {
-                Picker("Section",selection:$tab) { Text("Schedule").tag(0); Text("Recruit").tag(1); Text("Roster").tag(2); Text("History").tag(3); Text("Top 25").tag(4); Text("Portal / NIL").tag(5); Text("Signing classes").tag(6); Text("Coach career").tag(7) }.pickerStyle(.menu)
+                Picker("Section",selection:$tab) { Text("Schedule").tag(0); Text("Recruit").tag(1); Text("Roster").tag(2); Text("History").tag(3); Text("Top 25").tag(4); Text("Portal / NIL").tag(5); Text("Signing classes").tag(6); Text("Coach career").tag(7); Text("Coaching staff").tag(8) }.pickerStyle(.menu)
                 if tab == 1 { recruitingHeader(d) }
                 if tab == 5 { portalHeader(d) }
                 ScrollView { LazyVStack(alignment:.leading,spacing:5) {
@@ -103,11 +103,52 @@ struct DynastyMenu: View {
                         signingClasses(d)
                     }
                     else if tab == 7 { coachingDashboard(d) }
+                    else if tab == 8 { staffDashboard(d) }
                     else if tab == 3 { if d.history.isEmpty { Text("Complete your first offseason to see career history.").font(.caption) }; ForEach(d.history.reversed()) { y in historyRow(y,d) } }
                     else { ForEach(Array(d.season.rankings().prefix(25).enumerated()),id:\.offset) { pair in HStack { Text("\(pair.offset+1)."); Text(d.season.league.school(pair.element.id)?.name ?? pair.element.id); Spacer(); Text("\(pair.element.wins)–\(pair.element.losses)") }.font(.caption).padding(6) } }
                 } }
             }.padding(.vertical,8).frame(maxWidth:.infinity)
         }.padding(.horizontal,12) }
+    }
+    private func staffDashboard(_ d:Dynasty) -> some View {
+        VStack(alignment:.leading,spacing:8) {
+            Text("COACHING STAFF").font(.headline)
+            Text("Annual staff budget: $\(d.assistantSpending)K / $\(Dynasty.assistantBudget)K").font(.subheadline.bold())
+            ProgressView(value:Double(d.assistantSpending),total:Double(Dynasty.assistantBudget)).tint(.orange)
+            Text("Hire or release assistants in preseason before playing or recruiting. Skills improve after each completed season. Staff stay at the university if you leave.").font(.caption2).foregroundStyle(.secondary)
+            ForEach(AssistantRole.allCases,id:\.self) { role in
+                VStack(alignment:.leading,spacing:5) {
+                    Text(role.rawValue).font(.subheadline.bold()).foregroundStyle(.orange)
+                    if let coach = d.assistant(for:role) {
+                        HStack {
+                            Text(coach.name).font(.headline)
+                            Spacer()
+                            Button("Release",role:.destructive) { change { _ = $0.releaseAssistant(role) } }
+                                .buttonStyle(.bordered).disabled(!d.canManageStaff)
+                        }
+                        Text("Skill \(coach.skill)/95 • $\(coach.salaryThousands)K / year").font(.caption)
+                    } else {
+                        Text("Vacant").font(.caption).foregroundStyle(.secondary)
+                        ForEach(d.assistantCandidates(for:role)) { candidate in
+                            HStack {
+                                VStack(alignment:.leading) {
+                                    Text(candidate.name).font(.subheadline)
+                                    Text("Skill \(candidate.skill) • $\(candidate.salaryThousands)K").font(.caption2)
+                                }
+                                Spacer()
+                                Button("Hire") { change { _ = $0.hireAssistant(candidate.id,role:role) } }
+                                    .buttonStyle(.bordered).disabled(!d.canManageStaff || candidate.salaryThousands > d.assistantFunds)
+                            }
+                        }
+                    }
+                    switch role {
+                    case .recruiting: Text("Recruiting bonus: +\(d.recruitingStaffBonus) interest").font(.caption2)
+                    case .development: Text("Offseason player growth bonus: +\(d.developmentStaffBonus)").font(.caption2)
+                    case .scouting: Text("Initial scouting uncertainty: ±\(d.scoutingStaffRadius)").font(.caption2)
+                    }
+                }.padding(8).background(.white.opacity(0.06),in:RoundedRectangle(cornerRadius:6))
+            }
+        }.padding(6)
     }
     private func recoveryDashboard(_ d:Dynasty) -> some View {
         ScrollView {
