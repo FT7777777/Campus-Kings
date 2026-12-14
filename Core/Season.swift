@@ -17,6 +17,7 @@ public struct TeamRecord: Equatable, Identifiable {
 }
 public enum InjuryType: String, Codable, CaseIterable {
     case ankle = "Ankle sprain", knee = "Knee strain", wrist = "Wrist sprain", muscle = "Muscle strain"
+    case majorKnee = "Season-ending knee injury"
 }
 public struct PlayerInjury: Codable, Equatable, Identifiable {
     public let playerID: String, schoolID: String, type: InjuryType
@@ -34,6 +35,33 @@ public struct Season: Codable, Equatable {
     public private(set) var injuryHistory: [PlayerInjury]? = nil
     public private(set) var redshirtIDs: Set<String>? = nil
     public var redshirts: Set<String> { redshirtIDs ?? [] }
+    public private(set) var medicalRedshirtIDs: Set<String>? = nil
+    public var medicalRedshirts: Set<String> { medicalRedshirtIDs ?? [] }
+    public var allRedshirts: Set<String> { redshirts.union(medicalRedshirts) }
+    public func eligibleGames(for playerID:String) -> Int {
+        guard league.school(user)?.roster.contains(where: { $0.id == playerID }) == true,
+              !redshirts.contains(playerID) else { return 0 }
+        let injuries = (injuryHistory ?? []).filter { $0.playerID == playerID }
+        return games.filter { game in
+            game.involves(user) && game.winner != nil
+                && !injuries.contains { $0.injuredRound < game.round && game.round < $0.returnRound }
+        }.count
+    }
+    public func medicalRedshirtEligible(_ playerID:String) -> Bool {
+        guard injuriesAreEnabled, !redshirts.contains(playerID),
+              let player = league.school(user)?.roster.first(where: { $0.id == playerID }),
+              player.year != .senior else { return false }
+        return (injuryHistory ?? []).contains { injury in
+            injury.playerID == playerID && injury.schoolID == user && injury.type == .majorKnee
+                && injury.injuredRound <= 7 && injury.returnRound == 38
+        } && eligibleGames(for:playerID) <= 7
+    }
+    mutating func designateMedicalRedshirt(_ id:String) -> Bool {
+        guard medicalRedshirtEligible(id), !medicalRedshirts.contains(id) else { return false }
+        if medicalRedshirtIDs == nil { medicalRedshirtIDs = [] }
+        medicalRedshirtIDs?.insert(id)
+        return true
+    }
     public var canEditRedshirts: Bool {
         round == 1 && phase == .regular && current.allSatisfy { $0.winner == nil }
     }
@@ -64,7 +92,7 @@ public struct Season: Codable, Equatable {
     public func availableSchool(_ schoolID:String) -> School? {
         guard var school = league.school(schoolID) else { return nil }
         var unavailable = Set(activeInjuries(for:schoolID).map(\.playerID))
-        if schoolID == user { unavailable.formUnion(redshirts) }
+        if schoolID == user { unavailable.formUnion(allRedshirts) }
         school.roster.removeAll { unavailable.contains($0.id) }
         return school
     }
@@ -79,9 +107,14 @@ public struct Season: Codable, Equatable {
             let candidates = healthy.filter { player in healthy.filter { $0.position == player.position }.count > 1 }
             guard !candidates.isEmpty else { continue }
             let player = candidates[rng.int(0...(candidates.count-1))]
-            let types = InjuryType.allCases
-            let injury = PlayerInjury(playerID:player.id,schoolID:team.id,type:types[rng.int(0...(types.count-1))],
-                injuredRound:round,returnRound:round+1+rng.int(1...5))
+            let types: [InjuryType] = [.ankle,.knee,.wrist,.muscle]
+            let ordinaryType = types[rng.int(0...(types.count-1))]
+            let ordinaryReturn = round+1+rng.int(1...5)
+            // Keep the ordinary-injury RNG sequence stable; a small fraction
+            // of early injuries instead end the player's season.
+            let major = round <= 7 && rng.int(1...100) <= 10
+            let injury = PlayerInjury(playerID:player.id,schoolID:team.id,type:major ? .majorKnee : ordinaryType,
+                injuredRound:round,returnRound:major ? 38 : ordinaryReturn)
             if injuryHistory == nil { injuryHistory = [] }
             injuryHistory?.append(injury)
         }
@@ -362,13 +395,17 @@ extension Season {
                       !redshirts.contains(injury.playerID),
                       (1...lastRound).contains(injury.injuredRound),
                       injury.injuredRound < round || phase == .complete,
-                      (2...6).contains(injury.returnRound-injury.injuredRound) else { throw SaveValidationError.invalid }
+                      (injury.type == .majorKnee
+                       ? (1...7).contains(injury.injuredRound) && injury.returnRound == 38
+                       : (2...6).contains(injury.returnRound-injury.injuredRound)) else { throw SaveValidationError.invalid }
             }
             for team in league.schools {
                 let available = availableSchool(team.id)?.roster ?? []
                 guard Position.allCases.allSatisfy({ pos in available.contains { $0.position == pos } }) else { throw SaveValidationError.invalid }
             }
         }
+        guard medicalRedshirts.isDisjoint(with:redshirts),
+              medicalRedshirts.allSatisfy({ medicalRedshirtEligible($0) }) else { throw SaveValidationError.invalid }
         for g in games {
             guard g.home != g.away, schoolIDs.contains(g.home), schoolIDs.contains(g.away) else { throw SaveValidationError.invalid }
             switch (g.homeScore,g.awayScore) {

@@ -113,7 +113,7 @@ struct CampaignInjuryReport: View {
                     VStack(alignment:.leading,spacing:3) {
                         Text(player?.name ?? injury.playerID).font(.subheadline.bold())
                         Text("\(injury.type.rawValue) • Round \(injury.injuredRound)").font(.caption)
-                        Text(active ? "Out • Expected return round \(injury.returnRound)" : "Inactive / season ended")
+                        Text(active ? (injury.type == .majorKnee ? "Out for season" : "Out • Expected return round \(injury.returnRound)") : "Inactive / season ended")
                             .font(.caption2).foregroundStyle(active ? Color.orange : Color.secondary)
                     }.padding(6).frame(maxWidth:.infinity,alignment:.leading).background(.white.opacity(0.06),in:RoundedRectangle(cornerRadius:6))
                 }

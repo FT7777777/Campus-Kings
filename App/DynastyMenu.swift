@@ -331,7 +331,7 @@ struct DynastyMenu: View {
             HStack { Text("#\(p.number) \(p.name)").font(.subheadline.bold()); Spacer(); Text("OVR \(p.overall) / POT \(p.potential)").font(.caption) }
             Text("\(p.position.rawValue) • \(p.year.rawValue) • \(p.heightLabel)").font(.caption2)
             if d.isRedshirting(p.id) {
-                Label("Redshirt • Eligibility preserved",systemImage:"graduationcap.fill").font(.caption.bold()).foregroundStyle(.green)
+                Label(d.season.medicalRedshirts.contains(p.id) ? "Medical redshirt • Eligibility preserved" : "Redshirt • Eligibility preserved",systemImage:"graduationcap.fill").font(.caption.bold()).foregroundStyle(.green)
                 if d.canManageRedshirts {
                     Button("Cancel redshirt") { change { _ = $0.setRedshirt(p.id,enabled:false) } }.font(.caption2).buttonStyle(.bordered)
                 }
@@ -340,7 +340,13 @@ struct DynastyMenu: View {
             } else if p.year != .senior && d.canManageRedshirts {
                 Button("Redshirt this season") { change { _ = $0.setRedshirt(p.id,enabled:true) } }.font(.caption2).buttonStyle(.bordered)
             }
-            if let injury = d.season.injury(for:p.id) { Text("OUT • \(injury.type.rawValue) • Return round \(injury.returnRound)").font(.caption.bold()).foregroundStyle(.orange) }
+            if let injury = d.season.injury(for:p.id) {
+                Text(injury.type == .majorKnee ? "OUT FOR SEASON • " + injury.type.rawValue : "OUT • \(injury.type.rawValue) • Return round \(injury.returnRound)").font(.caption.bold()).foregroundStyle(.orange)
+            }
+            if d.canMedicalRedshirt(p.id) {
+                Text("\(d.season.eligibleGames(for:p.id)) eligible games • Medical redshirt available").font(.caption2).foregroundStyle(.orange)
+                Button("Grant medical redshirt") { change { _ = $0.medicalRedshirt(p.id) } }.font(.caption2).buttonStyle(.bordered)
+            }
             if p.year != .senior {
                 Text("Happiness \(d.happiness(p))% • " + (d.atRisk(p) ? "Transfer risk" : "Likely staying") + (d.school.starters.contains(where:{$0.id == p.id}) ? " • Projected starter" : " • Projected reserve")).font(.caption).foregroundStyle(d.atRisk(p) ? Color.orange : Color.green)
                 HStack { nilControls(p.id,d); Button("Meet (10 pts)") { change { _ = $0.meetPlayer(p.id) } }.disabled(d.points < 10 || d.market?.meetings.contains(p.id) == true).font(.caption2).buttonStyle(.bordered) }
@@ -374,6 +380,7 @@ struct DynastyMenu: View {
             Text("Missed: \(y.missed.isEmpty ? "None" : y.missed.joined(separator:", "))").font(.caption2)
             Text("Walk-ons: \(y.walkOns.count)").font(.caption2)
             if let players = y.redshirtedPlayers, !players.isEmpty { Text("Redshirted: \(players.joined(separator:", "))").font(.caption2).foregroundStyle(.green) }
+            if let players = y.medicalRedshirtedPlayers, !players.isEmpty { Text("Medical redshirts: \(players.joined(separator:", "))").font(.caption2).foregroundStyle(.orange) }
             if let rank = y.recruitingRank { Text("National signing class: #\(rank)").font(.caption.bold()).foregroundStyle(.orange) }
             if let review = y.coachReview { Text("Coach review: \(review.standing.rawValue) • Reputation \(review.reputation)").font(.caption2) }
             if let report = y.marketReport {

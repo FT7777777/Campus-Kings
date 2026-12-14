@@ -432,4 +432,45 @@ final class DynastyTests: XCTestCase {
         XCTAssertFalse(d.setRedshirt(id,enabled:false))
         XCTAssertEqual(d,try Dynasty.loadSave(JSONEncoder().encode(d)))
     }
+
+    func testMedicalRedshirtForEarlySeasonEndingInjury() throws {
+        var match: Dynasty?
+        var playerID: String?
+        // Find a genuine deterministic injury, rather than fabricating a save.
+        for seed in 1...160 {
+            var d = Dynasty(league:league,user:"NBR",seed:UInt64(seed),injuriesEnabled:true)
+            for _ in 0..<7 { d.advanceRound() }
+            if let player = d.school.roster.first(where: { d.canMedicalRedshirt($0.id) }) {
+                match = d; playerID = player.id; break
+            }
+        }
+        var d = try XCTUnwrap(match)
+        let id = try XCTUnwrap(playerID)
+        let player = try XCTUnwrap(d.school.roster.first { $0.id == id })
+        XCTAssertLessThanOrEqual(d.season.eligibleGames(for:id),7)
+        XCTAssertEqual(d.season.injury(for:id)?.type,.majorKnee)
+        let slots = d.availableOffers
+        XCTAssertTrue(d.medicalRedshirt(id))
+        XCTAssertFalse(d.medicalRedshirt(id))
+        XCTAssertEqual(d.availableOffers,slots)
+        XCTAssertFalse(d.season.availableSchool(d.school.id)!.roster.contains { $0.id == id })
+        XCTAssertEqual(d,try Dynasty.loadSave(JSONEncoder().encode(d)))
+        d.finishSeason()
+        XCTAssertTrue(d.advanceYear())
+        let returned = try XCTUnwrap(d.school.roster.first { $0.id == id })
+        XCTAssertEqual(returned.year,player.year)
+        XCTAssertTrue(d.hasUsedRedshirt(id))
+        XCTAssertFalse(d.setRedshirt(id,enabled:true))
+        XCTAssertTrue(d.history.last?.medicalRedshirtedPlayers?.contains(player.name) == true)
+        XCTAssertTrue(d.season.medicalRedshirts.isEmpty)
+        XCTAssertEqual(d,try Dynasty.loadSave(JSONEncoder().encode(d)))
+    }
+    func testMedicalRedshirtRejectsHealthyPlayers() {
+        var d = Dynasty(league:league,user:"NBR",seed:17,injuriesEnabled:true)
+        let player = d.school.roster[0]
+        XCTAssertFalse(d.canMedicalRedshirt(player.id))
+        XCTAssertFalse(d.medicalRedshirt(player.id))
+        XCTAssertFalse(d.medicalRedshirt("unknown"))
+        XCTAssertTrue(d.season.medicalRedshirts.isEmpty)
+    }
 }

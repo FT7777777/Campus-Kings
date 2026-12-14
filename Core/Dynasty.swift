@@ -98,6 +98,7 @@ public struct DynastyYear: Identifiable, Codable, Equatable {
     public var recruitingRank: Int? = nil
     public var coachReview: CoachReview? = nil
     public var redshirtedPlayers: [String]? = nil
+    public var medicalRedshirtedPlayers: [String]? = nil
     public var id: Int { year }
 }
 public struct Dynasty: Codable, Equatable {
@@ -113,7 +114,15 @@ public struct Dynasty: Codable, Equatable {
     public private(set) var assistants: [AssistantCoach]? = nil
     public private(set) var usedRedshirts: Set<String>? = nil
     public func hasUsedRedshirt(_ id:String) -> Bool { usedRedshirts?.contains(id) == true }
-    public func isRedshirting(_ id:String) -> Bool { season.redshirts.contains(id) }
+    public func isRedshirting(_ id:String) -> Bool { season.allRedshirts.contains(id) }
+    public func canMedicalRedshirt(_ id:String) -> Bool {
+        !needsCoachingJob && !hasUsedRedshirt(id) && !season.medicalRedshirts.contains(id)
+            && season.medicalRedshirtEligible(id)
+    }
+    @discardableResult public mutating func medicalRedshirt(_ id:String) -> Bool {
+        guard canMedicalRedshirt(id) else { return false }
+        return season.designateMedicalRedshirt(id)
+    }
     public var canManageRedshirts: Bool { !needsCoachingJob && season.canEditRedshirts }
     @discardableResult public mutating func setRedshirt(_ id:String,enabled:Bool) -> Bool {
         guard canManageRedshirts, !enabled || !hasUsedRedshirt(id) else { return false }
@@ -489,7 +498,7 @@ public struct Dynasty: Codable, Equatable {
         let old = school, user = season.user, records = season.records(), conferenceChamps = Set(season.conferenceChampions.values)
         var rng = DynastyRNG(state:seed &+ UInt64(year)), rosters: [String:[Prospect]] = [:]
         let developmentBonus = developmentStaffBonus
-        let redshirted = season.redshirts
+        let redshirted = season.allRedshirts
         for team in season.league.schools { rosters[team.id] = team.roster.filter { $0.year != .senior }.map { p in
             let gain = rng.int(1...5) + (team.id == user ? developmentBonus : 0)
             let headroom = max(0,p.potential-p.overall), growth = min(gain,headroom)
@@ -607,7 +616,7 @@ public struct Dynasty: Codable, Equatable {
             }
             assistants = staff
         }
-        history.append(DynastyYear(year:year,wins:r.wins,losses:r.losses,champion:champion,conferenceChampion:conferenceChamps.contains(user),prestige:newLeague.school(user)!.prestige,graduates:old.roster.filter{$0.year == .senior}.map(\.name),signed:signed,missed:missed,walkOns:walkOns,marketReport:market == nil ? nil : report,recruitingRank:lastRecruitingRank,coachReview:review,redshirtedPlayers:redshirted.isEmpty ? nil : old.roster.filter { redshirted.contains($0.id) }.map(\.name)))
+        history.append(DynastyYear(year:year,wins:r.wins,losses:r.losses,champion:champion,conferenceChampion:conferenceChamps.contains(user),prestige:newLeague.school(user)!.prestige,graduates:old.roster.filter{$0.year == .senior}.map(\.name),signed:signed,missed:missed,walkOns:walkOns,marketReport:market == nil ? nil : report,recruitingRank:lastRecruitingRank,coachReview:review,redshirtedPlayers:redshirted.isEmpty ? nil : old.roster.filter { redshirted.contains($0.id) }.map(\.name),medicalRedshirtedPlayers:season.medicalRedshirts.isEmpty ? nil : old.roster.filter { season.medicalRedshirts.contains($0.id) }.map(\.name)))
         year += 1; season = Season(league:newLeague,user:user,seed:seed &+ UInt64(year),injuriesEnabled:season.injuriesAreEnabled); recruits = Self.makeClass(league:newLeague,year:year,seed:seed,user:user); board = [:]; points = 100; market = nil; return true
     }
     private static func copy(_ p:Prospect,year:ClassYear,number:Int,growth:Int) -> Prospect {
@@ -649,7 +658,7 @@ extension Dynasty {
         let regions = Set(value.season.league.conferences)
         let rosterIDs = Set(value.season.league.schools.flatMap(\.roster).map(\.id))
         guard (value.usedRedshirts ?? []).isSubset(of:rosterIDs),
-              value.season.redshirts.isDisjoint(with:value.usedRedshirts ?? []), (2026...1_000_000).contains(value.year), (0...100).contains(value.points),
+              value.season.allRedshirts.isDisjoint(with:value.usedRedshirts ?? []), (2026...1_000_000).contains(value.year), (0...100).contains(value.points),
               value.recruits.count == value.recruitingClassSize, Set(value.recruits.map(\.id)).count == value.recruitingClassSize,
               value.recruits.allSatisfy({ (1...5).contains($0.stars) && (0...100).contains($0.difficulty) && schoolIDs.contains($0.rival) && regions.contains($0.region) }),
               value.board.values.allSatisfy({ effort in
