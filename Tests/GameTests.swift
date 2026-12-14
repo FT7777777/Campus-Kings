@@ -253,4 +253,47 @@ final class GameTests: XCTestCase {
         XCTAssertEqual(career.homeOffense,.balanced)
         XCTAssertEqual(career.homeDefense,.man)
     }
+
+    func testPickAndRollLifecycle() throws {
+        var g = Game(seed:17)
+        XCTAssertTrue(g.canCallScreen)
+        XCTAssertTrue(g.callScreen())
+        let screener = try XCTUnwrap(g.screeningPlayer)
+        XCTAssertTrue([3,4].contains(screener))
+        XCTAssertEqual(g.screenPhase,.approaching)
+        XCTAssertFalse(g.callScreen())
+        let start = g.players[screener].position
+        var planted = false
+        for _ in 0..<120 {
+            g.step(0.05)
+            if g.screenPhase == .planted { planted = true }
+            if g.screenPhase == .rolling { break }
+        }
+        XCTAssertTrue(planted)
+        XCTAssertEqual(g.screenPhase,.rolling)
+        XCTAssertNotEqual(g.players[screener].position,start)
+        XCTAssertTrue(g.canRollPass)
+        XCTAssertTrue(g.passToRoller())
+        XCTAssertNil(g.possession)
+        XCTAssertFalse(g.canRollPass)
+        XCTAssertFalse(g.callScreen())
+        for _ in 0..<35 { g.step(0.05) }
+        XCTAssertNil(g.screenPhase)
+        XCTAssertTrue(g.players.allSatisfy { (20...920).contains($0.position.x) && (20...480).contains($0.position.y) })
+    }
+    func testScreenCancelsOnShotOrFoulAndIsUnavailableInCareer() {
+        var g = Game()
+        XCTAssertTrue(g.callScreen())
+        g.shoot()
+        XCTAssertNil(g.screenPhase)
+        XCTAssertFalse(g.canCallScreen)
+        var foul = Game()
+        XCTAssertTrue(foul.callScreen())
+        foul.registerFoul(defender:5,shooter:0,shots:2)
+        XCTAssertNil(foul.screenPhase)
+        XCTAssertFalse(foul.canCallScreen)
+        var career = Game(lockedPlayer:0)
+        XCTAssertFalse(career.callScreen())
+        XCTAssertFalse(career.passToRoller())
+    }
 }

@@ -22,6 +22,8 @@ struct HUD: Equatable {
     var feedback = ""
     var canShoot = true, canPass = true, canDefend = false
     var careerStats = PlayerBox(), requestPass = false
+    var canCallScreen = false, canRollPass = false
+    var screenPhase: ScreenPhase? = nil
     var clock: String { String(format: "%d:%02d",seconds/60,seconds%60) }
     var period: String { half <= 2 ? "H\(half)" : "OT\(half-2)" }
 }
@@ -71,6 +73,7 @@ struct GameView: View {
                     if !model.leftHanded { joystick(size:compact ? 76 : 106); sprintControl } else { actionControls }
                     VStack(alignment:.leading,spacing:4) {
                         Text(model.hud.status).font(.caption.bold()).lineLimit(2)
+                        if let phase = model.hud.screenPhase { Text(phase.rawValue).font(.caption2.bold()).foregroundStyle(.purple) }
                         if lockedPlayer != nil { Text("PTS \(model.hud.careerStats.points)  REB \(model.hud.careerStats.rebounds)  AST \(model.hud.careerStats.assists)  STL \(model.hud.careerStats.steals)").font(.system(size:10,design:.monospaced)).foregroundStyle(.orange) }; Text("FG \(model.hud.makes)/\(model.hud.attempts)  FT \(model.hud.ftMade)/\(model.hud.ftAttempts)  TO \(model.hud.turnovers)").font(.system(size:10,design:.monospaced)).foregroundStyle(.secondary)
                         Text("FOULS \(model.hud.homeFouls)–\(model.hud.awayFouls)   ENERGY \(model.hud.stamina)%").font(.system(size:10,design:.monospaced)).foregroundStyle(.secondary)
                         if let meter = model.hud.meter {
@@ -105,7 +108,14 @@ struct GameView: View {
                             shootControl
                         }
                         HStack(spacing:6) {
-                            action("SWITCH",color:.gray,enabled:model.hud.canDefend && lockedPlayer == nil) { model.court.switchPlayer() }
+                            if lockedPlayer == nil && model.hud.offense {
+                                action(model.hud.canRollPass ? "ROLL PASS" : "SCREEN",color:.purple,enabled:model.hud.canCallScreen || model.hud.canRollPass) {
+                                    if model.hud.canRollPass { model.court.passToRoller() }
+                                    else { model.court.callScreen() }
+                                }
+                            } else {
+                                action("SWITCH",color:.gray,enabled:model.hud.canDefend && lockedPlayer == nil) { model.court.switchPlayer() }
+                            }
                             action("STEAL",color:.red,enabled:model.hud.canDefend) { model.court.defend() }
                         }
                     }

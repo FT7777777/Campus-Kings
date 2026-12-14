@@ -133,11 +133,13 @@ final class CourtScene: SKScene {
         lastPresentation = presentation
         if game.finished { audio.stopCrowd() }
         let offense = game.possession.map { game.players[$0].team == .home } ?? lastHUD.offense
-        let hud = HUD(home:game.homeScore,away:game.awayScore,half:game.half,seconds:Int(ceil(game.gameClock)),shot:Int(ceil(game.shotClock)),makes:game.makes,attempts:game.attempts,turnovers:game.turnovers,status:game.status + (p.name.isEmpty ? "" : " • " + p.name),offense:offense,finished:game.finished,paused:pausedMatch, stamina:Int(p.stamina*100),homeFouls:game.homeFouls,awayFouls:game.awayFouls,freeThrows:game.freeThrowsRemaining,ftMade:game.freeThrowsMade,ftAttempts:game.freeThrowsAttempted,steals:game.steals,meter:game.shotMeter,feedback:game.lastShotFeedback,canShoot:game.canShoot,canPass:game.canPass,canDefend:game.freeThrowsRemaining == 0 && game.possession.map {game.players[$0].team == .away} == true, careerStats:careerStats, requestPass:game.isPlayerLocked && game.possession != game.selected)
+        let hud = HUD(home:game.homeScore,away:game.awayScore,half:game.half,seconds:Int(ceil(game.gameClock)),shot:Int(ceil(game.shotClock)),makes:game.makes,attempts:game.attempts,turnovers:game.turnovers,status:game.status + (p.name.isEmpty ? "" : " • " + p.name),offense:offense,finished:game.finished,paused:pausedMatch, stamina:Int(p.stamina*100),homeFouls:game.homeFouls,awayFouls:game.awayFouls,freeThrows:game.freeThrowsRemaining,ftMade:game.freeThrowsMade,ftAttempts:game.freeThrowsAttempted,steals:game.steals,meter:game.shotMeter,feedback:game.lastShotFeedback,canShoot:game.canShoot,canPass:game.canPass,canDefend:game.freeThrowsRemaining == 0 && game.possession.map {game.players[$0].team == .away} == true, careerStats:careerStats, requestPass:game.isPlayerLocked && game.possession != game.selected, canCallScreen:game.canCallScreen, canRollPass:game.canRollPass, screenPhase:game.screenPhase)
         if hud != lastHUD { lastHUD = hud; onHUD?(hud) }
     }
     func setInput(_ value:Vec) { if !pausedMatch && !game.finished {game.input = value} }
     func pass() { if !pausedMatch {game.pass(); render()} }
+    func callScreen() { if !pausedMatch { _ = game.callScreen(); render() } }
+    func passToRoller() { if !pausedMatch { _ = game.passToRoller(); render() } }
     func beginShot() { if !pausedMatch { game.beginShot(); render() } }
     func releaseShot() { if !pausedMatch { game.releaseShot(); render() } }
     func setSprint(_ value:Bool) { game.sprinting = value && !pausedMatch && !game.finished }

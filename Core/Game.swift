@@ -41,6 +41,9 @@ public enum OffensivePlaybook: String, CaseIterable, Codable {
 public enum DefensivePlaybook: String, CaseIterable, Codable {
     case man = "Man-to-man", zone = "2-3 zone", pressure = "Ball pressure"
 }
+public enum ScreenPhase: String, Equatable {
+    case approaching = "Setting screen", planted = "Screen set", rolling = "Rolling to basket"
+}
 public struct Game {
     public static let width = 940.0, height = 500.0
     public private(set) var players: [Player] = []
@@ -62,6 +65,62 @@ public struct Game {
     public var automaticHomeRotations = true
     public private(set) var homeOffense: OffensivePlaybook = .balanced
     public private(set) var homeDefense: DefensivePlaybook = .man
+    private struct ScreenAction {
+        let handler: Int, screener: Int, target: Vec
+        var phase: ScreenPhase = .approaching
+        var elapsed = 0.0
+    }
+    private var screen: ScreenAction?
+    public var screenPhase: ScreenPhase? { screen?.phase }
+    public var screeningPlayer: Int? { screen?.screener }
+    public var canCallScreen: Bool {
+        guard lockedPlayer == nil, screen == nil, canPass, shotClock > 4, gameClock > 4,
+              let p = possession else { return false }
+        return players[p].team == .home && players[p].position.x < 810
+    }
+    public var canRollPass: Bool {
+        guard canPass, let screen, screen.phase == .rolling else { return false }
+        return possession == screen.handler
+    }
+    @discardableResult public mutating func callScreen() -> Bool {
+        guard canCallScreen, let handler = possession else { return false }
+        let point = players[handler].position
+        let bigs = [3,4].filter { $0 != handler && players[$0].fouls < 5 }
+        guard let screener = bigs.min(by: {
+            players[$0].position.distance(point) < players[$1].position.distance(point)
+        }) else { return false }
+        let side = players[screener].position.y >= point.y ? 1.0 : -1.0
+        screen = ScreenAction(handler:handler,screener:screener,target:(point+Vec(52,side*26)).bounded())
+        substitutionWindow = false
+        status = ScreenPhase.approaching.rawValue
+        return true
+    }
+    @discardableResult public mutating func passToRoller() -> Bool {
+        guard canRollPass, let screen else { return false }
+        startPass(screen.handler,screen.screener)
+        return true
+    }
+    private mutating func advanceScreen(_ dt:Double) {
+        guard var action = screen else { return }
+        guard offenseTeam == .home, freeThrowShooter == nil, !finished,
+              possession == action.handler || (action.phase == .rolling && pendingPasser == action.handler && flight != nil) else {
+            screen = nil; return
+        }
+        action.elapsed += dt
+        switch action.phase {
+        case .approaching:
+            if players[action.screener].position.distance(action.target) < 24 {
+                action.phase = .planted; action.elapsed = 0; status = action.phase.rawValue
+            } else if action.elapsed > 3.5 { screen = nil; status = "Screen expired"; return }
+        case .planted:
+            if action.elapsed >= 0.8 {
+                action.phase = .rolling; action.elapsed = 0; status = action.phase.rawValue
+            }
+        case .rolling:
+            if action.elapsed >= 3 { screen = nil; return }
+        }
+        screen = action
+    }
     @discardableResult public mutating func setPlaybook(offense:OffensivePlaybook,defense:DefensivePlaybook) -> Bool {
         guard !finished, lockedPlayer == nil else { return false }
         homeOffense = offense; homeDefense = defense
@@ -297,6 +356,7 @@ public struct Game {
         return (mark+towardHoop*spacing).bounded()
     }
     private mutating func restartPossession(_ team: Team) {
+        screen = nil
         let start = team.rawValue*5
         for t in Team.allCases { let f = formation(t,attacking:t == team); for i in 0..<5 { players[t.rawValue*5+i].position = f[i] } }
         offenseTeam = team; shotMeter = nil; freeThrowShooter = nil; freeThrowsRemaining = 0; sprinting = false; passCooldown = 0; possession = start; ball = players[start].position; selected = lockedPlayer ?? 0; flight = nil; lastPasser = nil; assistReceiver = nil; pendingPasser = nil; assistTime = 0; shotClock = 30; aiTimer = 0; input = .zero
@@ -306,6 +366,7 @@ public struct Game {
         status = "\(teamName(team)) ball"
     }
     private mutating func changePossession(_ id: Int, message: String) {
+        screen = nil
         substitutionWindow = false
         let oldTeam = offenseTeam
         offenseTeam = players[id].team
@@ -335,6 +396,7 @@ public struct Game {
         startPass(p,target.id)
     }
     private mutating func startPass(_ from:Int,_ to:Int) {
+        if screen?.phase != .rolling || screen?.screener != to { screen = nil }
         substitutionWindow = false
         pendingPasser = from; lastPasser = nil; assistReceiver = nil; assistTime = 0
         let a = players[from].position, b = players[to].position
@@ -362,6 +424,7 @@ public struct Game {
         return players.filter {$0.team != player.team}.map { max(0,1-$0.position.distance(player.position)/80) * (0.65 + $0.defense*0.35/0.65) }.max().map { min(1,$0) } ?? 0
     }
     private mutating func startShot(_ p:Int,timing:Double = 0.65) {
+        screen = nil
         substitutionWindow = false
         let player = players[p], hoop = player.team.hoop, distance = player.position.distance(hoop)
         let contest = pressure(p)
@@ -381,6 +444,7 @@ public struct Game {
         players.filter {$0.team != players[id].team}.min { $0.position.distance(players[id].position) < $1.position.distance(players[id].position) }?.id
     }
     mutating func registerFoul(defender:Int,shooter:Int,shots:Int) {
+        screen = nil
         substitutionWindow = false
         players[defender].fouls += 1; playerStats[defender].fouls += 1
         if players[defender].team == .home { homeFouls += 1 } else { awayFouls += 1 }
@@ -436,11 +500,12 @@ public struct Game {
         if gameClock <= 0 && flight == nil {
             if half == 1 { half = 2; homeFouls = 0; awayFouls = 0; for i in players.indices { players[i].stamina = min(1,players[i].stamina+0.35) }; gameClock = halfLength; restartPossession(.away); status = "Second half" }
             else if homeScore == awayScore { half += 1; gameClock = min(60,halfLength); restartPossession(half%2 == 0 ? .away : .home); status = "Overtime" }
-            else { finished = true; status = homeScore > awayScore ? "\(homeName) wins!" : "\(awayName) wins!" }; return
+            else { screen = nil; finished = true; status = homeScore > awayScore ? "\(homeName) wins!" : "\(awayName) wins!" }; return
         }
         let offense = offenseTeam
         shotClock = max(0,shotClock-dt)
         if shotClock <= 0 && flight == nil { if offense == .home {turnovers += 1}; if let p = possession { playerStats[p].turnovers += 1 }; restartPossession(offense.other); status = "Shot clock violation"; return }
+        advanceScreen(dt)
         let direction = input.length > 1 ? input.unit : input
         let running = sprinting && direction.length > 0.2 && players[selected].stamina > 0.25
         players[selected].position = (players[selected].position+direction*players[selected].speed*dt*(0.72+0.28*players[selected].stamina)*(running ? 1.32 : 1)).bounded()
@@ -456,12 +521,27 @@ public struct Game {
                 let hoop = team.hoop, target = Vec(hoop.x+(team == .away ? 1 : -1)*(110+Double(id%5)*8), 250 + sin(aiTimer*1.4)*90)
                 move(id,toward:target,dt:dt,scale:0.72)
             } else if team == offense {
+                if let action = screen, id == action.screener {
+                    switch action.phase {
+                    case .approaching: move(id,toward:action.target,dt:dt,scale:0.95)
+                    case .planted: move(id,toward:action.target,dt:dt,scale:0.35)
+                    case .rolling:
+                        let lane = Vec(Team.home.hoop.x-56,250+(action.target.y > 250 ? 42 : -42))
+                        move(id,toward:lane,dt:dt,scale:0.95)
+                    }
+                    continue
+                }
                 let f = formation(team,attacking:true)[id%5]
                 let shift = possession.map { (players[$0].position.x - (team == .home ? 455 : 485))*0.20 } ?? 0
                 move(id,toward:Vec(f.x+shift,f.y+sin(aiTimer+Double(id))*16),dt:dt,scale:0.57)
             } else {
                 if let target = defensiveTarget(for:id) {
-                    let scale = team == .home && homeDefense == .pressure ? 0.83 : 0.67
+                    var scale = team == .home && homeDefense == .pressure ? 0.83 : 0.67
+                    if let action = screen, action.phase == .planted, team == .away,
+                       id%5 == action.handler%5,
+                       players[id].position.distance(players[action.screener].position) < 65 {
+                        scale *= 0.35
+                    }
                     move(id,toward:target,dt:dt,scale:scale)
                 }
             }
