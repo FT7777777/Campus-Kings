@@ -128,4 +128,42 @@ final class DynastyTests: XCTestCase {
         XCTAssertNil(effort.visitBonus)
         XCTAssertEqual(effort.contact,20)
     }
+
+    func testRecruitingCompetitionGrowsAndIsDeterministic() throws {
+        var d = Dynasty(league:league,user:"NBR",seed:17)
+        let recruit = try XCTUnwrap(d.recruits.first { $0.stars == 1 })
+        let starting = d.rivalInterest(recruit)
+        XCTAssertGreaterThanOrEqual(d.signingTarget(recruit),recruit.difficulty)
+        for _ in 0..<12 { d.advanceRound() }
+        XCTAssertGreaterThan(d.rivalInterest(recruit),starting)
+        XCTAssertLessThanOrEqual(d.rivalInterest(recruit),95)
+        let loaded = try Dynasty.loadSave(JSONEncoder().encode(d))
+        XCTAssertEqual(loaded.rivalInterest(recruit),d.rivalInterest(recruit))
+    }
+    func testEarlyCommitmentReservesScholarshipAndSigns() throws {
+        var d = Dynasty(league:league,user:"NBR",seed:17)
+        let recruit = try XCTUnwrap(d.recruits.first { $0.stars == 1 })
+        XCTAssertTrue(d.scout(recruit.id))
+        XCTAssertTrue(d.offer(recruit.id))
+        let available = d.availableOffers
+        for _ in 0..<4 { XCTAssertTrue(d.contact(recruit.id)) }
+        d.advanceRound()
+        for _ in 0..<5 { XCTAssertTrue(d.contact(recruit.id)) }
+        d.advanceRound()
+        XCTAssertTrue(d.contact(recruit.id))
+        while d.season.round <= 8 { d.advanceRound() }
+        XCTAssertEqual(d.effort(recruit.id).committedRound,8)
+        XCTAssertEqual(d.earlyCommitmentCount,1)
+        XCTAssertEqual(d.availableOffers,available)
+        d.withdraw(recruit.id)
+        XCTAssertTrue(d.effort(recruit.id).offered)
+        XCTAssertFalse(d.contact(recruit.id))
+        XCTAssertFalse(d.scheduleVisit(recruit.id))
+        XCTAssertEqual(d,try Dynasty.loadSave(JSONEncoder().encode(d)))
+        d.finishSeason()
+        XCTAssertTrue(d.advanceYear())
+        XCTAssertTrue(d.school.roster.contains { $0.id == recruit.id })
+        XCTAssertTrue(d.history.last?.signed.contains(recruit.player.name) == true)
+        XCTAssertEqual(d.earlyCommitmentCount,0)
+    }
 }

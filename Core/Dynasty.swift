@@ -16,6 +16,7 @@ public struct RecruitingEffort: Codable, Equatable {
     public var scouted = false, offered = false, contact = 0
     public var visitRound: Int? = nil
     public var visitBonus: Int? = nil
+    public var committedRound: Int? = nil
 }
 public struct PortalPlayer: Identifiable, Codable, Equatable {
     public let player: Prospect, source: String, targetInterest: Int
@@ -54,12 +55,41 @@ public struct Dynasty: Codable, Equatable {
         let regionBonus = recruit.region == school.conference ? 12 : 0
         return min(100, max(0, 15 + school.prestige*7 + regionBonus + effort(recruit.id).contact/2 + nilPledge(recruit.id)/2 - recruit.stars*5 + (effort(recruit.id).visitBonus ?? 0)))
     }
+    /// A deterministic competing program grows its recruiting effort over the season.
+    public func rivalInterest(_ recruit: Recruit) -> Int {
+        let regionalFit = season.league.school(recruit.rival)?.conference == recruit.region ? 4 : 0
+        let elapsed = min(26,max(0,season.round-1))
+        return min(95,max(0,recruit.difficulty-12+elapsed/2+regionalFit))
+    }
+    public func signingTarget(_ recruit: Recruit) -> Int {
+        max(recruit.difficulty,rivalInterest(recruit))
+    }
+    public var earlyCommitmentCount: Int {
+        board.values.filter { $0.committedRound != nil }.count
+    }
+    private mutating func resolveEarlyCommitments(round:Int) {
+        guard (8...26).contains(round) else { return }
+        let returning = school.roster.filter { $0.year != .senior }
+        var projected = returning + recruits.filter { effort($0.id).committedRound != nil }.map(\.player)
+        for recruit in recruits {
+            let e = effort(recruit.id)
+            guard e.offered, e.scouted, e.committedRound == nil,
+                  e.visitRound == nil || e.visitBonus != nil,
+                  interest(recruit) >= max(85,min(100,signingTarget(recruit)+8)) else { continue }
+            let missing = Position.allCases.filter { pos in
+                pos != recruit.player.position && !projected.contains(where: { $0.position == pos })
+            }.count
+            guard projected.count+1+missing <= 13 else { continue }
+            board[recruit.id]?.committedRound = round
+            projected.append(recruit.player)
+        }
+    }
     public static let campusVisitCost = 30
     public static let campusVisitCapacity = 3
     public func nextVisitRound(for id:String) -> Int? {
         let effort = effort(id)
         guard season.phase == .regular, effort.scouted, effort.offered,
-              effort.visitRound == nil, effort.visitBonus == nil, points >= Self.campusVisitCost else { return nil }
+              effort.committedRound == nil, effort.visitRound == nil, effort.visitBonus == nil, points >= Self.campusVisitCost else { return nil }
         let occupied = board.values.compactMap(\.visitRound).reduce(into:[Int:Int]()) { $0[$1,default:0] += 1 }
         return season.games.first { game in
             game.phase == .regular && game.round >= season.round && game.home == season.user
@@ -153,7 +183,7 @@ public struct Dynasty: Codable, Equatable {
         points -= 10; board[id,default:RecruitingEffort()].scouted = true; return true
     }
     @discardableResult public mutating func contact(_ id: String) -> Bool {
-        guard points >= 20, recruits.contains(where: {$0.id == id}), effort(id).contact < 200 else { return false }
+        guard points >= 20, recruits.contains(where: {$0.id == id}), effort(id).committedRound == nil, effort(id).contact < 200 else { return false }
         points -= 20; board[id,default:RecruitingEffort()].contact += 20; return true
     }
     @discardableResult public mutating func offer(_ id: String) -> Bool {
@@ -161,7 +191,7 @@ public struct Dynasty: Codable, Equatable {
         board[id,default:RecruitingEffort()].offered = true; return true
     }
     public mutating func withdraw(_ id: String) {
-        if board[id] != nil {
+        if board[id] != nil && effort(id).committedRound == nil {
             board[id]?.offered = false
             if board[id]?.visitBonus == nil { board[id]?.visitRound = nil }
         }
@@ -172,6 +202,7 @@ public struct Dynasty: Codable, Equatable {
         let completedRound = season.round
         season.simulateRound(depthCharts:depthCharts)
         resolveVisits(round:completedRound)
+        resolveEarlyCommitments(round:completedRound)
         points = 100
     }
     public mutating func finishSeason(depthCharts: [String:[String:String]] = [:]) { while season.phase != .complete { advanceRound(depthCharts:depthCharts) } }
@@ -194,6 +225,12 @@ public struct Dynasty: Codable, Equatable {
             let number = (0...55).first { !used.contains($0) && $0%10 <= 5 }!
             rosters[team,default:[]].append(Self.copy(p,year:year,number:number,growth:0))
         }
+        // Honor early commitments before allocating remaining scholarships to transfers.
+        for recruit in recruits where effort(recruit.id).committedRound != nil && effort(recruit.id).offered {
+            if canAdd(recruit.player,rosters[user]!,limit:13) {
+                add(recruit.player,user); signed.append(recruit.player.name); claimed.insert(recruit.id)
+            } else { missed.append(recruit.player.name) }
+        }
         var report = OffseasonReport(); report.nilSpent = nilSpent
         if let m = market, m.opened {
             for p in old.roster where p.year != .senior {
@@ -211,8 +248,8 @@ public struct Dynasty: Codable, Equatable {
                 } else { report.missed.append(candidate.player.name) }
             }
         }
-        for r in recruits where effort(r.id).offered {
-            if interest(r) >= r.difficulty && canAdd(r.player,rosters[user]!,limit:13) {
+        for r in recruits where effort(r.id).offered && effort(r.id).committedRound == nil {
+            if interest(r) >= signingTarget(r) && canAdd(r.player,rosters[user]!,limit:13) {
                 add(r.player,user); signed.append(r.player.name); claimed.insert(r.id)
             } else { missed.append(r.player.name) }
         }
@@ -294,6 +331,7 @@ extension Dynasty {
                   (0...200).contains(effort.contact)
                     && (effort.visitRound.map { (1...26).contains($0) } ?? true)
                     && (effort.visitBonus.map { (6...24).contains($0) && effort.visitRound != nil && effort.scouted } ?? true)
+                    && (effort.committedRound.map { (8...26).contains($0) && $0 < value.season.round && effort.offered && effort.scouted } ?? true)
               }),
               value.market?.pledges.values.allSatisfy({ (0...60).contains($0) && $0 % 10 == 0 }) ?? true,
               value.nilSpent <= value.nilBudget else { throw SaveValidationError.invalid }
