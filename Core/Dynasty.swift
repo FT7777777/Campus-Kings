@@ -30,15 +30,23 @@ public struct RosterMarket: Codable, Equatable {
     public var opened = false, candidates: [PortalPlayer] = [], offers: Set<String> = []
     public var pledges: [String:Int] = [:], meetings: Set<String> = []
 }
+public struct SigningClass: Identifiable, Codable, Equatable {
+    public let id: String
+    public let signings: Int, fiveStars: Int, fourStars: Int, threeStars: Int, totalStars: Int, score: Int
+    public var averageStars: Double { signings == 0 ? 0 : Double(totalStars)/Double(signings) }
+}
 public struct DynastyYear: Identifiable, Codable, Equatable {
     public let year: Int, wins: Int, losses: Int, champion: String, conferenceChampion: Bool, prestige: Int
     public let graduates: [String], signed: [String], missed: [String], walkOns: [String]
     public var marketReport: OffseasonReport? = nil
+    public var recruitingRank: Int? = nil
     public var id: Int { year }
 }
 public struct Dynasty: Codable, Equatable {
     public private(set) var year = 2026, season: Season, recruits: [Recruit], board: [String:RecruitingEffort] = [:], points = 100, history: [DynastyYear] = []
     public private(set) var market: RosterMarket? = nil
+    public private(set) var pipelines: [String:Int]? = nil
+    public private(set) var lastSigningClasses: [SigningClass]? = nil
     public let seed: UInt64
     public var school: School { season.league.school(season.user)! }
     public var recruitingClassSize: Int { season.league.schools.count * 6 }
@@ -53,7 +61,15 @@ public struct Dynasty: Codable, Equatable {
     public func effort(_ id: String) -> RecruitingEffort { board[id] ?? RecruitingEffort() }
     public func interest(_ recruit: Recruit) -> Int {
         let regionBonus = recruit.region == school.conference ? 12 : 0
-        return min(100, max(0, 15 + school.prestige*7 + regionBonus + effort(recruit.id).contact/2 + nilPledge(recruit.id)/2 - recruit.stars*5 + (effort(recruit.id).visitBonus ?? 0)))
+        let contactBonus = effort(recruit.id).contact/2
+        let visitBonus = effort(recruit.id).visitBonus ?? 0
+        let base = 15 + school.prestige*7 + regionBonus - recruit.stars*5
+        return min(100,max(0,base + contactBonus + nilPledge(recruit.id)/2 + visitBonus + pipelineBonus(for:recruit.region)))
+    }
+    public func pipelineLevel(for region:String) -> Int { pipelines?[region] ?? 0 }
+    public func pipelineBonus(for region:String) -> Int { pipelineLevel(for:region)*2 }
+    public var lastRecruitingRank: Int? {
+        lastSigningClasses?.firstIndex(where: { $0.id == season.user }).map { $0+1 }
     }
     /// A deterministic competing program grows its recruiting effort over the season.
     public func rivalInterest(_ recruit: Recruit) -> Int {
@@ -271,6 +287,34 @@ public struct Dynasty: Codable, Equatable {
             }
             if let best { add(r.player,best.id) }
         }
+        // Rank actual incoming high-school signings; transfers and walk-ons
+        // are deliberately excluded. Snapshot before resetting the class.
+        let recruitByID = Dictionary(uniqueKeysWithValues:recruits.map { ($0.id,$0) })
+        var classes:[SigningClass] = []
+        var newPipelines = (pipelines ?? [:]).mapValues { max(0,$0-1) }.filter { $0.value > 0 }
+        for team in season.league.schools {
+            let incoming = (rosters[team.id] ?? []).compactMap { recruitByID[$0.id] }
+            let totalStars = incoming.reduce(0) { $0+$1.stars }
+            let score = incoming.reduce(0) { $0 + $1.stars*$1.stars*10 + $1.player.overall }
+            classes.append(SigningClass(id:team.id,signings:incoming.count,
+                fiveStars:incoming.filter { $0.stars == 5 }.count,
+                fourStars:incoming.filter { $0.stars == 4 }.count,
+                threeStars:incoming.filter { $0.stars == 3 }.count,
+                totalStars:totalStars,score:score))
+            if team.id == user {
+                for recruit in incoming {
+                    newPipelines[recruit.region] = min(5,newPipelines[recruit.region,default:0]+2)
+                }
+            }
+        }
+        classes.sort { a,b in
+            if a.score != b.score { return a.score > b.score }
+            if a.fiveStars != b.fiveStars { return a.fiveStars > b.fiveStars }
+            if a.totalStars != b.totalStars { return a.totalStars > b.totalStars }
+            return a.id < b.id
+        }
+        lastSigningClasses = classes
+        pipelines = newPipelines
         for t in season.league.schools {
             while rosters[t.id]!.count < 12 || Position.allCases.contains(where: { pos in !rosters[t.id]!.contains(where: {$0.position == pos}) }) {
                 let pos = Position.allCases.min { a,b in rosters[t.id]!.filter{$0.position == a}.count < rosters[t.id]!.filter{$0.position == b}.count }!
@@ -284,7 +328,7 @@ public struct Dynasty: Codable, Equatable {
             return School(id:t.id,name:t.name,mascot:t.mascot,abbreviation:t.abbreviation,conference:t.conference,primary:t.primary,secondary:t.secondary,prestige:min(5,max(1,t.prestige+change)),roster:rosters[t.id]!)
         })
         let r = records[user]!
-        history.append(DynastyYear(year:year,wins:r.wins,losses:r.losses,champion:champion,conferenceChampion:conferenceChamps.contains(user),prestige:newLeague.school(user)!.prestige,graduates:old.roster.filter{$0.year == .senior}.map(\.name),signed:signed,missed:missed,walkOns:walkOns,marketReport:market == nil ? nil : report))
+        history.append(DynastyYear(year:year,wins:r.wins,losses:r.losses,champion:champion,conferenceChampion:conferenceChamps.contains(user),prestige:newLeague.school(user)!.prestige,graduates:old.roster.filter{$0.year == .senior}.map(\.name),signed:signed,missed:missed,walkOns:walkOns,marketReport:market == nil ? nil : report,recruitingRank:lastRecruitingRank))
         year += 1; season = Season(league:newLeague,user:user,seed:seed &+ UInt64(year)); recruits = Self.makeClass(league:newLeague,year:year,seed:seed,user:user); board = [:]; points = 100; market = nil; return true
     }
     private static func copy(_ p:Prospect,year:ClassYear,number:Int,growth:Int) -> Prospect {
@@ -334,6 +378,17 @@ extension Dynasty {
                     && (effort.committedRound.map { (8...26).contains($0) && $0 < value.season.round && effort.offered && effort.scouted } ?? true)
               }),
               value.market?.pledges.values.allSatisfy({ (0...60).contains($0) && $0 % 10 == 0 }) ?? true,
+              value.pipelines?.allSatisfy({ regions.contains($0.key) && (1...5).contains($0.value) }) ?? true,
+              value.lastSigningClasses.map({ classes in
+                  classes.count == schoolIDs.count && Set(classes.map(\.id)) == schoolIDs
+                  && classes.allSatisfy { row in
+                      (0...13).contains(row.signings) && (0...row.signings).contains(row.fiveStars)
+                      && (0...row.signings-row.fiveStars).contains(row.fourStars)
+                      && (0...row.signings-row.fiveStars-row.fourStars).contains(row.threeStars)
+                      && (row.signings...row.signings*5).contains(row.totalStars)
+                      && row.score >= 0
+                  }
+              }) ?? true,
               value.nilSpent <= value.nilBudget else { throw SaveValidationError.invalid }
         return value
     }

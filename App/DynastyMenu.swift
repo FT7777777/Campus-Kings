@@ -76,7 +76,7 @@ struct DynastyMenu: View {
                 Button("Delete dynasty",role:.destructive) { reset = true }.font(.caption)
             }.frame(maxWidth:.infinity,alignment:.leading).padding(.vertical,8) }.frame(width:geo.size.width*0.31)
             VStack(alignment:.leading,spacing:6) {
-                Picker("Section",selection:$tab) { Text("Schedule").tag(0); Text("Recruit").tag(1); Text("Roster").tag(2); Text("History").tag(3); Text("Top 25").tag(4); Text("Portal / NIL").tag(5) }.pickerStyle(.menu)
+                Picker("Section",selection:$tab) { Text("Schedule").tag(0); Text("Recruit").tag(1); Text("Roster").tag(2); Text("History").tag(3); Text("Top 25").tag(4); Text("Portal / NIL").tag(5); Text("Signing classes").tag(6) }.pickerStyle(.menu)
                 if tab == 1 { recruitingHeader(d) }
                 if tab == 5 { portalHeader(d) }
                 ScrollView { LazyVStack(alignment:.leading,spacing:5) {
@@ -86,11 +86,37 @@ struct DynastyMenu: View {
                     else if tab == 1 { ForEach(d.recruits.filter { (position == "All" || $0.player.position.rawValue == position) && (!targetsOnly || d.board[$0.id] != nil) && $0.stars >= minimumStars && (recruitQuery.isEmpty || $0.player.name.localizedCaseInsensitiveContains(recruitQuery) || $0.region.localizedCaseInsensitiveContains(recruitQuery)) }) { r in recruitRow(r,d) } }
                     else if tab == 2 { ForEach(d.school.roster) { p in rosterRow(p,d) } }
                     else if tab == 5 { ForEach(d.market?.candidates ?? []) { p in portalRow(p,d) } }
+                    else if tab == 6 {
+                        signingClasses(d)
+                    }
                     else if tab == 3 { if d.history.isEmpty { Text("Complete your first offseason to see career history.").font(.caption) }; ForEach(d.history.reversed()) { y in historyRow(y,d) } }
                     else { ForEach(Array(d.season.rankings().prefix(25).enumerated()),id:\.offset) { pair in HStack { Text("\(pair.offset+1)."); Text(d.season.league.school(pair.element.id)?.name ?? pair.element.id); Spacer(); Text("\(pair.element.wins)–\(pair.element.losses)") }.font(.caption).padding(6) } }
                 } }
             }.padding(.vertical,8).frame(maxWidth:.infinity)
         }.padding(.horizontal,12) }
+    }
+    @ViewBuilder private func signingClasses(_ d:Dynasty) -> some View {
+        if let classes = d.lastSigningClasses {
+            Text("Previous offseason • National signing class rankings").font(.headline)
+            if let rank = d.lastRecruitingRank {
+                Text("Your program: #\(rank) of \(classes.count)").font(.subheadline.bold()).foregroundStyle(.orange)
+            }
+            Text("Based on actual freshman signings, weighted by stars and overall. Transfers and walk-ons excluded.").font(.caption2).foregroundStyle(.secondary)
+            ForEach(Array(classes.enumerated()),id:\.element.id) { entry in
+                let row = entry.element
+                VStack(alignment:.leading,spacing:3) {
+                    HStack {
+                        Text("#\(entry.offset+1)").font(.caption.monospacedDigit())
+                        Text(d.season.league.school(row.id)?.name ?? row.id).font(.subheadline.bold())
+                        Spacer()
+                        Text("\(row.score) pts").font(.caption.monospacedDigit())
+                    }
+                    Text("\(row.signings) signed • \(row.fiveStars) five-star • \(row.fourStars) four-star • \(row.threeStars) three-star").font(.caption2)
+                }.padding(6).background(row.id == d.season.user ? Color.orange.opacity(0.15) : Color.white.opacity(0.06),in:RoundedRectangle(cornerRadius:6))
+            }
+        } else {
+            Text("Complete an offseason to see national recruiting class rankings.").font(.caption)
+        }
     }
     private func recruitingHeader(_ d:Dynasty) -> some View {
         VStack(alignment:.leading,spacing:4) {
@@ -101,6 +127,10 @@ struct DynastyMenu: View {
                 Picker("Minimum stars",selection:$minimumStars) { ForEach(1...5,id:\.self) { Text("\($0)+★").tag($0) } }.pickerStyle(.menu)
             }
             Text("\(d.recruits.count) national recruits • \(d.earlyCommitmentCount) early commitments").font(.caption2).foregroundStyle(.secondary)
+            if let pipelines = d.pipelines, !pipelines.isEmpty {
+                Text("Pipelines: " + pipelines.keys.sorted().map { "\($0) L\(pipelines[$0] ?? 0)" }.joined(separator:" • "))
+                    .font(.caption2).foregroundStyle(.orange).lineLimit(2)
+            }
             Text("Scout 10 • Contact 20 • Visit 30 • Offers free • NIL available: $\(d.nilRemaining)K • Early commitments from week 8; remaining signings in offseason.").font(.caption2).foregroundStyle(.secondary)
         }
     }
@@ -109,6 +139,10 @@ struct DynastyMenu: View {
         return VStack(alignment:.leading,spacing:5) {
             HStack { Text(r.player.name).font(.subheadline.bold()); Spacer(); Text(String(repeating:"★",count:r.stars)).foregroundStyle(.orange).font(.caption) }
             Text("\(r.player.position.rawValue) • \(r.region) • \(r.player.heightLabel) • Interest \(d.interest(r))%").font(.caption2)
+            if d.pipelineLevel(for:r.region) > 0 {
+                Text("Regional pipeline L\(d.pipelineLevel(for:r.region)) • +\(d.pipelineBonus(for:r.region)) interest")
+                    .font(.caption2).foregroundStyle(.green)
+            }
             if e.offered || e.scouted {
                 let rival = d.season.league.school(r.rival)?.name ?? r.rival
                 Text("Competing offer: \(rival) • Interest \(d.rivalInterest(r))%")
@@ -180,6 +214,7 @@ struct DynastyMenu: View {
             Text("Signed: \(y.signed.isEmpty ? "None" : y.signed.joined(separator:", "))").font(.caption2).foregroundStyle(.green)
             Text("Missed: \(y.missed.isEmpty ? "None" : y.missed.joined(separator:", "))").font(.caption2)
             Text("Walk-ons: \(y.walkOns.count)").font(.caption2)
+            if let rank = y.recruitingRank { Text("National signing class: #\(rank)").font(.caption.bold()).foregroundStyle(.orange) }
             if let report = y.marketReport {
                 Text("NIL reserved: $\(report.nilSpent)K").font(.caption2)
                 Text("Transfers in: \(report.arrived.joined(separator:", "))").font(.caption2).foregroundStyle(.green)

@@ -166,4 +166,43 @@ final class DynastyTests: XCTestCase {
         XCTAssertTrue(d.history.last?.signed.contains(recruit.player.name) == true)
         XCTAssertEqual(d.earlyCommitmentCount,0)
     }
+
+    func testSigningClassRankingsAndPipelinePersistAcrossYears() throws {
+        var d = Dynasty(league:league,user:"NBR",seed:17)
+        let recruit = try XCTUnwrap(d.recruits.first { $0.stars == 1 })
+        XCTAssertEqual(d.pipelineBonus(for:recruit.region),0)
+        XCTAssertNil(d.lastSigningClasses)
+        XCTAssertTrue(d.offer(recruit.id))
+        for _ in 0..<2 {
+            for _ in 0..<5 { XCTAssertTrue(d.contact(recruit.id)) }
+            d.advanceRound()
+        }
+        d.finishSeason()
+        XCTAssertTrue(d.advanceYear())
+        let classes = try XCTUnwrap(d.lastSigningClasses)
+        XCTAssertEqual(classes.count,32)
+        XCTAssertEqual(Set(classes.map(\.id)).count,32)
+        XCTAssertEqual(classes.map(\.score),classes.map(\.score).sorted(by:>))
+        let own = try XCTUnwrap(classes.first { $0.id == d.school.id })
+        XCTAssertEqual(own.signings,1)
+        XCTAssertEqual(own.totalStars,1)
+        XCTAssertEqual(d.pipelineLevel(for:recruit.region),2)
+        XCTAssertEqual(d.pipelineBonus(for:recruit.region),4)
+        XCTAssertEqual(d.history.last?.recruitingRank,d.lastRecruitingRank)
+        XCTAssertEqual(d,try Dynasty.loadSave(JSONEncoder().encode(d)))
+        d.finishSeason()
+        XCTAssertTrue(d.advanceYear())
+        XCTAssertEqual(d.pipelineLevel(for:recruit.region),1)
+    }
+    func testExpandedSigningClassesCoverEverySchool() throws {
+        var d = Dynasty(league:League.generateExpanded(),user:"X001",seed:17)
+        d.finishSeason()
+        XCTAssertTrue(d.advanceYear())
+        let classes = try XCTUnwrap(d.lastSigningClasses)
+        XCTAssertEqual(classes.count,364)
+        XCTAssertEqual(Set(classes.map(\.id)),Set(d.season.league.schools.map(\.id)))
+        XCTAssertEqual(classes.reduce(0) { $0+$1.signings },
+            d.season.league.schools.flatMap(\.roster).filter { $0.id.hasPrefix("R-2026-") }.count)
+        XCTAssertEqual(d,try Dynasty.loadSave(JSONEncoder().encode(d)))
+    }
 }
