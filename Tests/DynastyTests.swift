@@ -389,4 +389,47 @@ final class DynastyTests: XCTestCase {
         XCTAssertTrue(pairs.allSatisfy { $0.0.overall >= $0.1.overall })
         XCTAssertEqual(staffed,try Dynasty.loadSave(JSONEncoder().encode(staffed)))
     }
+
+    func testRedshirtPreservesEligibilityAndScholarship() throws {
+        var d = Dynasty(league:league,user:"NBR",seed:17,injuriesEnabled:true)
+        let player = try XCTUnwrap(d.school.roster.first { p in
+            p.year != .senior && d.school.roster.filter { $0.position == p.position }.count > 1
+        })
+        let slots = d.availableOffers
+        XCTAssertTrue(d.setRedshirt(player.id,enabled:true))
+        XCTAssertTrue(d.isRedshirting(player.id))
+        XCTAssertEqual(d.availableOffers,slots)
+        XCTAssertFalse(d.season.availableSchool(d.school.id)!.roster.contains { $0.id == player.id })
+        XCTAssertTrue(d.setRedshirt(player.id,enabled:false))
+        XCTAssertTrue(d.setRedshirt(player.id,enabled:true))
+        XCTAssertEqual(d,try Dynasty.loadSave(JSONEncoder().encode(d)))
+        d.advanceRound()
+        XCTAssertFalse(d.setRedshirt(player.id,enabled:false))
+        d.finishSeason()
+        XCTAssertFalse((d.season.injuryHistory ?? []).contains { $0.playerID == player.id })
+        XCTAssertTrue(d.advanceYear())
+        let returned = try XCTUnwrap(d.school.roster.first { $0.id == player.id })
+        XCTAssertEqual(returned.year,player.year)
+        XCTAssertGreaterThanOrEqual(returned.overall,player.overall)
+        XCTAssertTrue(d.hasUsedRedshirt(player.id))
+        XCTAssertTrue(d.season.redshirts.isEmpty)
+        XCTAssertTrue(d.history.last?.redshirtedPlayers?.contains(player.name) == true)
+        XCTAssertFalse(d.setRedshirt(player.id,enabled:true))
+        XCTAssertEqual(d,try Dynasty.loadSave(JSONEncoder().encode(d)))
+    }
+    func testRedshirtsProtectPlayableRosterAndLockAfterGame() throws {
+        var d = Dynasty(league:league,user:"NBR",seed:17)
+        for player in d.school.roster {
+            _ = d.setRedshirt(player.id,enabled:true)
+        }
+        let active = try XCTUnwrap(d.season.availableSchool(d.school.id))
+        XCTAssertGreaterThanOrEqual(active.roster.count,8)
+        XCTAssertTrue(Position.allCases.allSatisfy { pos in active.roster.contains { $0.position == pos } })
+        XCTAssertFalse(d.season.redshirts.isEmpty)
+        let id = try XCTUnwrap(d.season.redshirts.first)
+        let game = try XCTUnwrap(d.season.next)
+        XCTAssertTrue(d.record(id:game.id,userPoints:80,opponentPoints:60))
+        XCTAssertFalse(d.setRedshirt(id,enabled:false))
+        XCTAssertEqual(d,try Dynasty.loadSave(JSONEncoder().encode(d)))
+    }
 }

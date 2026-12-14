@@ -99,7 +99,10 @@ struct DynastyMenu: View {
                         HStack { Text("R\(g.round)").font(.caption2); Text("\(g.home == d.school.id ? "vs" : "at") \(d.season.league.school(g.home == d.school.id ? g.away:g.home)?.name ?? "—")").font(.caption); Spacer(); if let h = g.homeScore, let a = g.awayScore { Text("\(a)–\(h)").foregroundStyle(g.winner == d.school.id ? Color.green:Color.red) } else { Text("—") } }.padding(6).background(.white.opacity(0.06),in:RoundedRectangle(cornerRadius:5))
                     } }
                     else if tab == 1 { ForEach(d.recruits.filter { (position == "All" || $0.player.position.rawValue == position) && (!targetsOnly || d.board[$0.id] != nil) && $0.stars >= minimumStars && (recruitQuery.isEmpty || $0.player.name.localizedCaseInsensitiveContains(recruitQuery) || $0.region.localizedCaseInsensitiveContains(recruitQuery)) }) { r in recruitRow(r,d) } }
-                    else if tab == 2 { ForEach(d.school.roster) { p in rosterRow(p,d) } }
+                    else if tab == 2 {
+                        Text("Redshirts: \(d.season.redshirts.count) • Preseason only; at least eight active players and all five positions required.").font(.caption2).foregroundStyle(.secondary)
+                        ForEach(d.school.roster) { p in rosterRow(p,d) }
+                    }
                     else if tab == 5 { ForEach(d.market?.candidates ?? []) { p in portalRow(p,d) } }
                     else if tab == 6 {
                         signingClasses(d)
@@ -327,6 +330,16 @@ struct DynastyMenu: View {
         VStack(alignment:.leading,spacing:4) {
             HStack { Text("#\(p.number) \(p.name)").font(.subheadline.bold()); Spacer(); Text("OVR \(p.overall) / POT \(p.potential)").font(.caption) }
             Text("\(p.position.rawValue) • \(p.year.rawValue) • \(p.heightLabel)").font(.caption2)
+            if d.isRedshirting(p.id) {
+                Label("Redshirt • Eligibility preserved",systemImage:"graduationcap.fill").font(.caption.bold()).foregroundStyle(.green)
+                if d.canManageRedshirts {
+                    Button("Cancel redshirt") { change { _ = $0.setRedshirt(p.id,enabled:false) } }.font(.caption2).buttonStyle(.bordered)
+                }
+            } else if d.hasUsedRedshirt(p.id) {
+                Text("Redshirt year used").font(.caption2).foregroundStyle(.secondary)
+            } else if p.year != .senior && d.canManageRedshirts {
+                Button("Redshirt this season") { change { _ = $0.setRedshirt(p.id,enabled:true) } }.font(.caption2).buttonStyle(.bordered)
+            }
             if let injury = d.season.injury(for:p.id) { Text("OUT • \(injury.type.rawValue) • Return round \(injury.returnRound)").font(.caption.bold()).foregroundStyle(.orange) }
             if p.year != .senior {
                 Text("Happiness \(d.happiness(p))% • " + (d.atRisk(p) ? "Transfer risk" : "Likely staying") + (d.school.starters.contains(where:{$0.id == p.id}) ? " • Projected starter" : " • Projected reserve")).font(.caption).foregroundStyle(d.atRisk(p) ? Color.orange : Color.green)
@@ -360,6 +373,7 @@ struct DynastyMenu: View {
             Text("Signed: \(y.signed.isEmpty ? "None" : y.signed.joined(separator:", "))").font(.caption2).foregroundStyle(.green)
             Text("Missed: \(y.missed.isEmpty ? "None" : y.missed.joined(separator:", "))").font(.caption2)
             Text("Walk-ons: \(y.walkOns.count)").font(.caption2)
+            if let players = y.redshirtedPlayers, !players.isEmpty { Text("Redshirted: \(players.joined(separator:", "))").font(.caption2).foregroundStyle(.green) }
             if let rank = y.recruitingRank { Text("National signing class: #\(rank)").font(.caption.bold()).foregroundStyle(.orange) }
             if let review = y.coachReview { Text("Coach review: \(review.standing.rawValue) • Reputation \(review.reputation)").font(.caption2) }
             if let report = y.marketReport {
