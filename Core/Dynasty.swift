@@ -92,6 +92,25 @@ public struct CoachReview: Codable, Equatable {
     public let salaryThousands: Int
     public var metExpectations: Bool { regularWins >= targetWins && (!expectsNationalBid || nationalBid) }
 }
+public enum CareerStatCategory: String, CaseIterable, Codable {
+    case points = "Points", rebounds = "Rebounds", assists = "Assists", steals = "Steals", games = "Games played"
+    public func value(_ row:CareerStatLine) -> Int {
+        switch self {
+        case .points: return row.stats.points
+        case .rebounds: return row.stats.rebounds
+        case .assists: return row.stats.assists
+        case .steals: return row.stats.steals
+        case .games: return row.games
+        }
+    }
+}
+public struct CareerStatLine: Identifiable, Equatable {
+    public let id: String
+    public var name: String
+    public var schools: Set<String>, seasons: Set<Int>
+    public var games: Int, seconds: Int, stats: PlayerBox
+    public var ppg: Double { games == 0 ? 0 : Double(stats.points)/Double(games) }
+}
 public struct DynastyYear: Identifiable, Codable, Equatable {
     public let year: Int, wins: Int, losses: Int, champion: String, conferenceChampion: Bool, prestige: Int
     public let graduates: [String], signed: [String], missed: [String], walkOns: [String]
@@ -101,6 +120,7 @@ public struct DynastyYear: Identifiable, Codable, Equatable {
     public var redshirtedPlayers: [String]? = nil
     public var medicalRedshirtedPlayers: [String]? = nil
     public var honors: SeasonHonors? = nil
+    public var recordedStats: [RecordedSeasonLine]? = nil
     public var id: Int { year }
 }
 public struct Dynasty: Codable, Equatable {
@@ -251,6 +271,32 @@ public struct Dynasty: Codable, Equatable {
         return true
     }
     public var recruitingClassSize: Int { season.league.schools.count * 6 }
+    /// Only includes actual box scores saved during played matches.
+    /// The school filter counts only games played for that school, even after a transfer.
+    public func careerRecords(schoolID:String? = nil, category:CareerStatCategory = .points) -> [CareerStatLine] {
+        var totals:[String:CareerStatLine] = [:]
+        func merge(_ rows:[RecordedSeasonLine],year:Int) {
+            for row in rows where schoolID == nil || row.schoolID == schoolID {
+                var total = totals[row.id] ?? CareerStatLine(id:row.id,name:row.name,schools:[],seasons:[],games:0,seconds:0,stats:PlayerBox())
+                total.name = row.name
+                total.schools.insert(row.schoolID)
+                total.seasons.insert(year)
+                total.games += row.games
+                total.seconds += row.seconds
+                total.stats.add(row.stats)
+                totals[row.id] = total
+            }
+        }
+        for entry in history { merge(entry.recordedStats ?? [],year:entry.year) }
+        merge(season.recordedPlayerStats(),year:year)
+        return totals.values.sorted { a,b in
+            let av = category.value(a), bv = category.value(b)
+            return av == bv ? a.id < b.id : av > bv
+        }
+    }
+    public var recordedCareerSeasons: Int {
+        history.filter { !($0.recordedStats ?? []).isEmpty }.count + (season.recordedBoxCount > 0 ? 1 : 0)
+    }
     public var returningCount: Int { school.roster.filter { $0.year != .senior }.count }
     public var availableOffers: Int { max(0,13-returningCount-board.values.filter(\.offered).count-(market?.offers.count ?? 0)) }
     public var careerWins: Int { history.map(\.wins).reduce(0,+) + (season.records()[season.user]?.wins ?? 0) }
@@ -506,6 +552,7 @@ public struct Dynasty: Codable, Equatable {
         guard season.phase == .complete, let champion = season.champion else { return false }
         let old = school, user = season.user, records = season.records(), conferenceChamps = Set(season.conferenceChampions.values)
         let honors = season.seasonHonors()
+        let recordedStats = season.recordedPlayerStats()
         var rng = DynastyRNG(state:seed &+ UInt64(year)), rosters: [String:[Prospect]] = [:]
         let developmentBonus = developmentStaffBonus
         let redshirted = season.allRedshirts
@@ -626,7 +673,7 @@ public struct Dynasty: Codable, Equatable {
             }
             assistants = staff
         }
-        history.append(DynastyYear(year:year,wins:r.wins,losses:r.losses,champion:champion,conferenceChampion:conferenceChamps.contains(user),prestige:newLeague.school(user)!.prestige,graduates:old.roster.filter{$0.year == .senior}.map(\.name),signed:signed,missed:missed,walkOns:walkOns,marketReport:market == nil ? nil : report,recruitingRank:lastRecruitingRank,coachReview:review,redshirtedPlayers:redshirted.isEmpty ? nil : old.roster.filter { redshirted.contains($0.id) }.map(\.name),medicalRedshirtedPlayers:season.medicalRedshirts.isEmpty ? nil : old.roster.filter { season.medicalRedshirts.contains($0.id) }.map(\.name),honors:honors))
+        history.append(DynastyYear(year:year,wins:r.wins,losses:r.losses,champion:champion,conferenceChampion:conferenceChamps.contains(user),prestige:newLeague.school(user)!.prestige,graduates:old.roster.filter{$0.year == .senior}.map(\.name),signed:signed,missed:missed,walkOns:walkOns,marketReport:market == nil ? nil : report,recruitingRank:lastRecruitingRank,coachReview:review,redshirtedPlayers:redshirted.isEmpty ? nil : old.roster.filter { redshirted.contains($0.id) }.map(\.name),medicalRedshirtedPlayers:season.medicalRedshirts.isEmpty ? nil : old.roster.filter { season.medicalRedshirts.contains($0.id) }.map(\.name),honors:honors,recordedStats:recordedStats.isEmpty ? nil : recordedStats))
         year += 1; season = Season(league:newLeague,user:user,seed:seed &+ UInt64(year),injuriesEnabled:season.injuriesAreEnabled); season.configureMedicalStaff(tier:medicalTier); recruits = Self.makeClass(league:newLeague,year:year,seed:seed,user:user); board = [:]; points = 100; market = nil; return true
     }
     private static func copy(_ p:Prospect,year:ClassYear,number:Int,growth:Int) -> Prospect {
@@ -725,6 +772,21 @@ extension Dynasty {
                   } && value.assistantSpending <= Self.assistantBudget
                   && (!value.needsCoachingJob || staff.isEmpty)
               }) ?? true,
+              value.history.allSatisfy({ entry in
+                  guard let rows = entry.recordedStats else { return true }
+                  return rows.count <= value.season.league.schools.count*13
+                    && Set(rows.map(\.id)).count == rows.count
+                    && rows.allSatisfy { row in
+                        let numbers = [row.stats.points,row.stats.rebounds,row.stats.assists,row.stats.steals,
+                            row.stats.turnovers,row.stats.fouls,row.stats.attempts,row.stats.makes,
+                            row.stats.freeThrowsAttempted,row.stats.freeThrowsMade]
+                        return !row.id.isEmpty && schoolIDs.contains(row.schoolID) && (1...37).contains(row.games)
+                            && (0...3196800).contains(row.seconds) && numbers.allSatisfy { (0...369963).contains($0) }
+                            && row.stats.makes <= row.stats.attempts && row.stats.freeThrowsMade <= row.stats.freeThrowsAttempted
+                            && row.stats.points >= row.stats.makes*2+row.stats.freeThrowsMade
+                            && row.stats.points <= row.stats.makes*3+row.stats.freeThrowsMade
+                    }
+              }),
               value.history.allSatisfy({ entry in
                   guard let honors = entry.honors else { return true }
                   let lines = honors.awards.map(\.player) + honors.scoringLeaders

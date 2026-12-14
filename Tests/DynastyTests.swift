@@ -525,4 +525,62 @@ final class DynastyTests: XCTestCase {
         XCTAssertNil(d.season.seasonHonors())
         XCTAssertEqual(d,try Dynasty.loadSave(JSONEncoder().encode(d)))
     }
+
+    func testRecordedCareerStatsSurviveGraduationAndSeasonRollover() throws {
+        var d = Dynasty(league:league,user:"NBR",seed:17)
+        let senior = try XCTUnwrap(d.school.roster.first { $0.year == .senior })
+        let game = try XCTUnwrap(d.season.next)
+        let opponent = try XCTUnwrap(league.school(game.home == d.school.id ? game.away : game.home))
+        func lines(_ school:School,scorer:String,score:Int) -> [RecordedPlayerLine] {
+            school.roster.map { p in
+                var stats = PlayerBox()
+                if p.id == scorer { stats.points = score; stats.attempts = score/2; stats.makes = score/2; stats.rebounds = 4; stats.assists = 3; stats.steals = 2 }
+                return RecordedPlayerLine(id:p.id,seconds:p.id == scorer ? 1200 : 0,stats:stats)
+            }
+        }
+        let box = RecordedGameBox(home:lines(d.school,scorer:senior.id,score:80),
+            away:lines(opponent,scorer:opponent.roster[0].id,score:60))
+        XCTAssertTrue(d.record(id:game.id,userPoints:80,opponentPoints:60,userBox:box))
+        XCTAssertEqual(d.careerRecords(schoolID:d.school.id).first?.stats.points,80)
+        XCTAssertEqual(d.careerRecords().count,2)
+        d.finishSeason()
+        XCTAssertTrue(d.advanceYear())
+        XCTAssertFalse(d.school.roster.contains { $0.id == senior.id })
+        XCTAssertEqual(d.season.recordedBoxCount,0)
+        XCTAssertEqual(d.history.last?.recordedStats?.count,2)
+        let record = try XCTUnwrap(d.careerRecords(schoolID:"NBR",category:.rebounds).first)
+        XCTAssertEqual(record.id,senior.id)
+        XCTAssertEqual(record.stats.rebounds,4)
+        XCTAssertEqual(record.stats.points,80)
+        XCTAssertEqual(record.seasons,[2026])
+        XCTAssertEqual(d.recordedCareerSeasons,1)
+        let restored = try Dynasty.loadSave(JSONEncoder().encode(d))
+        XCTAssertEqual(restored.careerRecords(),d.careerRecords())
+    }
+    func testRecordBookAggregatesAcrossSeasons() throws {
+        var d = Dynasty(league:league,user:"NBR",seed:17)
+        let player = try XCTUnwrap(d.school.roster.first { $0.year == .freshman })
+        for _ in 0..<2 {
+            let game = try XCTUnwrap(d.season.next)
+            let opponent = try XCTUnwrap(d.season.league.school(game.home == d.school.id ? game.away : game.home))
+            func rows(_ school:School,id:String,score:Int) -> [RecordedPlayerLine] {
+                school.roster.map { p in
+                    var stats = PlayerBox()
+                    if p.id == id { stats.points = score; stats.makes = score/2; stats.attempts = score/2 }
+                    return RecordedPlayerLine(id:p.id,seconds:p.id == id ? 600 : 0,stats:stats)
+                }
+            }
+            let box = RecordedGameBox(home:rows(d.school,id:player.id,score:80),away:rows(opponent,id:opponent.roster[0].id,score:60))
+            XCTAssertTrue(d.record(id:game.id,userPoints:80,opponentPoints:60,userBox:box))
+            d.finishSeason()
+            XCTAssertTrue(d.advanceYear())
+        }
+        let line = try XCTUnwrap(d.careerRecords(schoolID:"NBR").first { $0.id == player.id })
+        XCTAssertEqual(line.stats.points,160)
+        XCTAssertEqual(line.games,2)
+        XCTAssertEqual(line.seconds,1200)
+        XCTAssertEqual(line.seasons.count,2)
+        XCTAssertEqual(d.recordedCareerSeasons,2)
+        XCTAssertEqual(d,try Dynasty.loadSave(JSONEncoder().encode(d)))
+    }
 }

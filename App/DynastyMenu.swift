@@ -95,7 +95,7 @@ struct DynastyMenu: View {
                 Button("Delete dynasty",role:.destructive) { reset = true }.font(.caption)
             }.frame(maxWidth:.infinity,alignment:.leading).padding(.vertical,8) }.frame(width:geo.size.width*0.31)
             VStack(alignment:.leading,spacing:6) {
-                Picker("Section",selection:$tab) { Text("Schedule").tag(0); Text("Recruit").tag(1); Text("Roster").tag(2); Text("History").tag(3); Text("Top 25").tag(4); Text("Portal / NIL").tag(5); Text("Signing classes").tag(6); Text("Coach career").tag(7); Text("Coaching staff").tag(8); Text("Injuries").tag(9); Text("Awards").tag(10); Text("Played stats").tag(11) }.pickerStyle(.menu)
+                Picker("Section",selection:$tab) { Text("Schedule").tag(0); Text("Recruit").tag(1); Text("Roster").tag(2); Text("History").tag(3); Text("Top 25").tag(4); Text("Portal / NIL").tag(5); Text("Signing classes").tag(6); Text("Coach career").tag(7); Text("Coaching staff").tag(8); Text("Injuries").tag(9); Text("Awards").tag(10); Text("Played stats").tag(11); Text("Record book").tag(12) }.pickerStyle(.menu)
                 if tab == 1 { recruitingHeader(d) }
                 if tab == 5 { portalHeader(d) }
                 ScrollView { LazyVStack(alignment:.leading,spacing:5) {
@@ -115,6 +115,7 @@ struct DynastyMenu: View {
                     else if tab == 8 { staffDashboard(d) }
                     else if tab == 9 { CampaignInjuryReport(season:d.season) }
                     else if tab == 11 { RecordedStatsView(season:d.season) }
+                    else if tab == 12 { DynastyRecordBook(dynasty:d) }
                     else if tab == 10 {
                         if d.season.phase == .complete { CampaignHonorsView(honors:d.season.seasonHonors(),league:d.season.league) }
                         else { CampaignHonorsView(honors:d.history.last?.honors,league:d.season.league) }
@@ -410,5 +411,40 @@ struct DynastyMenu: View {
                 Text("Missed: \(report.missed.joined(separator:", ")) • Retention support: \(report.retained.joined(separator:", "))").font(.caption2)
             }
         }.padding(8).frame(maxWidth:.infinity,alignment:.leading).background(.white.opacity(0.06),in:RoundedRectangle(cornerRadius:6))
+    }
+}
+
+private struct DynastyRecordBook: View {
+    let dynasty: Dynasty
+    @State private var national = false
+    @State private var category: CareerStatCategory = .points
+    var body: some View {
+        VStack(alignment:.leading,spacing:8) {
+            Text("CAREER RECORD BOOK").font(.headline)
+            Picker("Scope",selection:$national) {
+                Text("University").tag(false)
+                Text("National").tag(true)
+            }.pickerStyle(.segmented)
+            Picker("Statistic",selection:$category) {
+                ForEach(CareerStatCategory.allCases,id:\.self) { stat in Text(stat.rawValue).tag(stat) }
+            }.pickerStyle(.menu)
+            Text(national ? "All programs" : dynasty.school.fullName).font(.subheadline.bold()).foregroundStyle(.orange)
+            Text("Recorded playable games only • \(dynasty.recordedCareerSeasons) seasons with box scores. Simulated games and earlier seasons without recorded box scores are excluded.").font(.caption2).foregroundStyle(.secondary)
+            let rows = dynasty.careerRecords(schoolID:national ? nil : dynasty.school.id,category:category).prefix(50)
+            if rows.isEmpty { Text("Play a completed game to begin the record book.").font(.caption) }
+            ForEach(Array(rows.enumerated()),id:\.offset) { entry in
+                let row = entry.element
+                HStack {
+                    Text("#\(entry.offset+1)").font(.caption.monospacedDigit()).frame(width:34)
+                    VStack(alignment:.leading,spacing:2) {
+                        Text(row.name).font(.subheadline.bold())
+                        Text(row.schools.sorted().map { dynasty.season.league.school($0)?.name ?? $0 }.joined(separator:", ")).font(.caption2)
+                        Text("\(row.games) GP • \(row.seasons.count) seasons").font(.caption2).foregroundStyle(.secondary)
+                    }
+                    Spacer()
+                    Text("\(category.value(row))").font(.headline.monospacedDigit()).foregroundStyle(.orange)
+                }.padding(6).background(.white.opacity(0.06),in:RoundedRectangle(cornerRadius:6))
+            }
+        }.padding(6)
     }
 }
