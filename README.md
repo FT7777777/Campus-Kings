@@ -53,6 +53,9 @@ Every push to the main branch triggers a separate source-code development prerel
 
 - Tactical timeouts: four charged timeouts per team-controlled match, callable with live user possession and no shot/pass/free throw in progress. A timeout freezes both clocks, recovers 22 percentage points of stamina for both teams and opens the substitution window for queued or manual rotations. The coach can change playbooks and resume the same possession without resetting either clock. Ordinary pause does not consume a timeout or restore energy. Three regression tests added. AI-called timeouts and NCAA-specific overtime/timeout rules are not yet implemented.
 
+## 1.8 development — graphics and presentation
+- Redesigned illustrated player sprites with visible heads, arms, shorts, shoes, jersey trims and animated limbs. Added a branded center-court medallion, school-colored apron, lane marks, restricted-area arcs and net/rim detail. Hardwood variation and grain are baked into one deterministic texture at scene creation rather than hundreds of plank nodes. Existing court styles, player numbers, team colors and Reduce Motion support are preserved. Presentation only; native rendering and device performance remain unverified.
+
 ## Run on a Mac
 1. Extract the archive and open `CampusKings.xcodeproj` in Xcode with an iOS 17+ simulator runtime.
 2. Select the CampusKings scheme, choose a simulator and press Cmd+R. Use landscape orientation.

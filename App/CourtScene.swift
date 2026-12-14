@@ -40,21 +40,43 @@ final class CourtScene: SKScene {
         backgroundColor = SKColor(red:0.07,green:0.09,blue:0.13,alpha:1)
         buildCourt()
         for p in game.players {
-            let node = SKShapeNode(rectOf:CGSize(width:29,height:29),cornerRadius:9)
+            let node = SKShapeNode(rectOf:CGSize(width:27,height:25),cornerRadius:6)
             let jersey = p.team == .home ? home.primary : away.secondary
             let trim = p.team == .home ? home.secondary : away.primary
             let r = Double((jersey >> 16) & 255), g = Double((jersey >> 8) & 255), b = Double(jersey & 255)
             let ink: SKColor = (0.299*r + 0.587*g + 0.114*b) > 150 ? .black : .white
-            node.fillColor = teamColor(jersey); node.strokeColor = ink; node.lineWidth = 1.8; node.zPosition = 5
-            let shadow = SKShapeNode(ellipseOf:CGSize(width:39,height:23)); shadow.fillColor = .black.withAlphaComponent(0.25); shadow.strokeColor = .clear; shadow.position = CGPoint(x:2,y:-7); shadow.zPosition = -1; node.addChild(shadow)
+            node.fillColor = teamColor(jersey); node.strokeColor = .black.withAlphaComponent(0.75); node.lineWidth = 1.2; node.zPosition = 5
+            let shadow = SKShapeNode(ellipseOf:CGSize(width:38,height:24)); shadow.fillColor = .black.withAlphaComponent(0.28); shadow.strokeColor = .clear; shadow.position = CGPoint(x:3,y:-7); shadow.zPosition = -3; node.addChild(shadow)
+            // A compact illustrated athlete, with readable jersey numbers at game scale.
+            let skin = SKColor(red:0.70,green:0.48,blue:0.32,alpha:1)
+            let shorts = SKShapeNode(rectOf:CGSize(width:25,height:12),cornerRadius:3)
+            shorts.fillColor = teamColor(jersey); shorts.strokeColor = .black.withAlphaComponent(0.65); shorts.lineWidth = 1
+            shorts.position.y = -11; shorts.zPosition = -0.3; node.addChild(shorts)
+            let head = SKShapeNode(circleOfRadius:7.5)
+            head.fillColor = skin; head.strokeColor = .black.withAlphaComponent(0.6); head.lineWidth = 1
+            head.position = CGPoint(x:0,y:15); head.zPosition = 1; node.addChild(head)
+            let hair = SKShapeNode(ellipseOf:CGSize(width:12,height:7))
+            hair.fillColor = SKColor(red:0.15,green:0.10,blue:0.08,alpha:1); hair.strokeColor = .clear
+            hair.position.y = 4; head.addChild(hair)
             for side in [-1,1] {
-                let shoe = SKShapeNode(rectOf:CGSize(width:7,height:12),cornerRadius:3); shoe.fillColor = ink; shoe.strokeColor = .darkGray; shoe.lineWidth = 1; shoe.name = side == -1 ? "leftShoe" : "rightShoe"; shoe.position = CGPoint(x:CGFloat(side)*9,y:-16); shoe.zPosition = -0.5; node.addChild(shoe)
-                let stripe = SKShapeNode(rectOf:CGSize(width:3,height:18),cornerRadius:1); stripe.fillColor = teamColor(trim); stripe.strokeColor = .clear; stripe.position.x = CGFloat(side)*11; node.addChild(stripe)
+                let arm = SKShapeNode(rectOf:CGSize(width:6,height:15),cornerRadius:3)
+                arm.fillColor = skin; arm.strokeColor = .black.withAlphaComponent(0.5); arm.lineWidth = 0.8
+                arm.name = side == -1 ? "leftArm" : "rightArm"
+                arm.position = CGPoint(x:CGFloat(side)*16,y:2); arm.zRotation = CGFloat(side)*0.32; arm.zPosition = -0.2; node.addChild(arm)
+                let leg = SKShapeNode(rectOf:CGSize(width:6,height:12),cornerRadius:2)
+                leg.fillColor = skin; leg.strokeColor = .clear
+                leg.position = CGPoint(x:CGFloat(side)*6,y:-18); leg.zPosition = -1; node.addChild(leg)
+                let shoe = SKShapeNode(rectOf:CGSize(width:8,height:7),cornerRadius:2)
+                shoe.fillColor = ink; shoe.strokeColor = .darkGray; shoe.lineWidth = 0.8
+                shoe.name = side == -1 ? "leftShoe" : "rightShoe"; shoe.position = CGPoint(x:CGFloat(side)*6,y:-23); shoe.zPosition = -0.5; node.addChild(shoe)
+                let stripe = SKShapeNode(rectOf:CGSize(width:3,height:17),cornerRadius:1)
+                stripe.fillColor = teamColor(trim); stripe.strokeColor = .clear; stripe.position.x = CGFloat(side)*10; node.addChild(stripe)
             }
-            let number = SKLabelNode(fontNamed:"AvenirNext-Bold"); number.name = "jerseyNumber"; number.text = "\(p.number)"; number.fontSize = 14; number.verticalAlignmentMode = .center; number.fontColor = ink; number.zPosition = 1; node.addChild(number)
+            let number = SKLabelNode(fontNamed:"AvenirNext-Bold"); number.name = "jerseyNumber"; number.text = "\(p.number)"; number.fontSize = 13; number.verticalAlignmentMode = .center; number.fontColor = ink; number.zPosition = 1; node.addChild(number)
             addChild(node); playerNodes.append(node)
         }
-        selection.strokeColor = .yellow; selection.lineWidth = 3; selection.fillColor = .clear; selection.zPosition = 4; addChild(selection)
+        selection.strokeColor = .yellow; selection.lineWidth = 2.5; selection.fillColor = .yellow.withAlphaComponent(0.10); selection.zPosition = 4; addChild(selection)
+        let innerRing = SKShapeNode(circleOfRadius:20); innerRing.strokeColor = .white.withAlphaComponent(0.55); innerRing.lineWidth = 1; innerRing.fillColor = .clear; selection.addChild(innerRing)
         ballShadow.fillColor = .black.withAlphaComponent(0.35); ballShadow.strokeColor = .clear; ballShadow.zPosition = 3; addChild(ballShadow)
         let seams = CGMutablePath(); seams.move(to:CGPoint(x:-6,y:0)); seams.addLine(to:CGPoint(x:6,y:0)); seams.move(to:CGPoint(x:0,y:-6)); seams.addQuadCurve(to:CGPoint(x:0,y:6),control:CGPoint(x:5,y:0))
         let seamNode = SKShapeNode(path:seams); seamNode.strokeColor = .black; seamNode.lineWidth = 1; seamNode.zPosition = 1; ballNode.addChild(seamNode)
@@ -69,16 +91,41 @@ final class CourtScene: SKScene {
         case .light: floor.fillColor = SKColor(red:0.89,green:0.75,blue:0.52,alpha:1)
         case .dark: floor.fillColor = SKColor(red:0.40,green:0.25,blue:0.15,alpha:1)
         }; addChild(floor)
-        for i in 0..<24 {
-            let plank = SKShapeNode(rect:CGRect(x:10+Double(i)*38.3,y:10,width:38.3,height:480)); plank.fillColor = i%2 == 0 ? .white.withAlphaComponent(0.055) : .black.withAlphaComponent(0.035); plank.strokeColor = .clear; plank.zPosition = 0.1; addChild(plank)
-        }
-        // Staggered plank joints and subtle grain; generated once, not every frame.
-        for i in 0..<24 {
-            for j in 0..<5 {
-                let y = 18 + Double(j)*100 + Double(i%3)*13
-                guard y < 480 else { continue }
-                let joint = SKShapeNode(rect:CGRect(x:10+Double(i)*38.3,y:y,width:38.3,height:0.7)); joint.fillColor = .black.withAlphaComponent(0.12); joint.strokeColor = .clear; joint.zPosition = 0.15; addChild(joint)
+        // Bake deterministic plank variation, staggered joints and grain into one texture.
+        // Only built when the scene is first presented; never allocate textures in update().
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        let wood = UIGraphicsImageRenderer(size:CGSize(width:924,height:484),format:format).image { ctx in
+            let cg = ctx.cgContext
+            cg.setFillColor(floor.fillColor.cgColor); cg.fill(CGRect(x:0,y:0,width:924,height:484))
+            for row in 0..<44 {
+                let y = CGFloat(row)*11
+                let alpha = CGFloat((row*13)%9+2)/100
+                cg.setFillColor((row%2 == 0 ? UIColor.white : UIColor.black).withAlphaComponent(alpha).cgColor)
+                cg.fill(CGRect(x:0,y:y,width:924,height:11))
+                cg.setFillColor(UIColor.black.withAlphaComponent(0.12).cgColor)
+                cg.fill(CGRect(x:0,y:y,width:924,height:0.55))
+                for col in 0..<8 {
+                    let x = CGFloat(col)*132+CGFloat((row%4)*33)-66
+                    cg.fill(CGRect(x:x,y:y,width:0.8,height:11))
+                }
+                cg.setStrokeColor(UIColor.white.withAlphaComponent(0.08).cgColor)
+                cg.setLineWidth(0.6)
+                for strand in 0..<3 {
+                    let x = CGFloat((row*71+strand*283)%850)
+                    cg.move(to:CGPoint(x:x,y:y+3+CGFloat(strand)*2))
+                    cg.addQuadCurve(to:CGPoint(x:x+74,y:y+4+CGFloat(strand)*2),control:CGPoint(x:x+37,y:y+1+CGFloat(strand)*2))
+                    cg.strokePath()
+                }
             }
+        }
+        let texture = SKSpriteNode(texture:SKTexture(image:wood),size:CGSize(width:924,height:484))
+        texture.position = CGPoint(x:470,y:250); texture.zPosition = 0.1; addChild(texture)
+        // Branded out-of-bounds apron, under the regulation court markings.
+        for edge in [CGRect(x:8,y:8,width:924,height:12),CGRect(x:8,y:480,width:924,height:12),
+                     CGRect(x:8,y:20,width:12,height:460),CGRect(x:920,y:20,width:12,height:460)] {
+            let apron = SKShapeNode(rect:edge)
+            apron.fillColor = teamColor(home.primary); apron.strokeColor = .clear; apron.zPosition = 0.3; addChild(apron)
         }
         func line(_ path:CGPath,width:CGFloat=2.4,color:SKColor = .white) { let s = SKShapeNode(path:path); s.strokeColor = color; s.lineWidth = width; s.zPosition = 1; addChild(s) }
         func rect(_ r:CGRect) { line(CGPath(rect:r,transform:nil)) }
@@ -100,9 +147,41 @@ final class CourtScene: SKScene {
             for k in 0...80 { let a = -angle+2*angle*CGFloat(k)/80; arc.addLine(to:CGPoint(x:x+sign*radius*cos(a),y:250+radius*sin(a))) }
             arc.addLine(to:CGPoint(x:base,y:250+dy)); line(arc)
             let board = CGMutablePath(); let bx:CGFloat = right ? 906 : 34; board.move(to:CGPoint(x:bx,y:220)); board.addLine(to:CGPoint(x:bx,y:280)); line(board,width:5,color:.darkGray)
-            line(CGPath(ellipseIn:CGRect(x:x-9,y:241,width:18,height:18),transform:nil),width:3,color:.orange)
+            // Restricted-area arc and lane marks are presentation-only.
+            let restricted = CGMutablePath()
+            for k in 0...24 {
+                let theta = -.pi/2 + CGFloat(k)*CGFloat.pi/24
+                let point = CGPoint(x:x+sign*42*cos(theta),y:250+42*sin(theta))
+                if k == 0 { restricted.move(to:point) } else { restricted.addLine(to:point) }
+            }
+            line(restricted,width:1.6)
+            for offset in [CGFloat(38),72,108,144] {
+                let lx = base + sign*offset
+                let mark = CGMutablePath()
+                mark.move(to:CGPoint(x:lx,y:180)); mark.addLine(to:CGPoint(x:lx,y:173))
+                mark.move(to:CGPoint(x:lx,y:320)); mark.addLine(to:CGPoint(x:lx,y:327))
+                line(mark,width:1.4)
+            }
+            let net = SKShapeNode(circleOfRadius:8)
+            net.fillColor = .white.withAlphaComponent(0.30); net.strokeColor = .white.withAlphaComponent(0.75)
+            net.lineWidth = 1; net.position = CGPoint(x:x,y:250); net.zPosition = 1.1; addChild(net)
+            for offset in [-4,0,4] {
+                let mesh = CGMutablePath()
+                mesh.move(to:CGPoint(x:x+CGFloat(offset),y:244))
+                mesh.addLine(to:CGPoint(x:x-CGFloat(offset),y:256))
+                line(mesh,width:0.7,color:.white.withAlphaComponent(0.8))
+            }
+            let rim = SKShapeNode(circleOfRadius:9)
+            rim.strokeColor = .orange; rim.fillColor = .clear; rim.lineWidth = 3
+            rim.position = CGPoint(x:x,y:250); rim.zPosition = 1.3; addChild(rim)
         }
-        let logo = SKLabelNode(fontNamed:"AvenirNext-Heavy"); logo.text = home.abbreviation; logo.fontSize = 54; logo.fontColor = .white.withAlphaComponent(0.55); logo.position = CGPoint(x:470,y:250); logo.verticalAlignmentMode = .center; logo.zPosition = 0.8; addChild(logo)
+        let medallion = SKShapeNode(circleOfRadius:55)
+        medallion.fillColor = teamColor(home.primary).withAlphaComponent(0.90); medallion.strokeColor = teamColor(home.secondary)
+        medallion.lineWidth = 4; medallion.position = CGPoint(x:470,y:250); medallion.zPosition = 0.7; addChild(medallion)
+        let logo = SKLabelNode(fontNamed:"AvenirNext-Heavy"); logo.text = home.abbreviation; logo.fontSize = 36
+        logo.fontColor = .white; logo.position = CGPoint(x:470,y:255); logo.verticalAlignmentMode = .center; logo.zPosition = 0.8; addChild(logo)
+        let mascot = SKLabelNode(fontNamed:"AvenirNext-DemiBold"); mascot.text = home.mascot.uppercased(); mascot.fontSize = 8
+        mascot.fontColor = .white; mascot.position = CGPoint(x:470,y:227); mascot.zPosition = 0.8; addChild(mascot)
     }
     override func update(_ currentTime:TimeInterval) {
         defer { lastTime = currentTime }
@@ -118,8 +197,10 @@ final class CourtScene: SKScene {
             (node.childNode(withName:"jerseyNumber") as? SKLabelNode)?.text = "\(p.number)"
             let moving = previousPositions.indices.contains(p.id) && p.position.distance(previousPositions[p.id]) > 0.4
             let stride = moving && !reducedMotion ? sin(motionPhase+CGFloat(p.id))*3 : 0
-            node.childNode(withName:"leftShoe")?.position.y = -16+stride
-            node.childNode(withName:"rightShoe")?.position.y = -16-stride
+            node.childNode(withName:"leftShoe")?.position.y = -23+stride
+            node.childNode(withName:"rightShoe")?.position.y = -23-stride
+            node.childNode(withName:"leftArm")?.zRotation = -0.32+stride*0.07
+            node.childNode(withName:"rightArm")?.zRotation = 0.32-stride*0.07
             if previousPositions.indices.contains(p.id) { previousPositions[p.id] = p.position }
         }
         let p = game.players[game.selected]; selection.position = CGPoint(x:p.position.x,y:p.position.y)
