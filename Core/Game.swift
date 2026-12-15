@@ -621,11 +621,12 @@ public struct Game {
             selected = choices.min { $0.position.distance(players[p].position) < $1.position.distance(players[p].position) }?.id ?? selected
         } else { selected = (selected+1)%5 }
     }
-    public mutating func pass() {
+    public mutating func pass(aim:Vec? = nil) {
         guard !finished, !timeoutActive, freeThrowShooter == nil, shotMeter == nil, let p = possession, players[p].team == .home, flight == nil else { return }
         if let lockedPlayer, p != lockedPlayer { startPass(p,lockedPlayer); return }
         let candidates = players.filter { $0.team == .home && $0.id != p }
-        let direction = input.length > 0.15 ? input.unit : (Team.home.hoop-players[p].position).unit
+        let requested = aim ?? input
+        let direction = requested.x.isFinite && requested.y.isFinite && requested.length > 0.15 ? requested.unit : (Team.home.hoop-players[p].position).unit
         let target = candidates.max { a,b in
             let av = (a.position-players[p].position).unit, bv = (b.position-players[p].position).unit
             return av.x*direction.x+av.y*direction.y < bv.x*direction.x+bv.y*direction.y

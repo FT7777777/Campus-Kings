@@ -516,7 +516,7 @@ final class CourtScene: SKScene {
         if hud != lastHUD { lastHUD = hud; onHUD?(hud) }
     }
     func setInput(_ value:Vec) { if !pausedMatch && !game.finished {game.input = CourtOrientation.worldInput(value,portrait:portraitCourt)} }
-    func pass() { if !pausedMatch {game.pass(); render()} }
+    func pass(aim:Vec? = nil) { if !pausedMatch {game.pass(aim:aim.map { CourtOrientation.worldInput($0,portrait:portraitCourt) }); render()} }
     func callScreen() { if !pausedMatch { _ = game.callScreen(); render() } }
     func passToRoller() { if !pausedMatch { _ = game.passToRoller(); render() } }
     func alleyOop() { if !pausedMatch { _ = game.alleyOop(); render() } }

@@ -12,17 +12,15 @@ on:
           - macos-15
         default: macos-26
 
-# Keep the active validation running; supersede older pending checks on the same ref.
-# The separate release workflow still publishes every main-branch snapshot.
-concurrency:
-  group: campus-kings-validation-${{ github.ref }}
-  cancel-in-progress: false
-
 permissions:
   contents: read
 
 jobs:
   core-linux:
+    # Native runner allocation must not block core checks on newer revisions.
+    concurrency:
+      group: campus-kings-core-${{ github.ref }}
+      cancel-in-progress: false
     runs-on: ubuntu-latest
     timeout-minutes: 20
     container: swift:6.0
@@ -38,6 +36,9 @@ jobs:
       - name: Swift core tests on Linux
         run: swift test --jobs 4
   core-and-ios:
+    concurrency:
+      group: campus-kings-native-${{ github.ref }}
+      cancel-in-progress: false
     runs-on: ${{ inputs.macos_runner || 'macos-26' }}
     timeout-minutes: 45
     steps:
@@ -75,6 +76,16 @@ jobs:
           set -o pipefail
           xcodebuild -project CampusKings.xcodeproj -scheme CampusKings -configuration Debug -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -derivedDataPath build-validation/simulator -resultBundlePath build-validation/simulator.xcresult CODE_SIGNING_ALLOWED=NO build 2>&1 | tee build-validation/simulator.log
           test -d build-validation/simulator/Build/Products/Debug-iphonesimulator/CampusKings.app
+      - name: Verify iPhone portrait and iPad landscape declarations
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import plistlib
+          with open("build-validation/simulator/Build/Products/Debug-iphonesimulator/CampusKings.app/Info.plist", "rb") as f:
+              p = plistlib.load(f)
+          assert p["UISupportedInterfaceOrientations"] == ["UIInterfaceOrientationPortrait"], p
+          assert set(p["UISupportedInterfaceOrientations~ipad"]) == {"UIInterfaceOrientationLandscapeLeft", "UIInterfaceOrientationLandscapeRight"}, p
+          PY
       - name: Launch iPhone simulator and capture startup screenshot
         shell: bash
         timeout-minutes: 12

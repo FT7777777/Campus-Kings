@@ -71,6 +71,7 @@ struct GameView: View {
     init(home: School, away: School, settings: ExhibitionSettings, halfLength: Double = 120, stage: MatchStage = .exhibition, onFinish: ((Int,Int) -> Void)? = nil, onBoxFinish: ((Int,Int,RecordedGameBox) -> Void)? = nil, lockedPlayer: Int? = nil, onCareerFinish: ((Int,Int,PlayerBox) -> Void)? = nil, challengeObjective: String? = nil, scenario: ArcadeScenario? = nil, arcadeChallenge: ArcadeChallenge? = nil, onExit: @escaping () -> Void) { _model = StateObject(wrappedValue: MatchController(home: home, away: away, settings: settings, halfLength: halfLength, lockedPlayer:lockedPlayer, stage:stage, scenario:scenario)); self.stage = stage; self.onExit = onExit; self.onFinish = onFinish; self.onBoxFinish = onBoxFinish; self.lockedPlayer = lockedPlayer; self.onCareerFinish = onCareerFinish; self.challengeObjective = challengeObjective; self.arcadeChallenge = arcadeChallenge; self.arcadeDifficulty = settings.difficulty ?? .standard }
     @State private var stick = CGSize.zero
     @State private var shooting = false
+    @State private var passAim = CGSize.zero
     @State private var sprinting = false
     @State private var showingBoxScore = false
     @State private var showingPlaybook = false
@@ -157,13 +158,13 @@ struct GameView: View {
                             if !model.leftHanded { Spacer(minLength:0) }
                             HStack(spacing:8) {
                                 if model.leftHanded { joystick(size:96,autoSprint:true) }
-                                actionControls
+                                phoneActions
                                 if !model.leftHanded { joystick(size:96,autoSprint:true) }
                             }.padding(8)
                                 .background(Color.white.opacity(0.06),in:RoundedRectangle(cornerRadius:14))
                             if model.leftHanded { Spacer(minLength:0) }
                         }
-                        Text("Drag to move; outer ring to sprint. Hold SHOOT, release at green.").font(.caption2).foregroundStyle(.secondary).multilineTextAlignment(.center)
+                        Text("Drag to move • swipe PASS to aim • hold SHOOT, release at green").font(.caption2).foregroundStyle(.secondary).multilineTextAlignment(.center)
                     }.padding(.horizontal,12).padding(.bottom,8)
                 } else {
                     HStack(spacing:10) {
@@ -185,7 +186,7 @@ struct GameView: View {
             if !Task.isCancelled { model.achievementNotice = nil }
         }
         .onDisappear { model.court.stopAudio() }
-        .onChange(of:model.hud.paused) { _, paused in if paused { stick = .zero; shooting = false; sprinting = false } }
+        .onChange(of:model.hud.paused) { _, paused in if paused { stick = .zero; passAim = .zero; shooting = false; sprinting = false } }
         .onChange(of:model.hud.finished) { _, finished in if finished { onFinish?(model.hud.home,model.hud.away); onBoxFinish?(model.hud.home,model.hud.away,RecordedGameBox(home:model.court.boxScore(for:.home),away:model.court.boxScore(for:.away))); onCareerFinish?(model.hud.home,model.hud.away,model.court.careerStats) } }
         .onReceive(NotificationCenter.default.publisher(for:UIApplication.willResignActiveNotification)) { _ in model.court.pauseIfActive(); stick = .zero; shooting = false; sprinting = false }
     }
@@ -211,6 +212,58 @@ struct GameView: View {
                         } else if !model.hud.feedback.isEmpty { Text(model.hud.feedback).font(.caption2).foregroundStyle(.orange).lineLimit(1) }
                         if !compact && !portrait { Text("Hold SHOOT, release at green • Hold sprint to run").font(.caption2).foregroundStyle(.secondary) }
                     }.frame(maxWidth:.infinity,alignment:.leading)
+    }
+    private var phoneActions: some View {
+        VStack(spacing:5) {
+            HStack(spacing:6) {
+                phonePassControl
+                shootControl
+            }
+            HStack(spacing:6) {
+                if lockedPlayer == nil && model.hud.offense {
+                    action(model.hud.canRollPass ? "ROLL" : "SCREEN",color:.purple,enabled:model.hud.canCallScreen || model.hud.canRollPass) {
+                        if model.hud.canRollPass { model.court.passToRoller() } else { model.court.callScreen() }
+                    }
+                } else {
+                    action("SWITCH",color:.gray,enabled:model.hud.canDefend && lockedPlayer == nil) { model.court.switchPlayer() }
+                }
+                if model.hud.offense {
+                    action(model.hud.prefersSpin ? "SPIN" : "CROSS",color:.cyan,enabled:model.hud.canCrossover) { model.court.crossover() }
+                } else {
+                    action("STEAL",color:.red,enabled:model.hud.canDefend) { model.court.defend() }
+                }
+            }
+            if lockedPlayer == nil && model.hud.offense {
+                Button { model.court.alleyOop() } label: {
+                    Label("LOB",systemImage:"arrow.up.right").font(.system(size:11,weight:.heavy))
+                        .frame(width:134,height:44)
+                        .background(Color.purple.opacity(model.hud.canAlleyOop ? 0.85 : 0.18),in:RoundedRectangle(cornerRadius:8))
+                }.buttonStyle(.plain).disabled(!model.hud.canAlleyOop || model.hud.paused || model.hud.finished)
+            }
+        }
+    }
+    private var phonePassControl: some View {
+        let enabled = model.hud.canPass && !model.hud.paused && !model.hud.finished
+        return ZStack {
+            Text(model.hud.requestPass ? "CALL" : "PASS").font(.system(size:11,weight:.heavy))
+            if hypot(passAim.width,passAim.height) > 12 {
+                Image(systemName:"arrow.up").rotationEffect(.radians(atan2(Double(passAim.width),Double(-passAim.height))))
+                    .font(.system(size:16,weight:.bold)).offset(y:-17)
+            }
+        }.frame(width:64,height:44)
+            .background(Color.blue.opacity(enabled ? 0.85 : 0.18),in:RoundedRectangle(cornerRadius:8))
+            .contentShape(Rectangle())
+            .gesture(DragGesture(minimumDistance:0).onChanged { value in
+                if enabled { passAim = value.translation }
+            }.onEnded { value in
+                passAim = .zero
+                guard enabled else { return }
+                let dx = Double(value.translation.width), dy = Double(-value.translation.height)
+                model.court.pass(aim:hypot(dx,dy) > 12 ? Vec(dx,dy).unit : nil)
+            })
+            .accessibilityLabel(model.hud.requestPass ? "Call for ball" : "Tap to pass, or swipe toward teammate")
+            .accessibilityAddTraits(.isButton)
+            .accessibilityAction { if enabled { model.court.pass() } }
     }
     private var actionControls: some View {
         VStack(spacing:5) {

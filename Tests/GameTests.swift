@@ -509,4 +509,16 @@ final class GameTests: XCTestCase {
         freeThrow.releaseShot()
         XCTAssertEqual(freeThrow.freeThrowsAttempted,1)
     }
+
+    func testExplicitPassAimDoesNotRequireMovement() {
+        var game = Game(seed:42)
+        XCTAssertEqual(game.input,.zero)
+        game.pass(aim:Vec(0,1))
+        XCTAssertNil(game.possession)
+        XCTAssertEqual(game.input,.zero)
+        XCTAssertEqual(game.status,"Pass")
+        var fallback = Game(seed:42)
+        fallback.pass(aim:Vec(.nan,0))
+        XCTAssertNil(fallback.possession)
+    }
 }
