@@ -107,6 +107,21 @@ struct CareerMenu: View {
                         }
                         Text("XP is earned from game results; higher attributes cost more to improve.").font(.caption2).foregroundStyle(.secondary)
                     }
+                    if !c.objectives.isEmpty {
+                        Text("Season objectives").font(.headline)
+                        ForEach(c.objectives) { goal in
+                            VStack(alignment:.leading,spacing:3) {
+                                HStack {
+                                    Label(goal.title,systemImage:goal.completed ? "checkmark.circle.fill" : "circle")
+                                        .font(.caption).foregroundStyle(goal.completed ? Color.green : Color.white)
+                                    Spacer()
+                                    Text("\(goal.progress)/\(goal.target)").font(.caption2.monospacedDigit())
+                                }
+                                ProgressView(value:Double(min(goal.target,goal.progress)),total:Double(goal.target)).tint(goal.completed ? .green : .purple)
+                            }
+                        }
+                        Text("Objectives track progress; trust may rise or fall with form.").font(.caption2).foregroundStyle(.secondary)
+                    }
                     Text("Career totals • \(c.results.count) GP").font(.headline)
                     Text("\(c.total.points) PTS  •  \(c.total.rebounds) REB  •  \(c.total.assists) AST").font(.caption.monospacedDigit())
                     Text("\(c.total.steals) STL  •  \(c.total.turnovers) TO  •  \(c.experience) XP").font(.caption.monospacedDigit())
@@ -136,6 +151,16 @@ struct CareerMenu: View {
                             }
                             if season.phase == .complete { Button(c.year == 4 ? "Graduate" : "Advance to next year") { change { _ = $0.advanceYear() } }.buttonStyle(.borderedProminent) }
                             else { Button(season.next == nil ? "Advance league round" : "Simulate round") { change { $0.advanceRound() } }.buttonStyle(.bordered) }
+                        }
+                        Text("Season history").font(.headline)
+                        ForEach(c.seasonHistory) { line in
+                            VStack(alignment:.leading,spacing:3) {
+                                Text("Year \(line.year) • \(line.wins)–\(line.games-line.wins) • \(line.games) GP").font(.caption.bold())
+                                Text(String(format:"%.1f PPG • %.1f RPG • %.1f APG",line.pointsPerGame,line.reboundsPerGame,line.assistsPerGame))
+                                    .font(.caption.monospacedDigit())
+                                Text("\(line.played) played • \(line.games-line.played) simulated").font(.caption2).foregroundStyle(.secondary)
+                            }.frame(maxWidth:.infinity,alignment:.leading)
+                            Divider()
                         }
                         Text("Game log").font(.headline)
                         ForEach(c.results.reversed()) { r in

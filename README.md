@@ -137,6 +137,9 @@ Select PLAYER CAREER, DYNASTY MODE, SEASON MODE or choose exhibition teams. Drag
 ## Limitations
 Simplified scoring simulation and ranking/selection system. Played shorter games and full-length simulated games have different scoring distributions; team points-per-game averages are raw and not normalized. Individual career statistics are available; full league-wide player season statistics, substitutions, foul-outs, authentic arenas, full AI-to-AI transfers, multiyear NIL contracts and final production-quality art remain unimplemented. Tournaments are scaled to the current fictional league size. Local saves are not cloud synced. The save slot is prototype storage; no migration guarantee across future versions. No mid-match save.
 
+## 1.9 career expansion preview
+- Career hub now shows four season objectives (games, wins, position-specific production and current coaching trust) and per-year W–L, games, played/simulated splits and scoring, rebounding and assist averages. All are derived from the existing results ledger, so old saves require no migration. Objectives are informational, with no duplicate XP rewards; trust can fall as form changes. Two regression tests cover record aggregation, saves and year transitions. The career-expansion branch is a separate development snapshot while main awaits native validation.
+
 ## Career save stability
 - Validate all individual statistics and score bounds before recording a played career result, using the same constraints as save loading. Reject impossible counter values, negative statistics and made-shot counts exceeding attempts without modifying the schedule or earned XP. Display a visible error if a career final result is rejected. Two regression tests cover atomic rejection and legacy XP ledger compatibility.
 

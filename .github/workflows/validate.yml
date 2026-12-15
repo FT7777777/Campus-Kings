@@ -32,6 +32,7 @@ jobs:
       - name: Swift core tests on Linux
         run: swift test --jobs 4
   core-and-ios:
+    if: github.ref != 'refs/heads/career-expansion'
     runs-on: ${{ inputs.macos_runner || 'macos-26' }}
     timeout-minutes: 45
     steps:

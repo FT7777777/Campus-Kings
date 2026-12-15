@@ -117,4 +117,38 @@ final class CareerTests: XCTestCase {
         XCTAssertGreaterThan(good.role.simulatedMinutes,poor.role.simulatedMinutes)
         XCTAssertEqual(good.coachTrust,try PlayerCareer.loadSave(JSONEncoder().encode(good)).coachTrust)
     }
+
+    func testCareerObjectivesAndHistoryUseRecordedResults() throws {
+        let l = League.generate()
+        var c = PlayerCareer(name:"Point Guard",position:.pg,height:74,focus:.speed)
+        XCTAssertTrue(c.objectives.isEmpty); XCTAssertTrue(c.seasonHistory.isEmpty)
+        XCTAssertTrue(c.commit(to:try XCTUnwrap(c.offers(in:l).first?.id),in:l))
+        XCTAssertEqual(c.seasonHistory.first?.games,0)
+        let game = try XCTUnwrap(c.season?.next)
+        var box = PlayerBox(); box.points = 12; box.makes = 6; box.attempts = 8; box.assists = 10
+        XCTAssertTrue(c.record(id:game.id,teamPoints:70,opponentPoints:60,stats:box))
+        XCTAssertEqual(c.objectives.first { $0.id == "position" }?.progress,10)
+        XCTAssertEqual(c.seasonHistory.first?.pointsPerGame,12)
+        XCTAssertEqual(c.seasonHistory.first?.wins,1)
+        XCTAssertEqual(c.seasonHistory.first?.played,1)
+        c.advanceRound(); c.advanceRound()
+        XCTAssertEqual(c.seasonHistory.first?.games,2)
+        XCTAssertEqual(c.seasonHistory.first?.played,1)
+        let restored = try PlayerCareer.loadSave(JSONEncoder().encode(c))
+        XCTAssertEqual(restored.objectives,c.objectives)
+        XCTAssertEqual(restored.seasonHistory,c.seasonHistory)
+    }
+    func testSeasonHistorySurvivesYearTransition() throws {
+        let l = League.generate()
+        var c = PlayerCareer(name:"Center",position:.c,height:84,focus:.defense)
+        XCTAssertTrue(c.commit(to:try XCTUnwrap(c.offers(in:l).first?.id),in:l))
+        while c.season?.phase != .complete { c.advanceRound() }
+        let history = try XCTUnwrap(c.seasonHistory.first)
+        XCTAssertGreaterThanOrEqual(history.games,26)
+        XCTAssertTrue(c.advanceYear())
+        XCTAssertEqual(c.seasonHistory.first,history)
+        XCTAssertEqual(c.seasonHistory.last?.games,0)
+        XCTAssertEqual(c.objectives.first { $0.id == "position" }?.progress,0)
+        XCTAssertEqual(c.objectives.first { $0.id == "position" }?.target,150)
+    }
 }

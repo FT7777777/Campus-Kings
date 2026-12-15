@@ -13,6 +13,17 @@ public struct CareerOffer: Identifiable, Equatable {
 public struct CareerResult: Codable, Equatable, Identifiable {
     public let id: String, year: Int, opponent: String, teamPoints: Int, opponentPoints: Int, simulated: Bool, stats: PlayerBox
 }
+public struct CareerSeasonSummary: Equatable, Identifiable {
+    public let year: Int, games: Int, wins: Int, played: Int, stats: PlayerBox
+    public var id: Int { year }
+    public var pointsPerGame: Double { games == 0 ? 0 : Double(stats.points)/Double(games) }
+    public var reboundsPerGame: Double { games == 0 ? 0 : Double(stats.rebounds)/Double(games) }
+    public var assistsPerGame: Double { games == 0 ? 0 : Double(stats.assists)/Double(games) }
+}
+public struct CareerObjective: Equatable, Identifiable {
+    public let id: String, title: String, progress: Int, target: Int
+    public var completed: Bool { progress >= target }
+}
 public struct PlayerCareer: Codable, Equatable {
     public let name: String, position: Position, height: Int, seed: UInt64
     public private(set) var shooting: Int, speed: Int, defense: Int
@@ -62,6 +73,31 @@ public struct PlayerCareer: Codable, Equatable {
     public var stars: Int { min(5,max(1,(overall-40)/8)) }
     public var total: PlayerBox { results.reduce(into:PlayerBox()) { $0.add($1.stats) } }
     public var seasonTotal: PlayerBox { results.filter { $0.year == year }.reduce(into:PlayerBox()) { $0.add($1.stats) } }
+    /// Derived from the existing results ledger; no new save fields required.
+    public var seasonHistory: [CareerSeasonSummary] {
+        guard year > 0 else { return [] }
+        return (1...year).map { y in
+            let games = results.filter { $0.year == y }
+            return CareerSeasonSummary(year:y,games:games.count,wins:games.filter { $0.teamPoints > $0.opponentPoints }.count,
+                                       played:games.filter { !$0.simulated }.count,stats:games.reduce(into:PlayerBox()) { $0.add($1.stats) })
+        }
+    }
+    public var objectives: [CareerObjective] {
+        guard let current = seasonHistory.last else { return [] }
+        let primary: CareerObjective
+        switch position {
+        case .pg: primary = CareerObjective(id:"position",title:"Distribute the ball",progress:current.stats.assists,target:100)
+        case .sg: primary = CareerObjective(id:"position",title:"Scoring threat",progress:current.stats.points,target:300)
+        case .sf: primary = CareerObjective(id:"position",title:"Two-way contributor",progress:current.stats.steals,target:30)
+        case .pf,.c: primary = CareerObjective(id:"position",title:"Own the glass",progress:current.stats.rebounds,target:150)
+        }
+        return [
+            CareerObjective(id:"games",title:"Appear in 26 games",progress:current.games,target:26),
+            CareerObjective(id:"wins",title:"Win 18 games",progress:current.wins,target:18),
+            primary,
+            CareerObjective(id:"trust",title:"Earn featured starter trust",progress:coachTrust,target:85)
+        ]
+    }
     public var achievements: [String] {
         var items = [String]()
         if !results.isEmpty { items.append("College debut") }
