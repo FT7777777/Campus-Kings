@@ -128,6 +128,7 @@ struct GameView: View {
                 }.padding(.top,4)
             }
         }.background(Color(red:0.045,green:0.065,blue:0.10)).foregroundStyle(.white).preferredColorScheme(.dark)
+        .statusBarHidden(UIDevice.current.userInterfaceIdiom == .phone)
         .sheet(isPresented:$showingBoxScore) {
             MatchBoxScore(court:model.court,homeName:model.home.name,awayName:model.away.name,
                 canManage:lockedPlayer == nil && !model.hud.finished)
@@ -158,12 +159,13 @@ struct GameView: View {
                                 Text(portrait ? "TO" : "TIMEOUT").font(.system(size:9,weight:.heavy))
                                 Text("\(model.hud.homeTimeouts)").font(.headline.monospacedDigit())
                             }.frame(width:portrait ? 44 : 60,height:44)
-                        }.buttonStyle(.bordered).disabled(!model.hud.canCallTimeout || model.hud.finished || model.hud.broadcastBreak != nil)
+                        }.buttonStyle(.plain).disabled(!model.hud.canCallTimeout || model.hud.finished || model.hud.broadcastBreak != nil)
                         .accessibilityLabel("Call timeout, \(model.hud.homeTimeouts) remaining")
                     }
                     Button { model.court.togglePause() } label: { Image(systemName: model.hud.paused ? "play.fill" : "pause.fill").frame(width:44,height:44) }.accessibilityLabel(model.hud.paused ? "Resume" : "Pause")
                 }.padding(5).frame(height:portrait ? 66 : 64)
-                    .background(Color(red:0.035,green:0.055,blue:0.09).opacity(portrait ? 0.88 : 0.72),in:RoundedRectangle(cornerRadius:14)).padding(.horizontal,8)
+                    .background(Color.black.opacity(portrait ? 0 : 0.72),in:RoundedRectangle(cornerRadius:14))
+                    .shadow(color:.black.opacity(0.9),radius:2,x:0,y:1).padding(.horizontal,8)
                     .layoutPriority(1)
     }
     @ViewBuilder private var achievementOverlay: some View {
@@ -218,20 +220,55 @@ struct GameView: View {
     }
     private var portraitControls: some View {
                     VStack(spacing:6) {
-                        matchStatus(compact:true,portrait:true)
-                            .padding(6).background(Color.black.opacity(0.63),in:RoundedRectangle(cornerRadius:10))
+                        floatingMatchStatus
                             .frame(maxWidth:.infinity,alignment:.leading)
+                            .allowsHitTesting(false)
                         HStack(spacing:8) {
                             if !model.leftHanded { Spacer(minLength:0) }
                             HStack(spacing:8) {
                                 if model.leftHanded { joystick(size:96,autoSprint:true) }
                                 phoneActions
                                 if !model.leftHanded { joystick(size:96,autoSprint:true) }
-                            }.padding(8)
-                                .background(Color.black.opacity(0.38),in:RoundedRectangle(cornerRadius:18))
+                            }.padding(4)
                             if model.leftHanded { Spacer(minLength:0) }
                         }
                     }.padding(.horizontal,10).padding(.bottom,4).fixedSize(horizontal:false,vertical:true)
+    }
+    // Only live essentials occupy the court. Full statistics remain in Box Score.
+    private var floatingMatchStatus: some View {
+        VStack(alignment:.leading,spacing:3) {
+            if let challengeObjective {
+                Text(challengeObjective).font(.caption2.bold()).foregroundStyle(.white).lineLimit(2)
+            }
+            HStack(spacing:8) {
+                Text(model.hud.status).font(.caption2.bold()).lineLimit(1)
+                Spacer(minLength:0)
+                Text("ENERGY \(model.hud.stamina)%").font(.system(size:10,weight:.bold,design:.monospaced))
+                if model.hud.heat > 0 {
+                    Image(systemName:"flame.fill").foregroundStyle(.orange)
+                }
+            }
+            if let meter = model.hud.meter {
+                GeometryReader { g in
+                    ZStack(alignment:.leading) {
+                        Capsule().fill(.black.opacity(0.25))
+                        Capsule().fill(abs(meter-0.68) <= 0.045 ? Color.green : Color.orange)
+                            .frame(width:g.size.width*CGFloat(meter))
+                        Rectangle().fill(.green).frame(width:4).offset(x:g.size.width*0.68-2)
+                    }
+                }.frame(height:7).accessibilityLabel("Shot timing meter")
+            } else if !model.hud.feedback.isEmpty {
+                Text(model.hud.feedback).font(.caption2.bold()).foregroundStyle(.white).lineLimit(1)
+            }
+        }.foregroundStyle(.white)
+            .shadow(color:.black.opacity(0.95),radius:2,x:0,y:1)
+    }
+    private func controlSurface(_ tint:Color,enabled:Bool) -> some View {
+        let phone = UIDevice.current.userInterfaceIdiom == .phone
+        return RoundedRectangle(cornerRadius:12)
+            .fill(tint.opacity(enabled ? (phone ? 0.22 : 0.85) : 0.06))
+            .overlay(RoundedRectangle(cornerRadius:12)
+                .strokeBorder(tint.opacity(enabled ? 0.85 : 0.20),lineWidth:1.5))
     }
     private func matchStatus(compact:Bool,portrait:Bool) -> some View {
         VStack(alignment:.leading,spacing:4) {
@@ -280,7 +317,7 @@ struct GameView: View {
                 Button { model.court.alleyOop() } label: {
                     Label("LOB",systemImage:"arrow.up.right").font(.system(size:11,weight:.heavy))
                         .frame(width:134,height:44)
-                        .background(Color.purple.opacity(model.hud.canAlleyOop ? 0.85 : 0.18),in:RoundedRectangle(cornerRadius:8))
+                        .background(controlSurface(Color.purple,enabled:model.hud.canAlleyOop)).shadow(color:.black.opacity(0.65),radius:1,x:0,y:1)
                 }.buttonStyle(.plain).disabled(!model.hud.canAlleyOop || model.hud.paused || model.hud.finished)
             }
         }
@@ -290,7 +327,7 @@ struct GameView: View {
         let sideways = abs(moveAim.width) > 12 && abs(moveAim.width) > abs(moveAim.height)*1.2
         return Text(sideways ? "SPIN" : "CROSS").font(.system(size:11,weight:.heavy))
             .frame(width:64,height:44)
-            .background(Color.cyan.opacity(enabled ? 0.85 : 0.18),in:RoundedRectangle(cornerRadius:8))
+            .background(controlSurface(Color.cyan,enabled:enabled)).shadow(color:.black.opacity(0.65),radius:1,x:0,y:1)
             .contentShape(Rectangle())
             .gesture(DragGesture(minimumDistance:0).onChanged { value in
                 if enabled { moveAim = value.translation }
@@ -313,7 +350,7 @@ struct GameView: View {
                     .font(.system(size:16,weight:.bold)).offset(y:-17)
             }
         }.frame(width:64,height:44)
-            .background(Color.blue.opacity(enabled ? 0.85 : 0.18),in:RoundedRectangle(cornerRadius:8))
+            .background(controlSurface(Color.blue,enabled:enabled)).shadow(color:.black.opacity(0.65),radius:1,x:0,y:1)
             .contentShape(Rectangle())
             .gesture(DragGesture(minimumDistance:0).onChanged { value in
                 if enabled { passAim = value.translation }
@@ -354,7 +391,7 @@ struct GameView: View {
     }
     private var shootControl: some View {
         Text(shooting ? "RELEASE" : model.hud.closeRangeShot ? "FINISH" : "SHOOT").font(.system(size:11,weight:.heavy)).frame(width:64,height:44)
-            .background(Color.orange.opacity(model.hud.canShoot ? 0.85 : 0.18),in:RoundedRectangle(cornerRadius:8))
+            .background(controlSurface(Color.orange,enabled:model.hud.canShoot)).shadow(color:.black.opacity(0.65),radius:1,x:0,y:1)
             .foregroundStyle(model.hud.canShoot ? Color.white : Color.gray)
             .gesture(DragGesture(minimumDistance:0).onChanged { _ in
                 guard !shooting, model.hud.canShoot, !model.hud.paused, !model.hud.finished else { return }
@@ -385,7 +422,7 @@ struct GameView: View {
                     Text("PF \(fouls)").font(.system(size:9,design:.monospaced)).lineLimit(1).minimumScaleFactor(0.65).foregroundStyle(.secondary)
                 }
             }
-        }.padding(5).frame(maxWidth:.infinity).frame(height:50).background(.black.opacity(0.35),in:RoundedRectangle(cornerRadius:8))
+        }.padding(5).frame(maxWidth:.infinity).frame(height:50).background(Color.black.opacity(UIDevice.current.userInterfaceIdiom == .phone ? 0 : 0.35),in:RoundedRectangle(cornerRadius:8))
     }
     private var lineupPreview: some View {
         HStack(alignment:.top,spacing:12) {
@@ -457,14 +494,16 @@ struct GameView: View {
         }.font(.caption2.monospacedDigit())
     }
     private func action(_ name:String,color:Color,enabled:Bool,perform:@escaping ()->Void)->some View {
-        Button(action:perform) { Text(name).font(.system(size:11,weight:.heavy)).frame(width:64,height:44).background(color.opacity(enabled ? 0.85 : 0.18),in:RoundedRectangle(cornerRadius:8)) }.buttonStyle(.plain).disabled(!enabled || model.hud.paused || model.hud.finished).foregroundStyle(enabled ? .white : .gray)
+        Button(action:perform) { Text(name).font(.system(size:11,weight:.heavy)).frame(width:64,height:44).background(controlSurface(color,enabled:enabled)).shadow(color:.black.opacity(0.65),radius:1,x:0,y:1) }.buttonStyle(.plain).disabled(!enabled || model.hud.paused || model.hud.finished).foregroundStyle(enabled ? .white : .gray)
     }
     private func joystick(size:CGFloat,autoSprint:Bool = false)->some View {
         ZStack {
             Circle().fill(.white.opacity(0.09)).overlay(Circle().stroke(.white.opacity(0.28),lineWidth:2))
             if autoSprint { Circle().strokeBorder(Color.green.opacity(sprinting ? 0.9 : 0.3),style:StrokeStyle(lineWidth:3,dash:[5,4])).padding(5) }
             Image(systemName:"plus").foregroundStyle(.white.opacity(0.2))
-            Circle().fill(.white.opacity(0.65)).frame(width:size*0.36,height:size*0.36).offset(stick)
+            Circle().fill(.white.opacity(autoSprint ? 0.24 : 0.65))
+                .overlay(Circle().strokeBorder(.white.opacity(0.72),lineWidth:1.5))
+                .frame(width:size*0.36,height:size*0.36).offset(stick)
         }.frame(width:size,height:size).contentShape(Circle())
         .gesture(DragGesture(minimumDistance:0,coordinateSpace:.local).onChanged { v in
             guard !model.hud.paused, !model.hud.finished else { return }
