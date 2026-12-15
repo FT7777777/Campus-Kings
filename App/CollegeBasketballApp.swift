@@ -26,6 +26,7 @@ struct HUD: Equatable {
     var screenPhase: ScreenPhase? = nil
     var homeTimeouts = 4, timeoutActive = false, canCallTimeout = true
     var broadcastBreak: String? = "STARTING LINEUPS"
+    var canCrossover = false
     var clock: String { String(format: "%d:%02d",seconds/60,seconds%60) }
     var period: String { half <= 2 ? "H\(half)" : "OT\(half-2)" }
 }
@@ -138,7 +139,12 @@ struct GameView: View {
                             } else {
                                 action("SWITCH",color:.gray,enabled:model.hud.canDefend && lockedPlayer == nil) { model.court.switchPlayer() }
                             }
-                            action("STEAL",color:.red,enabled:model.hud.canDefend) { model.court.defend() }
+                            if model.hud.offense {
+                                action("CROSS",color:.cyan,enabled:model.hud.canCrossover) { model.court.crossover() }
+                                    .accessibilityLabel("Crossover")
+                            } else {
+                                action("STEAL",color:.red,enabled:model.hud.canDefend) { model.court.defend() }
+                            }
                         }
                     }
     }

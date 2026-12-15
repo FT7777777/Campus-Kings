@@ -22,6 +22,9 @@ Native offline single-player basketball for iPhone and iPad, using SwiftUI and S
 - Perfectly timed, open shots by the controlled athlete receive a bounded probability boost (up to 12 percentage points, subject to the existing 97% cap); contested shots and AI shot tuning remain unchanged. Shot meter turns green near the ideal release.
 - Colorful on-court reaction cards for made shots, three-pointers, six-point unanswered runs, clutch go-ahead baskets and late ties. Reduce Motion uses a static card. These messages are presentation only; no power-ups or extra points. Added two core regression tests; native visual/gameplay tuning remains unverified.
 
+## Arcade crossover — development
+- CROSS replaces STEAL on offense, granting a 0.32-second directional movement burst at 1.75x normal speed, costing 12 stamina points with a 1.5-second cooldown. Uses current movement input or the basket direction. Available only while the controlled athlete has the ball; disabled during a shot meter, free throw, timeout or ball flight. Passing, shots, fouls and possession changes cancel the burst. Existing collision and court boundaries apply. Selection ring turns cyan during the move. Available in team and player-locked modes; no new control slot. Two regression tests added. Native touch layout and gameplay balance remain unverified.
+
 ## GitHub releases
 Every push to the main branch triggers a separate source-code development prerelease, tagged by the full commit SHA (`dev-<commit>`). Release notes include the change summary, exact revision and validation link. Prereleases do not require a successful macOS build and are not marked as stable or App Store-ready. GitHub provides ZIP and tar.gz source archives. Stable versioned releases are reserved for explicitly verified milestones; no signed iOS app is included.
 

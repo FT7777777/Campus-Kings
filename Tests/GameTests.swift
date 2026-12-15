@@ -390,4 +390,32 @@ final class GameTests: XCTestCase {
         XCTAssertTrue(g.endTimeout())
         XCTAssertEqual(g.homeTimeoutsRemaining,3)
     }
+
+    func testCrossoverBurstAndCooldown() {
+        var game = Game(seed:42)
+        var normal = Game(seed:42)
+        game.input = Vec(0,1); normal.input = Vec(0,1)
+        let start = game.players[0].position
+        XCTAssertTrue(game.canCrossover)
+        XCTAssertTrue(game.crossover())
+        XCTAssertFalse(game.crossover())
+        XCTAssertLessThan(game.players[0].stamina,1)
+        XCTAssertEqual(game.possession,0)
+        game.step(0.05); normal.step(0.05)
+        XCTAssertGreaterThan(game.players[0].position.distance(start),normal.players[0].position.distance(start))
+        XCTAssertGreaterThan(game.crossoverTime,0)
+        game.pass()
+        XCTAssertEqual(game.crossoverTime,0)
+        XCTAssertFalse(game.canCrossover)
+    }
+    func testCrossoverUnavailableDuringShotMeterAndFreeThrows() {
+        var game = Game()
+        game.beginShot()
+        XCTAssertFalse(game.crossover())
+        game.cancelShot()
+        XCTAssertTrue(game.canCrossover)
+        game.registerFoul(defender:5,shooter:0,shots:2)
+        XCTAssertFalse(game.canCrossover)
+        XCTAssertFalse(game.crossover())
+    }
 }

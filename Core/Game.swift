@@ -271,6 +271,27 @@ public struct Game {
     public private(set) var attempts = 0, makes = 0, turnovers = 0
     public var input = Vec.zero
     public var sprinting = false
+    public private(set) var crossoverTime = 0.0
+    public private(set) var crossoverCooldown = 0.0
+    private var crossoverDirection = Vec.zero
+    public var canCrossover: Bool {
+        !finished && !timeoutActive && freeThrowShooter == nil && flight == nil &&
+        shotMeter == nil && possession == selected && players[selected].team == .home &&
+        crossoverCooldown <= 0 && players[selected].stamina >= 0.30
+    }
+    /// Brief directional burst. No teleport, invulnerability or guaranteed basket.
+    @discardableResult public mutating func crossover() -> Bool {
+        guard canCrossover else { return false }
+        let direction = input.length > 0.15 ? input.unit : (Team.home.hoop-players[selected].position).unit
+        guard direction.length > 0 else { return false }
+        crossoverDirection = direction
+        crossoverTime = 0.32
+        crossoverCooldown = 1.5
+        players[selected].stamina = max(0.15,players[selected].stamina-0.12)
+        substitutionWindow = false
+        status = "Crossover!"
+        return true
+    }
     public private(set) var shotMeter: Double? = nil
     public private(set) var homeFouls = 0, awayFouls = 0, freeThrowsMade = 0, freeThrowsAttempted = 0, steals = 0
     public private(set) var lastShotFeedback = ""
@@ -438,7 +459,7 @@ public struct Game {
         return (mark+towardHoop*spacing).bounded()
     }
     private mutating func restartPossession(_ team: Team) {
-        screen = nil; trapTimer = 0
+        screen = nil; trapTimer = 0; crossoverTime = 0
         let start = team.rawValue*5
         for t in Team.allCases { let f = formation(t,attacking:t == team); for i in 0..<5 { players[t.rawValue*5+i].position = f[i] } }
         if team == .away && homeDefense == .fullCourtPress {
@@ -458,7 +479,7 @@ public struct Game {
         screen = nil
         substitutionWindow = false
         let oldTeam = offenseTeam
-        trapTimer = 0
+        crossoverTime = 0; trapTimer = 0
         offenseTeam = players[id].team
         shotMeter = nil
         possession = id; ball = players[id].position; flight = nil
@@ -486,6 +507,7 @@ public struct Game {
         startPass(p,target.id)
     }
     private mutating func startPass(_ from:Int,_ to:Int) {
+        crossoverTime = 0
         if screen?.phase != .rolling || screen?.screener != to { screen = nil }
         substitutionWindow = false
         pendingPasser = from; lastPasser = nil; assistReceiver = nil; assistTime = 0
@@ -516,6 +538,7 @@ public struct Game {
     private mutating func startShot(_ p:Int,timing:Double = 0.65) {
         screen = nil
         substitutionWindow = false
+        crossoverTime = 0
         let player = players[p], hoop = player.team.hoop, distance = player.position.distance(hoop)
         let contest = pressure(p)
         let three = distance >= 213 || (abs(player.position.y-250) >= 205 && abs(player.position.x-hoop.x) <= 58)
@@ -523,7 +546,7 @@ public struct Game {
         let chance = min(0.97,max(0.02,player.shooting + 0.28 - distance/530 - contest*0.38 + (timing-0.65)*0.35 - (1-player.stamina)*0.20 + arcadeBonus))
         lastShotFeedback = timing > 0.88 ? "Excellent release" : timing > 0.55 ? "Good release" : "Poor release"
         if contest > 0.55 { lastShotFeedback += " • contested" }
-        else if arcadeBonus > 0 { lastShotFeedback = "Perfect release • open shot" }
+        else if arcadeBonus > 0 { lastShotFeedback = "Excellent release • perfect open shot" }
         if contest > 0.55 && random() < 0.075, let defender = nearestOpponent(to:p) {
             registerFoul(defender: defender, shooter:p, shots:three ? 3 : 2); return
         }
@@ -538,6 +561,7 @@ public struct Game {
     mutating func registerFoul(defender:Int,shooter:Int,shots:Int) {
         screen = nil
         substitutionWindow = false
+        crossoverTime = 0
         players[defender].fouls += 1; playerStats[defender].fouls += 1
         if players[defender].team == .home { homeFouls += 1 } else { awayFouls += 1 }
         shotMeter = nil; flight = nil; input = .zero
@@ -598,9 +622,12 @@ public struct Game {
         shotClock = max(0,shotClock-dt)
         if shotClock <= 0 && flight == nil { if offense == .home {turnovers += 1}; if let p = possession { playerStats[p].turnovers += 1 }; restartPossession(offense.other); status = "Shot clock violation"; return }
         advanceScreen(dt)
-        let direction = input.length > 1 ? input.unit : input
+        crossoverCooldown = max(0,crossoverCooldown-dt)
+        let bursting = crossoverTime > 0 && possession == selected
+        crossoverTime = max(0,crossoverTime-dt)
+        let direction = bursting ? crossoverDirection : (input.length > 1 ? input.unit : input)
         let running = sprinting && direction.length > 0.2 && players[selected].stamina > 0.25
-        players[selected].position = (players[selected].position+direction*players[selected].speed*dt*(0.72+0.28*players[selected].stamina)*(running ? 1.32 : 1)).bounded()
+        players[selected].position = (players[selected].position+direction*players[selected].speed*dt*(0.72+0.28*players[selected].stamina)*(bursting ? 1.75 : running ? 1.32 : 1)).bounded()
         for i in players.indices {
             let drain = i == selected && running ? 0.095 : (i == selected && direction.length > 0.2 ? 0.009 : -0.014)
             let pressureDrain = players[i].team == .home && offense == .away && pressureDefense ? (homeDefense == .fullCourtPress ? 0.052 : 0.032) : 0.0
