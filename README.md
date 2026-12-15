@@ -28,6 +28,9 @@ Native offline single-player basketball for iPhone and iPad, using SwiftUI and S
 ## Arcade finishes — development
 - Controlled athletes within 105 court units of the basket can attempt layups; within 72 units, a well-timed release, sufficient stamina and manageable contest qualify for a dunk. Layups and dunks remain probabilistic two-point attempts; fouls, misses, rebounds and box-score accounting still apply. Dunk uses more stamina, a short visual leap and a distinct made-dunk celebration. SHOOT becomes FINISH near the hoop, with no additional button. AI shooting unchanged. Two regression tests added; native visuals and gameplay feel still require device validation.
 
+## Alley-oops — development
+- LOB appears in the team offense play-call slot when an eligible teammate is within cutting range of the basket; an active screen retains its own controls. Lob uses the existing interceptable pass path with a higher cosmetic arc, and the receiver cuts toward the rim. If catch position, stamina and contest permit, the teammate attempts a two-point alley-oop dunk; otherwise the receiver simply catches the ball. Normal misses, fouls, turnovers, assists and box-score accounting apply. Made alley-oops get their own celebration and count as dunks. Team modes only, not player-locked career. Two regression tests added; native build and play feel pending.
+
 ## GitHub releases
 Every push to the main branch triggers a separate source-code development prerelease, tagged by the full commit SHA (`dev-<commit>`). Release notes include the change summary, exact revision and validation link. Prereleases do not require a successful macOS build and are not marked as stable or App Store-ready. GitHub provides ZIP and tar.gz source archives. Stable versioned releases are reserved for explicitly verified milestones; no signed iOS app is included.
 

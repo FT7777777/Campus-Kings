@@ -28,6 +28,7 @@ struct HUD: Equatable {
     var broadcastBreak: String? = "STARTING LINEUPS"
     var canCrossover = false
     var closeRangeShot = false
+    var canAlleyOop = false
     var clock: String { String(format: "%d:%02d",seconds/60,seconds%60) }
     var period: String { half <= 2 ? "H\(half)" : "OT\(half-2)" }
 }
@@ -133,8 +134,9 @@ struct GameView: View {
                         }
                         HStack(spacing:6) {
                             if lockedPlayer == nil && model.hud.offense {
-                                action(model.hud.canRollPass ? "ROLL PASS" : "SCREEN",color:.purple,enabled:model.hud.canCallScreen || model.hud.canRollPass) {
+                                action(model.hud.canRollPass ? "ROLL PASS" : model.hud.canAlleyOop && model.hud.screenPhase == nil ? "LOB" : "SCREEN",color:.purple,enabled:model.hud.canCallScreen || model.hud.canRollPass || (model.hud.canAlleyOop && model.hud.screenPhase == nil)) {
                                     if model.hud.canRollPass { model.court.passToRoller() }
+                                    else if model.hud.canAlleyOop && model.hud.screenPhase == nil { model.court.alleyOop() }
                                     else { model.court.callScreen() }
                                 }
                             } else {

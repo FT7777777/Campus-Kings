@@ -436,4 +436,42 @@ final class GameTests: XCTestCase {
         XCTAssertEqual(game.homeDunks,0)
         XCTAssertTrue([0,2,3].contains(game.homeScore))
     }
+
+    func testAlleyOopUsesExistingPassAndRejectsInvalidActions() {
+        var game = Game(seed:42)
+        XCTAssertTrue(game.canAlleyOop)
+        XCTAssertNotEqual(game.alleyOopTarget,game.possession)
+        XCTAssertTrue(game.alleyOop())
+        XCTAssertNil(game.possession)
+        XCTAssertFalse(game.alleyOop())
+        XCTAssertEqual(game.status,"Alley-oop lob!")
+        var maxHeight = 0.0
+        for _ in 0..<35 { game.step(0.025); maxHeight = max(maxHeight,game.ballHeight) }
+        XCTAssertGreaterThan(maxHeight,20)
+        XCTAssertTrue(game.players.allSatisfy { (20...920).contains($0.position.x) && (20...480).contains($0.position.y) })
+        XCTAssertEqual(game.homeScore,game.teamTotals(for:.home).points)
+        var career = Game(lockedPlayer:0)
+        XCTAssertFalse(career.alleyOop())
+        var shooting = Game()
+        shooting.beginShot()
+        XCTAssertFalse(shooting.alleyOop())
+    }
+    func testMadeAlleyOopCountsAsDunkAndAssist() {
+        var made = false
+        for seed in 1...48 {
+            var game = Game(seed:UInt64(seed))
+            guard game.alleyOop() else { continue }
+            for _ in 0..<56 { game.step(0.025) }
+            if game.homeAlleyOops > 0 {
+                made = true
+                XCTAssertEqual(game.homeAlleyOops,1)
+                XCTAssertEqual(game.homeDunks,1)
+                XCTAssertEqual(game.homeScore,2)
+                XCTAssertEqual(game.teamTotals(for:.home).assists,1)
+                XCTAssertEqual(game.teamTotals(for:.home).makes,1)
+                break
+            }
+        }
+        XCTAssertTrue(made,"At least one seeded alley-oop should succeed")
+    }
 }
