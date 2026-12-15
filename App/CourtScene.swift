@@ -173,9 +173,14 @@ final class CourtScene: SKScene {
             banner.fontSize = 10; banner.fontColor = .white.withAlphaComponent(0.9)
             banner.position = CGPoint(x:x,y:-15); banner.verticalAlignmentMode = .center; addChild(banner)
         }
+        let arenaTitle = SKLabelNode(fontNamed:"AvenirNext-Heavy")
+        arenaTitle.text = home.identity.arena.uppercased()
+        arenaTitle.fontSize = 12; arenaTitle.fontColor = .white
+        arenaTitle.position = CGPoint(x:470,y:-15); arenaTitle.verticalAlignmentMode = .center
+        arenaTitle.zPosition = 2; addChild(arenaTitle)
         arenaMessage.fontSize = 13; arenaMessage.fontColor = .white
         arenaMessage.position = CGPoint(x:470,y:509); arenaMessage.verticalAlignmentMode = .center
-        arenaMessage.zPosition = 2; arenaMessage.text = "CAMPUS KINGS"; addChild(arenaMessage)
+        arenaMessage.zPosition = 2; arenaMessage.text = home.abbreviation + " ARENA"; addChild(arenaMessage)
     }
     /// Roster labels change only when a substitution occurs or a match resets.
     /// Avoid allocating and sorting full box scores on every animation frame.
@@ -201,7 +206,7 @@ final class CourtScene: SKScene {
             arenaMessage.removeAction(forKey:"message")
             arenaMessage.text = homeScored ? "\(home.abbreviation) SCORES!" : "\(away.abbreviation) SCORES!"
             arenaMessage.run(.sequence([.wait(forDuration:1.4),.run { [weak self] in
-                if self?.game.finished == false { self?.arenaMessage.text = "CAMPUS KINGS" }
+                if self?.game.finished == false { self?.arenaMessage.text = self.map { $0.home.abbreviation + " ARENA" } }
             }]),withKey:"message")
             if !reducedMotion {
                 for (i,section) in crowdSections.enumerated() where homeScored ? i != 1 : i == 1 {
@@ -260,6 +265,16 @@ final class CourtScene: SKScene {
             let apron = SKShapeNode(rect:edge)
             apron.fillColor = teamColor(home.primary); apron.strokeColor = .clear; apron.zPosition = 0.3; addChild(apron)
         }
+        // School-specific decorative edge pattern; never changes gameplay geometry.
+        let pattern = home.identity.courtPattern
+        for i in 0..<24 {
+            let width: CGFloat = pattern == 0 ? 14 : pattern == 1 ? 24 : pattern == 2 ? 8 : 32
+            for y in [CGFloat(10),CGFloat(482)] {
+                let mark = SKShapeNode(rect:CGRect(x:24+CGFloat(i)*37,y:y,width:width,height:6))
+                mark.fillColor = teamColor(home.secondary); mark.strokeColor = .clear
+                mark.zPosition = 0.4; addChild(mark)
+            }
+        }
         func line(_ path:CGPath,width:CGFloat=2.4,color:SKColor = .white) { let s = SKShapeNode(path:path); s.strokeColor = color; s.lineWidth = width; s.zPosition = 1; addChild(s) }
         func rect(_ r:CGRect) { line(CGPath(rect:r,transform:nil)) }
         rect(CGRect(x:20,y:20,width:900,height:460))
@@ -269,7 +284,7 @@ final class CourtScene: SKScene {
             let endline = SKLabelNode(fontNamed:"AvenirNext-Heavy"); endline.text = right ? home.mascot.uppercased() : home.name.uppercased(); endline.fontSize = 10; endline.fontColor = .white.withAlphaComponent(0.9); endline.position = CGPoint(x:right ? 930 : 10,y:250); endline.verticalAlignmentMode = .center; endline.zRotation = right ? -.pi/2 : .pi/2; endline.zPosition = 2; addChild(endline)
             let x:CGFloat = right ? 888 : 52, base:CGFloat = right ? 920 : 20
             let paintX:CGFloat = right ? 735 : 20
-            let paint = SKShapeNode(rect:CGRect(x:paintX,y:180,width:185,height:140)); paint.fillColor = courtStyle == .team ? teamColor(home.primary).withAlphaComponent(0.80) : .black.withAlphaComponent(0.12); paint.strokeColor = .clear; paint.zPosition = 0.5; addChild(paint)
+            let paint = SKShapeNode(rect:CGRect(x:paintX,y:180,width:185,height:140)); paint.fillColor = teamColor(home.primary).withAlphaComponent(courtStyle == .team ? 0.95 : 0.65); paint.strokeColor = .clear; paint.zPosition = 0.5; addChild(paint)
             rect(CGRect(x:paintX,y:180,width:185,height:140))
             let free:CGFloat = right ? 735 : 205
             line(CGPath(ellipseIn:CGRect(x:free-60,y:190,width:120,height:120),transform:nil))
@@ -311,9 +326,9 @@ final class CourtScene: SKScene {
         let medallion = SKShapeNode(circleOfRadius:55)
         medallion.fillColor = teamColor(home.primary).withAlphaComponent(0.90); medallion.strokeColor = teamColor(home.secondary)
         medallion.lineWidth = 4; medallion.position = CGPoint(x:470,y:250); medallion.zPosition = 0.7; addChild(medallion)
-        let logo = SKLabelNode(fontNamed:"AvenirNext-Heavy"); logo.text = home.abbreviation; logo.fontSize = 36
+        let logo = SKLabelNode(fontNamed:"AvenirNext-Heavy"); logo.text = home.identity.mascotSymbol; logo.fontName = "AppleColorEmoji"; logo.fontSize = 36
         logo.fontColor = .white; logo.position = CGPoint(x:470,y:255); logo.verticalAlignmentMode = .center; logo.zPosition = 0.8; addChild(logo)
-        let mascot = SKLabelNode(fontNamed:"AvenirNext-DemiBold"); mascot.text = home.mascot.uppercased(); mascot.fontSize = 8
+        let mascot = SKLabelNode(fontNamed:"AvenirNext-DemiBold"); mascot.text = home.abbreviation; mascot.fontSize = 12
         mascot.fontColor = .white; mascot.position = CGPoint(x:470,y:227); mascot.zPosition = 0.8; addChild(mascot)
     }
     override func update(_ currentTime:TimeInterval) {
@@ -410,7 +425,7 @@ final class CourtScene: SKScene {
     func cancelSubstitution(slot:Int) { game.cancelSubstitution(slot:slot) }
     func stopAudio() { audio.stop() }
     func pauseIfActive() { if !pausedMatch && !game.finished {togglePause()} }
-    func resetMatch() { game = Game(seed:UInt64.random(in:1...UInt64.max),halfLength:halfLength,home:home,away:away,homeLineup:homeLineup,awayLineup:awayLineup,lockedPlayer:lockedPlayer,difficulty:difficulty); pausedMatch = true; broadcastBreak = "STARTING LINEUPS"; lastTime = 0; previousHomeScore = 0; previousAwayScore = 0; displayedSubstitutionCount = -1; displayedSelection = -1; arenaMessage.removeAction(forKey:"message"); arenaMessage.text = "CAMPUS KINGS"; for section in crowdSections { section.removeAllActions(); section.setScale(1) }; lastPresentation = MatchPresentation(game); previousPositions = game.players.map { $0.position }; audio.stop(); render() }
+    func resetMatch() { game = Game(seed:UInt64.random(in:1...UInt64.max),halfLength:halfLength,home:home,away:away,homeLineup:homeLineup,awayLineup:awayLineup,lockedPlayer:lockedPlayer,difficulty:difficulty); pausedMatch = true; broadcastBreak = "STARTING LINEUPS"; lastTime = 0; previousHomeScore = 0; previousAwayScore = 0; displayedSubstitutionCount = -1; displayedSelection = -1; arenaMessage.removeAction(forKey:"message"); arenaMessage.text = home.abbreviation + " ARENA"; for section in crowdSections { section.removeAllActions(); section.setScale(1) }; lastPresentation = MatchPresentation(game); previousPositions = game.players.map { $0.position }; audio.stop(); render() }
 }
 
 /// All sounds are bundled, original procedural samples. Ambient session respects silent mode.

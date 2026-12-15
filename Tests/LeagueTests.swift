@@ -107,4 +107,20 @@ final class LeagueTests: XCTestCase {
         try expanded.validateCampaignRoster(allowExpanded:true)
         XCTAssertThrowsError(try expanded.validateCampaignRoster())
     }
+
+    func testSchoolIdentityAndConferenceRivals() throws {
+        let league = League.generateExpanded()
+        let restored = try JSONDecoder().decode(League.self,from:JSONEncoder().encode(league))
+        XCTAssertEqual(league.schools.map(\.identity),restored.schools.map(\.identity))
+        XCTAssertEqual(Set(league.schools.map { $0.identity.arena }).count,364)
+        for school in league.schools {
+            XCTAssertTrue((0...3).contains(school.identity.courtPattern))
+            XCTAssertTrue((1820...1975).contains(school.identity.founded))
+            let rival = try XCTUnwrap(league.featuredRival(for:school.id))
+            XCTAssertNotEqual(rival.id,school.id)
+            XCTAssertEqual(rival.conference,school.conference)
+        }
+        XCTAssertEqual(league.conferenceStyle("Atlantic"),"Atlantic power league")
+        XCTAssertNil(league.featuredRival(for:"missing"))
+    }
 }

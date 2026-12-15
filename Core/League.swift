@@ -244,3 +244,56 @@ extension League {
         let old = schools[a].conference; schools[a].conference = schools[b].conference; schools[b].conference = old
     }
 }
+
+
+/// Presentation-only identity; stable across roster changes and save decoding.
+public struct SchoolIdentity: Equatable {
+    public let founded: Int, capacity: Int, courtPattern: Int
+    public let arena: String, tradition: String, mascotSymbol: String
+}
+extension School {
+    public var identity: SchoolIdentity {
+        var seed: UInt64 = 14695981039346656037
+        for byte in id.utf8 { seed = (seed ^ UInt64(byte)) &* 1099511628211 }
+        var rng = LeagueRNG(seed:seed)
+        let founded = rng.int(1820...1975)
+        let arenas = ["Fieldhouse","Pavilion","Coliseum","Events Center","Arena"]
+        let arena = name + " " + arenas[rng.int(0...4)]
+        let capacity = rng.int(24...216)*100
+        let traditions = ["Rally towels at tip-off.","A victory bell on senior night.",
+            "School-color banners before tip-off.","The fight song after rivalry wins.",
+            "A mascot parade before home games.","A rolling clap in the final minute."]
+        let tradition = traditions[rng.int(0...5)]
+        let pattern = rng.int(0...3)
+        let symbols = ["falcons":"🦅","hawks":"🦅","eagles":"🦅","ospreys":"🦅","owls":"🦉",
+            "foxes":"🦊","bears":"🐻","wolves":"🐺","timberwolves":"🐺","coyotes":"🐺",
+            "bison":"🦬","mustangs":"🐎","stallions":"🐎","otters":"🦦","orcas":"🐋",
+            "gators":"🐊","panthers":"🐈‍⬛","cougars":"🐈‍⬛","bobcats":"🐈‍⬛","jaguars":"🐆",
+            "rams":"🐏","elk":"🦌","sharks":"🦈","scorpions":"🦂","herons":"🐦",
+            "condors":"🐦","roadrunners":"🐦","ravens":"🐦","royals":"👑","mariners":"⚓",
+            "lakers":"⚓","breakers":"🌊","tritons":"🔱","sentinels":"🛡️","engineers":"⚙️"]
+        return SchoolIdentity(founded:founded,capacity:capacity,courtPattern:pattern,arena:arena,
+            tradition:tradition,mascotSymbol:symbols[mascot.lowercased()] ?? "🏀")
+    }
+}
+extension League {
+    public func featuredRival(for id: String) -> School? {
+        guard let school = school(id) else { return nil }
+        let peers = schools.filter { $0.conference == school.conference }.sorted { $0.id < $1.id }
+        guard peers.count > 1, let i = peers.firstIndex(where: { $0.id == id }) else { return nil }
+        return peers[i % 2 == 0 && i + 1 < peers.count ? i + 1 : i - 1]
+    }
+    /// Fictional analogues of large regional power leagues and mid-major leagues.
+    /// Membership and existing conference IDs are unchanged.
+    public func conferenceStyle(_ name: String) -> String {
+        switch name {
+        case "Atlantic": return "Atlantic power league"
+        case "Heartland": return "Midwestern power league"
+        case "Pacific": return "Western power league"
+        case "Southern": return "Southern power league"
+        case "Mountain Westland", "South Atlantic", "Northern Lakes", "Copper Coast":
+            return "Major regional league"
+        default: return "Regional mid-major league"
+        }
+    }
+}

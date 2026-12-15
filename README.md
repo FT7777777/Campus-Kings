@@ -9,6 +9,11 @@ Native offline single-player basketball for iPhone and iPad, using SwiftUI and S
 
 - Expanded dynasty core supports 2,184 recruits per year, recruiting from all 32 conferences, up to 363 opposing programs in the transfer portal, scholarship limits, annual roster replenishment and compatible save loading. Offseason candidate selection uses a linear best-program scan; portal calculations reuse team records. Two expanded dynasty regression tests cover generation, season completion and offseason progression. Native CI remains pending.
 
+## School atmosphere — development
+- All 32/364 schools have deterministic fictional founding dates, arenas, seating capacities, traditions, mascot symbols and featured conference rivals, visible from the exhibition school profile. Fictional power and mid-major conference descriptors preserve the current 32-conference membership and scheduling.
+- Courts use stronger school-color paint, secondary-color sideline patterns, a mascot-symbol center mark and arena branding. These are shared procedural designs with school-specific combinations, not individually drawn mascot artwork or 364 unique arena layouts. Campaign matches still brand the user-controlled side; true away/neutral venues remain future work.
+- Added core identity/save/rival regression coverage. Native build and visual verification pending.
+
 ## GitHub releases
 Every push to the main branch triggers a separate source-code development prerelease, tagged by the full commit SHA (`dev-<commit>`). Release notes include the change summary, exact revision and validation link. Prereleases do not require a successful macOS build and are not marked as stable or App Store-ready. GitHub provides ZIP and tar.gz source archives. Stable versioned releases are reserved for explicitly verified milestones; no signed iOS app is included.
 

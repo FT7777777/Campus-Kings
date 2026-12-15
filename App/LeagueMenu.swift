@@ -28,6 +28,7 @@ struct LeagueMenu: View {
     @State private var dynastyMode = false
     @State private var careerMode = false
     @State private var rosterSide = 0
+    @State private var profileSchool: School?
     private var home: School { league.school(settings.homeID) ?? league.schools[0] }
     private var away: School { league.school(settings.awayID) ?? league.schools[16] }
     private var rosterSchool: School { rosterSide == 0 ? home : away }
@@ -89,6 +90,10 @@ struct LeagueMenu: View {
                 }.background(Color(red:0.045,green:0.065,blue:0.10))
             }
         }.preferredColorScheme(.dark)
+        .sheet(item:$profileSchool) { school in
+            SchoolProfileView(school:school,rival:league.featuredRival(for:school.id),
+                conferenceStyle:league.conferenceStyle(school.conference))
+        }
         .onAppear {
             if let decoded = try? JSONDecoder().decode(ExhibitionSettings.self,from:stored) { settings = decoded }
             selectLeague(expandedSelected)
@@ -103,6 +108,10 @@ struct LeagueMenu: View {
                 selection.wrappedValue = $0; settings.normalize(in:league)
             }),label:label)
             let starters = school.lineup(overrides:settings.depthCharts[school.id] ?? [:])
+            Button { profileSchool = school } label: {
+                Label(school.identity.mascotSymbol + " School profile",systemImage:"info.circle")
+                    .font(.caption.bold()).frame(maxWidth:.infinity,minHeight:44,alignment:.leading)
+            }.buttonStyle(.plain)
             Text("Starting five OVR \(starters.map(\.overall).reduce(0,+)/5)").font(.caption.monospacedDigit()).foregroundStyle(.orange)
         }.padding(8).background(.white.opacity(0.06),in:RoundedRectangle(cornerRadius:10))
     }
@@ -326,5 +335,44 @@ struct SchoolSelectionButton: View {
                     .toolbar { ToolbarItem(placement:.confirmationAction) { Button("Cancel") { showing = false } } }
             }.preferredColorScheme(.dark)
         }
+    }
+}
+
+
+private struct SchoolProfileView: View {
+    let school: School
+    let rival: School?
+    let conferenceStyle: String
+    @Environment(\.dismiss) private var dismiss
+    var body: some View {
+        let info = school.identity
+        NavigationStack {
+            ScrollView {
+                VStack(alignment:.leading,spacing:18) {
+                    VStack(spacing:8) {
+                        Text(info.mascotSymbol).font(.system(size:72)).accessibilityHidden(true)
+                        Text(school.fullName).font(.title.bold()).multilineTextAlignment(.center)
+                        Text("EST. \(info.founded) • \(school.prestige) / 5 prestige")
+                    }.padding(20).frame(maxWidth:.infinity)
+                    .background(Color(teamHex:school.primary),in:RoundedRectangle(cornerRadius:20))
+                    .overlay(RoundedRectangle(cornerRadius:20).strokeBorder(Color(teamHex:school.secondary),lineWidth:4))
+                    Text("CONFERENCE").font(.headline).foregroundStyle(.mint)
+                    Text(school.conference).font(.title3.bold())
+                    Text(conferenceStyle).foregroundStyle(.secondary)
+                    Text("HOME ARENA").font(.headline).foregroundStyle(.orange)
+                    Text(info.arena).font(.title3.bold())
+                    Text("\(info.capacity.formatted()) seats")
+                    Text("CAMPUS TRADITION").font(.headline).foregroundStyle(.mint)
+                    Text(info.tradition)
+                    if let rival {
+                        Text("FEATURED CONFERENCE RIVAL").font(.headline).foregroundStyle(.pink)
+                        Text(rival.identity.mascotSymbol + " " + rival.fullName)
+                    }
+                    Text("Fictional backstory. Earned championships and records are tracked separately.")
+                        .font(.caption).foregroundStyle(.secondary)
+                }.padding(20).frame(maxWidth:560).frame(maxWidth:.infinity)
+            }.navigationTitle("School profile").navigationBarTitleDisplayMode(.inline)
+                .toolbar { ToolbarItem(placement:.confirmationAction) { Button("Done") { dismiss() } } }
+        }.preferredColorScheme(.dark)
     }
 }
