@@ -26,7 +26,7 @@ final class MatchController: ObservableObject {
     let court: CourtScene
     let home: School, away: School
     let leftHanded: Bool
-    init(home: School, away: School, settings: ExhibitionSettings, halfLength: Double = 120, lockedPlayer: Int? = nil, stage: MatchStage = .exhibition, scenario: ArcadeScenario? = nil) { self.home = home; self.away = away; leftHanded = settings.leftHanded ?? false; court = CourtScene(size: CGSize(width: 940,height: 500), home: home, away: away, homeLineup: settings.depthCharts[home.id] ?? [:], awayLineup: settings.depthCharts[away.id] ?? [:], halfLength: halfLength, lockedPlayer:lockedPlayer, difficulty:settings.difficulty ?? .standard, courtStyle:settings.courtStyle ?? .classic, settings:settings, stage:stage, scenario:scenario); hud.seconds = Int(scenario?.seconds ?? halfLength); if let scenario { hud.home = scenario.homeScore; hud.away = scenario.awayScore; hud.half = 2; hud.shot = min(30,Int(scenario.seconds)) }; hud.status = "\(home.name) ball"; court.scaleMode = .aspectFit; court.onHUD = { [weak self] value in self?.receive(value) } }
+    init(home: School, away: School, settings: ExhibitionSettings, halfLength: Double = 120, lockedPlayer: Int? = nil, stage: MatchStage = .exhibition, scenario: ArcadeScenario? = nil) { self.home = home; self.away = away; leftHanded = settings.leftHanded ?? false; court = CourtScene(size: CGSize(width: 940,height: 500), home: home, away: away, homeLineup: settings.depthCharts[home.id] ?? [:], awayLineup: settings.depthCharts[away.id] ?? [:], halfLength: halfLength, lockedPlayer:lockedPlayer, difficulty:settings.difficulty ?? .standard, courtStyle:settings.courtStyle ?? .classic, settings:settings, stage:stage, scenario:scenario); hud.seconds = Int(scenario?.seconds ?? halfLength); if let scenario { hud.home = scenario.homeScore; hud.away = scenario.awayScore; hud.half = 2; hud.shot = min(30,Int(scenario.seconds)) }; hud.status = "\(home.name) ball"; court.scaleMode = UIDevice.current.userInterfaceIdiom == .phone ? .resizeFill : .aspectFit; court.onHUD = { [weak self] value in self?.receive(value) } }
     private func receive(_ value: HUD) {
         if value.achievement != hud.achievement {
             let old = achievementBook
@@ -93,7 +93,57 @@ struct GameView: View {
         GeometryReader { proxy in
             let portrait = UIDevice.current.userInterfaceIdiom == .phone && proxy.size.height > proxy.size.width
             let compact = proxy.size.height < 500
-            VStack(spacing: compact ? 4 : portrait ? 6 : 10) {
+            if portrait {
+                ZStack {
+                    SpriteView(scene:model.court,options:[.ignoresSiblingOrder])
+                        .ignoresSafeArea()
+                    VStack(spacing:4) {
+                        scoreboard(portrait:true)
+                        achievementOverlay
+                        Spacer(minLength:0)
+                        if !model.hud.paused && !model.hud.finished {
+                            portraitControls
+                        }
+                    }.padding(.top,2)
+                    if model.hud.paused || model.hud.finished {
+                        pauseOverlay(compact:compact)
+                            .frame(maxHeight:proxy.size.height*0.72)
+                            .padding(.horizontal,12)
+                    }
+                }.frame(maxWidth:.infinity,maxHeight:.infinity)
+            } else {
+                VStack(spacing:compact ? 4 : 10) {
+                    scoreboard(portrait:false)
+                    ZStack {
+                        SpriteView(scene:model.court,options:[.ignoresSiblingOrder]).frame(maxWidth:.infinity,maxHeight:.infinity)
+                        pauseOverlay(compact:compact)
+                    }.clipShape(RoundedRectangle(cornerRadius:8))
+                        .overlay(alignment:.top) { achievementOverlay }
+                        .padding(.horizontal,4).layoutPriority(2)
+                    HStack(spacing:10) {
+                        if !model.leftHanded { joystick(size:compact ? 76 : 106); sprintControl } else { actionControls }
+                        matchStatus(compact:compact,portrait:false)
+                        if model.leftHanded { sprintControl; joystick(size:compact ? 76 : 106) } else { actionControls }
+                    }.padding(.horizontal,12).padding(.bottom,compact ? 2 : 10)
+                }.padding(.top,4)
+            }
+        }.background(Color(red:0.045,green:0.065,blue:0.10)).foregroundStyle(.white).preferredColorScheme(.dark)
+        .sheet(isPresented:$showingBoxScore) {
+            MatchBoxScore(court:model.court,homeName:model.home.name,awayName:model.away.name,
+                canManage:lockedPlayer == nil && !model.hud.finished)
+        }
+        .sheet(isPresented:$showingPlaybook) { MatchPlaybookView(court:model.court) }
+        .task(id:model.achievementNotice) {
+            guard model.achievementNotice != nil else { return }
+            try? await Task.sleep(nanoseconds:3_000_000_000)
+            if !Task.isCancelled { model.achievementNotice = nil }
+        }
+        .onDisappear { model.court.stopAudio() }
+        .onChange(of:model.hud.paused) { _, paused in if paused { stick = .zero; passAim = .zero; moveAim = .zero; shooting = false; sprinting = false } }
+        .onChange(of:model.hud.finished) { _, finished in if finished { onFinish?(model.hud.home,model.hud.away); onBoxFinish?(model.hud.home,model.hud.away,RecordedGameBox(home:model.court.boxScore(for:.home),away:model.court.boxScore(for:.away))); onCareerFinish?(model.hud.home,model.hud.away,model.court.careerStats) } }
+        .onReceive(NotificationCenter.default.publisher(for:UIApplication.willResignActiveNotification)) { _ in model.court.pauseIfActive(); stick = .zero; shooting = false; sprinting = false }
+    }
+    private func scoreboard(portrait:Bool) -> some View {
                 HStack(spacing: portrait ? 4 : 12) {
                     teamScore(portrait ? model.home.abbreviation : model.home.name.uppercased(),model.hud.home,Color(teamHex:model.home.primary),possession:model.hud.offense && !model.hud.finished,fouls:model.hud.homeFouls)
                     VStack(spacing: 2) {
@@ -113,10 +163,18 @@ struct GameView: View {
                     }
                     Button { model.court.togglePause() } label: { Image(systemName: model.hud.paused ? "play.fill" : "pause.fill").frame(width:44,height:44) }.accessibilityLabel(model.hud.paused ? "Resume" : "Pause")
                 }.padding(5).frame(height:portrait ? 66 : 64)
-                    .background(.white.opacity(0.07),in:RoundedRectangle(cornerRadius:14)).padding(.horizontal,8)
+                    .background(Color(red:0.035,green:0.055,blue:0.09).opacity(portrait ? 0.88 : 0.72),in:RoundedRectangle(cornerRadius:14)).padding(.horizontal,8)
                     .layoutPriority(1)
-                ZStack {
-                    SpriteView(scene:model.court,options:[.ignoresSiblingOrder]).frame(maxWidth:.infinity,maxHeight:.infinity)
+    }
+    @ViewBuilder private var achievementOverlay: some View {
+        if let notice = model.achievementNotice {
+            Label(notice,systemImage:"trophy.fill").font(.caption.bold())
+                .foregroundStyle(.yellow).padding(9)
+                .background(.black.opacity(0.88),in:RoundedRectangle(cornerRadius:10))
+                .padding(4).allowsHitTesting(false)
+        }
+    }
+    @ViewBuilder private func pauseOverlay(compact:Bool) -> some View {
                     if model.hud.paused || model.hud.finished {
                         ScrollView {
                         VStack(spacing:12) {
@@ -157,18 +215,11 @@ struct GameView: View {
                         }.padding(compact ? 8 : 16).frame(maxWidth:480)
                         }.frame(maxWidth:500).background(.black.opacity(0.92),in:RoundedRectangle(cornerRadius:12)).padding(4)
                     }
-                }.clipShape(RoundedRectangle(cornerRadius:8))
-                    .overlay(alignment:.top) {
-                        if let notice = model.achievementNotice {
-                            Label(notice,systemImage:"trophy.fill").font(.caption.bold())
-                                .foregroundStyle(.yellow).padding(9)
-                                .background(.black.opacity(0.90),in:RoundedRectangle(cornerRadius:10))
-                                .padding(6).allowsHitTesting(false)
-                        }
-                    }.padding(.horizontal,4).layoutPriority(2)
-                if portrait {
+    }
+    private var portraitControls: some View {
                     VStack(spacing:6) {
                         matchStatus(compact:true,portrait:true)
+                            .padding(6).background(Color.black.opacity(0.63),in:RoundedRectangle(cornerRadius:10))
                             .frame(maxWidth:.infinity,alignment:.leading)
                         HStack(spacing:8) {
                             if !model.leftHanded { Spacer(minLength:0) }
@@ -177,34 +228,10 @@ struct GameView: View {
                                 phoneActions
                                 if !model.leftHanded { joystick(size:96,autoSprint:true) }
                             }.padding(8)
-                                .background(Color.white.opacity(0.06),in:RoundedRectangle(cornerRadius:14))
+                                .background(Color.black.opacity(0.38),in:RoundedRectangle(cornerRadius:18))
                             if model.leftHanded { Spacer(minLength:0) }
                         }
-                        Text("Drag to move • swipe PASS to aim • swipe CROSS sideways to spin").font(.caption2).foregroundStyle(.secondary).multilineTextAlignment(.center)
                     }.padding(.horizontal,10).padding(.bottom,4).fixedSize(horizontal:false,vertical:true)
-                } else {
-                    HStack(spacing:10) {
-                        if !model.leftHanded { joystick(size:compact ? 76 : 106); sprintControl } else { actionControls }
-                        matchStatus(compact:compact,portrait:false)
-                        if model.leftHanded { sprintControl; joystick(size:compact ? 76 : 106) } else { actionControls }
-                    }.padding(.horizontal,12).padding(.bottom,compact ? 2 : 10)
-                }
-            }.padding(.top,4)
-        }.background(Color(red:0.045,green:0.065,blue:0.10)).foregroundStyle(.white).preferredColorScheme(.dark)
-        .sheet(isPresented:$showingBoxScore) {
-            MatchBoxScore(court:model.court,homeName:model.home.name,awayName:model.away.name,
-                canManage:lockedPlayer == nil && !model.hud.finished)
-        }
-        .sheet(isPresented:$showingPlaybook) { MatchPlaybookView(court:model.court) }
-        .task(id:model.achievementNotice) {
-            guard model.achievementNotice != nil else { return }
-            try? await Task.sleep(nanoseconds:3_000_000_000)
-            if !Task.isCancelled { model.achievementNotice = nil }
-        }
-        .onDisappear { model.court.stopAudio() }
-        .onChange(of:model.hud.paused) { _, paused in if paused { stick = .zero; passAim = .zero; moveAim = .zero; shooting = false; sprinting = false } }
-        .onChange(of:model.hud.finished) { _, finished in if finished { onFinish?(model.hud.home,model.hud.away); onBoxFinish?(model.hud.home,model.hud.away,RecordedGameBox(home:model.court.boxScore(for:.home),away:model.court.boxScore(for:.away))); onCareerFinish?(model.hud.home,model.hud.away,model.court.careerStats) } }
-        .onReceive(NotificationCenter.default.publisher(for:UIApplication.willResignActiveNotification)) { _ in model.court.pauseIfActive(); stick = .zero; shooting = false; sprinting = false }
     }
     private func matchStatus(compact:Bool,portrait:Bool) -> some View {
         VStack(alignment:.leading,spacing:4) {

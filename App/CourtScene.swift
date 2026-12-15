@@ -186,13 +186,14 @@ final class CourtScene: SKScene {
         selectedName.verticalAlignmentMode = .center; addChild(selectedName)
         if portraitCourt {
             // The world is still 940 x 500; a rotated camera displays the long axis vertically.
-            size = CGSize(width:624,height:1004)
+            size = view.bounds.size
             anchorPoint = CGPoint(x:0.5,y:0.5)
             let verticalCamera = SKCameraNode()
             verticalCamera.position = CGPoint(x:470,y:250)
             verticalCamera.zRotation = -.pi/2
             addChild(verticalCamera)
             camera = verticalCamera
+            fitPortraitCamera()
             selectedName.zRotation = -.pi/2
             arcadePlate.zRotation = -.pi/2
             arcadePlate.position = CGPoint(x:745,y:250)
@@ -204,6 +205,16 @@ final class CourtScene: SKScene {
         }
         #endif
         if !pausedMatch { audio.startCrowd() }
+    }
+    // Match the camera to the full-bleed view without stretching the court or
+    // cutting off either basket on narrower and wider iPhones.
+    private func fitPortraitCamera() {
+        guard portraitCourt, let camera, size.width > 0, size.height > 0 else { return }
+        camera.setScale(max(530 / size.width, 1100 / size.height))
+    }
+    override func didChangeSize(_ oldSize: CGSize) {
+        super.didChangeSize(oldSize)
+        fitPortraitCamera()
     }
     override func willMove(from view: SKView) { audio.stop() }
     /// Expand the visible scene around the unchanged 940 x 500 simulation court.
