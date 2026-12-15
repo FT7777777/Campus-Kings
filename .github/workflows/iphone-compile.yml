@@ -19,16 +19,16 @@ on:
           - macos-26-intel
           - macos-15
           - macos-26
-        default: macos-15-intel
+        default: macos-15
 
 permissions:
   contents: read
 
 jobs:
   compile-iphone:
-    # Try the alternate Intel image after repeated macOS 15 runner cancellations.
-    # Manual dispatch still permits selecting macOS 15 Intel or Apple Silicon.
-    runs-on: ${{ inputs.runner || 'macos-26-intel' }}
+    # Prefer the Apple Silicon pool after repeated Intel queue cancellations.
+    # Manual dispatch retains all four standard runner choices.
+    runs-on: ${{ inputs.runner || 'macos-15' }}
     timeout-minutes: 45
     permissions:
       contents: write
