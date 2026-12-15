@@ -29,6 +29,7 @@ struct HUD: Equatable {
     var canCrossover = false
     var closeRangeShot = false
     var canAlleyOop = false
+    var prefersSpin = false
     var clock: String { String(format: "%d:%02d",seconds/60,seconds%60) }
     var period: String { half <= 2 ? "H\(half)" : "OT\(half-2)" }
 }
@@ -143,8 +144,8 @@ struct GameView: View {
                                 action("SWITCH",color:.gray,enabled:model.hud.canDefend && lockedPlayer == nil) { model.court.switchPlayer() }
                             }
                             if model.hud.offense {
-                                action("CROSS",color:.cyan,enabled:model.hud.canCrossover) { model.court.crossover() }
-                                    .accessibilityLabel("Crossover")
+                                action(model.hud.prefersSpin ? "SPIN" : "CROSS",color:.cyan,enabled:model.hud.canCrossover && (!model.hud.prefersSpin || model.hud.stamina >= 40)) { model.court.crossover() }
+                                    .accessibilityLabel(model.hud.prefersSpin ? "Spin move" : "Crossover")
                             } else {
                                 action("STEAL",color:.red,enabled:model.hud.canDefend) { model.court.defend() }
                             }
@@ -161,7 +162,7 @@ struct GameView: View {
             }.onEnded { _ in
                 if shooting { shooting = false; model.court.releaseShot() }
             })
-            .accessibilityLabel("Hold and release to shoot").accessibilityAddTraits(.isButton)
+            .accessibilityLabel("Tap to fake, hold and release to shoot").accessibilityAddTraits(.isButton)
             .accessibilityAction { model.court.shoot() }
     }
     private var sprintControl: some View {

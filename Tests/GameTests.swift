@@ -474,4 +474,35 @@ final class GameTests: XCTestCase {
         }
         XCTAssertTrue(made,"At least one seeded alley-oop should succeed")
     }
+
+    func testSpinMoveSharesCooldownAndCancelsOnPass() {
+        var game = Game()
+        game.input = Vec(0,1)
+        XCTAssertTrue(game.prefersSpin)
+        XCTAssertTrue(game.spinMove())
+        XCTAssertTrue(game.spinning)
+        XCTAssertFalse(game.crossover())
+        XCTAssertLessThan(game.players[0].stamina,0.9)
+        game.step(0.05)
+        game.pass()
+        XCTAssertFalse(game.spinning)
+        XCTAssertEqual(game.crossoverTime,0)
+    }
+    func testQuickReleasePumpFakeAndFreeThrowException() {
+        var game = Game()
+        game.beginShot()
+        game.releaseShot()
+        XCTAssertEqual(game.attempts,0)
+        XCTAssertEqual(game.possession,0)
+        XCTAssertGreaterThan(game.fakeTime,0)
+        XCTAssertFalse(game.pumpFake())
+        game.pass()
+        XCTAssertEqual(game.fakeTime,0)
+        XCTAssertNil(game.fooledDefender)
+        var freeThrow = Game()
+        freeThrow.registerFoul(defender:5,shooter:0,shots:2)
+        freeThrow.beginShot()
+        freeThrow.releaseShot()
+        XCTAssertEqual(freeThrow.freeThrowsAttempted,1)
+    }
 }

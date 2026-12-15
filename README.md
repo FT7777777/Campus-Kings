@@ -31,6 +31,10 @@ Native offline single-player basketball for iPhone and iPad, using SwiftUI and S
 ## Alley-oops — development
 - LOB appears in the team offense play-call slot when an eligible teammate is within cutting range of the basket; an active screen retains its own controls. Lob uses the existing interceptable pass path with a higher cosmetic arc, and the receiver cuts toward the rim. If catch position, stamina and contest permit, the teammate attempts a two-point alley-oop dunk; otherwise the receiver simply catches the ball. Normal misses, fouls, turnovers, assists and box-score accounting apply. Made alley-oops get their own celebration and count as dunks. Team modes only, not player-locked career. Two regression tests added; native build and play feel pending.
 
+## Arcade spin and pump fake — development
+- With predominantly sideways movement input, CROSS becomes SPIN: a 0.40-second diagonal burst toward the basket, costing 16 stamina points and sharing a cooldown with crossover. The athlete visibly rotates unless Reduce Motion is enabled.
+- Quick taps on SHOOT/FINISH trigger a pump fake instead of an attempt; hold and release normally to shoot. Free throws retain their previous release behavior. A nearby defender hesitates for up to 0.85 seconds, reducing only that defender's pressure and movement. Fakes have a 1.6-second cooldown and do not award points, attempts or fouls. Passing, a shot, a foul or possession changes clear the effect. Both moves work in player-locked games with the ball. Two regression tests added; native gameplay validation pending.
+
 ## GitHub releases
 Every push to the main branch triggers a separate source-code development prerelease, tagged by the full commit SHA (`dev-<commit>`). Release notes include the change summary, exact revision and validation link. Prereleases do not require a successful macOS build and are not marked as stable or App Store-ready. GitHub provides ZIP and tar.gz source archives. Stable versioned releases are reserved for explicitly verified milestones; no signed iOS app is included.
 

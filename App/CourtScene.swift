@@ -390,6 +390,7 @@ final class CourtScene: SKScene {
             let lift = dunking ? game.dunkLift : 0
             node.position = CGPoint(x:dunking ? game.ball.x : p.position.x,y:(dunking ? game.ball.y : p.position.y)+lift)
             node.setScale(dunking ? 1.10 : 1)
+            node.zRotation = !reducedMotion && p.id == game.selected && game.spinning ? CGFloat(1-game.crossoverTime/0.40)*2*CGFloat.pi : 0
             let moving = previousPositions.indices.contains(p.id) && p.position.distance(previousPositions[p.id]) > 0.4
             let stride = moving && !reducedMotion ? sin(motionPhase+CGFloat(p.id))*3 : 0
             leftShoes[p.id].position.y = -23+stride
@@ -410,14 +411,14 @@ final class CourtScene: SKScene {
         let bounce = game.possession != nil && !reducedMotion && !pausedMatch ? abs(sin(motionPhase*0.7))*5 : 0
         ballNode.position = CGPoint(x:game.ball.x,y:game.ball.y+height+bounce)
         ballNode.setScale(1+CGFloat(height)*0.004)
-        selection.strokeColor = game.crossoverTime > 0 ? .cyan : .yellow
+        selection.strokeColor = game.fakeTime > 0 ? .green : game.crossoverTime > 0 ? .cyan : .yellow
         updateArena()
         let presentation = MatchPresentation(game)
         for cue in presentation.cues(since:lastPresentation) { audio.play(cue) }
         lastPresentation = presentation
         if game.finished { audio.stopCrowd() }
         let offense = game.possession.map { game.players[$0].team == .home } ?? lastHUD.offense
-        let hud = HUD(home:game.homeScore,away:game.awayScore,half:game.half,seconds:Int(ceil(game.gameClock)),shot:Int(ceil(game.shotClock)),makes:game.makes,attempts:game.attempts,turnovers:game.turnovers,status:game.status + (p.name.isEmpty ? "" : " • " + p.name),offense:offense,finished:game.finished,paused:pausedMatch, stamina:Int(p.stamina*100),homeFouls:game.homeFouls,awayFouls:game.awayFouls,freeThrows:game.freeThrowsRemaining,ftMade:game.freeThrowsMade,ftAttempts:game.freeThrowsAttempted,steals:game.steals,meter:game.shotMeter,feedback:game.lastShotFeedback,canShoot:game.canShoot,canPass:game.canPass,canDefend:game.freeThrowsRemaining == 0 && game.possession.map {game.players[$0].team == .away} == true, careerStats:careerStats, requestPass:game.isPlayerLocked && game.possession != game.selected, canCallScreen:game.canCallScreen, canRollPass:game.canRollPass, screenPhase:game.screenPhase, homeTimeouts:game.homeTimeoutsRemaining, timeoutActive:game.timeoutActive, canCallTimeout:game.canCallTimeout, broadcastBreak:broadcastBreak,canCrossover:game.canCrossover,closeRangeShot:game.closeRangeShot,canAlleyOop:game.canAlleyOop)
+        let hud = HUD(home:game.homeScore,away:game.awayScore,half:game.half,seconds:Int(ceil(game.gameClock)),shot:Int(ceil(game.shotClock)),makes:game.makes,attempts:game.attempts,turnovers:game.turnovers,status:game.status + (p.name.isEmpty ? "" : " • " + p.name),offense:offense,finished:game.finished,paused:pausedMatch, stamina:Int(p.stamina*100),homeFouls:game.homeFouls,awayFouls:game.awayFouls,freeThrows:game.freeThrowsRemaining,ftMade:game.freeThrowsMade,ftAttempts:game.freeThrowsAttempted,steals:game.steals,meter:game.shotMeter,feedback:game.lastShotFeedback,canShoot:game.canShoot,canPass:game.canPass,canDefend:game.freeThrowsRemaining == 0 && game.possession.map {game.players[$0].team == .away} == true, careerStats:careerStats, requestPass:game.isPlayerLocked && game.possession != game.selected, canCallScreen:game.canCallScreen, canRollPass:game.canRollPass, screenPhase:game.screenPhase, homeTimeouts:game.homeTimeoutsRemaining, timeoutActive:game.timeoutActive, canCallTimeout:game.canCallTimeout, broadcastBreak:broadcastBreak,canCrossover:game.canCrossover,closeRangeShot:game.closeRangeShot,canAlleyOop:game.canAlleyOop,prefersSpin:game.prefersSpin)
         if hud != lastHUD { lastHUD = hud; onHUD?(hud) }
     }
     func setInput(_ value:Vec) { if !pausedMatch && !game.finished {game.input = value} }
@@ -430,7 +431,7 @@ final class CourtScene: SKScene {
     func setSprint(_ value:Bool) { game.sprinting = value && !pausedMatch && !game.finished }
     func shoot() { if !pausedMatch {game.shoot(); render()} }
     func defend() { if !pausedMatch {game.defend(); render()} }
-    func crossover() { if !pausedMatch { _ = game.crossover(); render() } }
+    func crossover() { if !pausedMatch { if game.prefersSpin { _ = game.spinMove() } else { _ = game.crossover() }; render() } }
     func switchPlayer() { if !pausedMatch {game.switchPlayer(); render()} }
     func callTimeout() {
         guard broadcastBreak == nil, game.callTimeout() else { return }
