@@ -20,6 +20,16 @@ public struct CareerSeasonSummary: Equatable, Identifiable {
     public var reboundsPerGame: Double { games == 0 ? 0 : Double(stats.rebounds)/Double(games) }
     public var assistsPerGame: Double { games == 0 ? 0 : Double(stats.assists)/Double(games) }
 }
+public enum CareerDraftProjection: String, Equatable {
+    case unscouted = "Not yet evaluated"
+    case undrafted = "Undrafted prospect"
+    case secondRound = "Second-round prospect"
+    case firstRound = "First-round prospect"
+    case lottery = "Lottery prospect"
+}
+public struct CareerScoutingReport: Equatable {
+    public let projection: CareerDraftProjection, grade: Int, strengths: [String], developmentNeeds: [String]
+}
 public struct CareerObjective: Equatable, Identifiable {
     public let id: String, title: String, progress: Int, target: Int
     public var completed: Bool { progress >= target }
@@ -81,6 +91,35 @@ public struct PlayerCareer: Codable, Equatable {
             return CareerSeasonSummary(year:y,games:games.count,wins:games.filter { $0.teamPoints > $0.opponentPoints }.count,
                                        played:games.filter { !$0.simulated }.count,stats:games.reduce(into:PlayerBox()) { $0.add($1.stats) })
         }
+    }
+    /// Fictional professional scouting estimate, not an actual draft event.
+    /// Current-season production and ratings drive the grade; require ten
+    /// appearances before offering a projection.
+    public var scoutingReport: CareerScoutingReport {
+        let attributes = TrainingSkill.allCases
+        let strengths = attributes.filter { rating($0) >= 80 }.map(\.rawValue)
+        let needs = attributes.filter { rating($0) < 75 }.map(\.rawValue)
+        guard let line = seasonHistory.last, line.games >= 10 else {
+            return CareerScoutingReport(projection:.unscouted,grade:0,strengths:strengths,developmentNeeds:needs)
+        }
+        let n = Double(line.games)
+        let production: Double
+        switch position {
+        case .pg: production = 1.3*line.assistsPerGame + 0.30*line.pointsPerGame + Double(line.stats.steals)/n
+        case .sg: production = 0.65*line.pointsPerGame + 0.5*line.assistsPerGame
+        case .sf: production = 0.4*line.pointsPerGame + 0.6*line.reboundsPerGame + 1.5*Double(line.stats.steals)/n
+        case .pf,.c: production = 1.1*line.reboundsPerGame + 0.35*line.pointsPerGame
+        }
+        let efficiency = line.stats.attempts == 0 ? 0 : Double(line.stats.makes)/Double(line.stats.attempts)
+        let grade = min(100,max(0,overall - 12 + Int(min(18,production)) + Int(efficiency*8) + coachTrust/15 - min(5,line.stats.turnovers/line.games)))
+        let projection: CareerDraftProjection
+        switch grade {
+        case 90...100: projection = .lottery
+        case 82..<90: projection = .firstRound
+        case 73..<82: projection = .secondRound
+        default: projection = .undrafted
+        }
+        return CareerScoutingReport(projection:projection,grade:grade,strengths:strengths,developmentNeeds:needs)
     }
     public var objectives: [CareerObjective] {
         guard let current = seasonHistory.last else { return [] }

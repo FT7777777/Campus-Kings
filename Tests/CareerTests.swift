@@ -151,4 +151,32 @@ final class CareerTests: XCTestCase {
         XCTAssertEqual(c.objectives.first { $0.id == "position" }?.progress,0)
         XCTAssertEqual(c.objectives.first { $0.id == "position" }?.target,150)
     }
+
+    func testDraftProjectionRequiresTenAppearancesAndRewardsProduction() throws {
+        let l = League.generate()
+        var good = PlayerCareer(name:"Guard",position:.pg,height:74,focus:.speed)
+        XCTAssertEqual(good.scoutingReport.projection,.unscouted)
+        XCTAssertTrue(good.commit(to:try XCTUnwrap(good.offers(in:l).first?.id),in:l))
+        var poor = good
+        for i in 0..<10 {
+            let game = try XCTUnwrap(good.season?.next)
+            var strong = PlayerBox(); strong.points = 20; strong.makes = 10; strong.attempts = 12; strong.assists = 12; strong.steals = 3
+            var weak = PlayerBox(); weak.turnovers = 5
+            XCTAssertTrue(good.record(id:game.id,teamPoints:70,opponentPoints:60,stats:strong))
+            XCTAssertTrue(poor.record(id:game.id,teamPoints:60,opponentPoints:70,stats:weak))
+            if i < 9 { XCTAssertEqual(good.scoutingReport.projection,.unscouted) }
+            good.advanceRound(); poor.advanceRound()
+        }
+        XCTAssertNotEqual(good.scoutingReport.projection,.unscouted)
+        XCTAssertGreaterThan(good.scoutingReport.grade,poor.scoutingReport.grade)
+        XCTAssertEqual(good.scoutingReport,try PlayerCareer.loadSave(JSONEncoder().encode(good)).scoutingReport)
+    }
+    func testScoutingStrengthsReflectTraining() throws {
+        var c = PlayerCareer(name:"Guard",position:.sg,height:76,focus:.shooting)
+        XCTAssertFalse(c.scoutingReport.strengths.contains("Shooting"))
+        for _ in 0..<3 { XCTAssertTrue(c.train(.shooting)) }
+        XCTAssertTrue(c.scoutingReport.strengths.contains("Shooting"))
+        XCTAssertTrue(c.scoutingReport.developmentNeeds.contains("Defense"))
+        XCTAssertEqual(c.scoutingReport.projection,.unscouted)
+    }
 }

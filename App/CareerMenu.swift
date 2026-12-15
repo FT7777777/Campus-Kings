@@ -122,6 +122,22 @@ struct CareerMenu: View {
                         }
                         Text("Objectives track progress; trust may rise or fall with form.").font(.caption2).foregroundStyle(.secondary)
                     }
+                    if c.year > 0 {
+                        let report = c.scoutingReport
+                        VStack(alignment:.leading,spacing:5) {
+                            Label("PRO SCOUTING",systemImage:"chart.line.uptrend.xyaxis").font(.caption.bold()).foregroundStyle(.orange)
+                            Text(report.projection.rawValue).font(.subheadline.bold())
+                            if report.projection == .unscouted {
+                                Text("Complete 10 games this season for a scouting grade.").font(.caption2).foregroundStyle(.secondary)
+                            } else {
+                                Text("Scouting grade: \(report.grade)/100").font(.caption.monospacedDigit())
+                                ProgressView(value:Double(report.grade),total:100).tint(.orange)
+                            }
+                            Text("Strengths: " + (report.strengths.isEmpty ? "Still developing" : report.strengths.joined(separator:", "))).font(.caption2)
+                            Text("Development: " + (report.developmentNeeds.isEmpty ? "No major rating gaps" : report.developmentNeeds.joined(separator:", "))).font(.caption2)
+                            Text("Fictional projection only; no professional draft or league yet.").font(.caption2).foregroundStyle(.secondary)
+                        }.padding(8).background(.white.opacity(0.06),in:RoundedRectangle(cornerRadius:8))
+                    }
                     Text("Career totals • \(c.results.count) GP").font(.headline)
                     Text("\(c.total.points) PTS  •  \(c.total.rebounds) REB  •  \(c.total.assists) AST").font(.caption.monospacedDigit())
                     Text("\(c.total.steals) STL  •  \(c.total.turnovers) TO  •  \(c.experience) XP").font(.caption.monospacedDigit())
