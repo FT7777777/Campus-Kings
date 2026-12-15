@@ -10,7 +10,7 @@ on:
         options:
           - macos-26
           - macos-15
-        default: macos-26
+        default: macos-15
 
 permissions:
   contents: read
@@ -39,7 +39,8 @@ jobs:
     concurrency:
       group: campus-kings-native-${{ github.ref }}
       cancel-in-progress: false
-    runs-on: ${{ inputs.macos_runner || 'macos-26' }}
+    # Try the alternate runner image after repeated macOS 26 queue cancellations.
+    runs-on: ${{ inputs.macos_runner || 'macos-15' }}
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
