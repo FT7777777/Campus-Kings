@@ -61,4 +61,23 @@ final class PresentationTests: XCTestCase {
         XCTAssertTrue(g.boxScore(for:winningTeam).contains(award))
         XCTAssertEqual(award,g.playerOfGame())
     }
+
+    func testArcadeRewardRequiresAccurateOpenRelease() {
+        XCTAssertEqual(Game.arcadeReleaseBonus(timing:0.65,contest:0),0)
+        XCTAssertEqual(Game.arcadeReleaseBonus(timing:1,contest:0.7),0)
+        XCTAssertEqual(Game.arcadeReleaseBonus(timing:1,contest:0),0.12,accuracy:0.00001)
+        XCTAssertGreaterThan(Game.arcadeReleaseBonus(timing:0.97,contest:0.1),0)
+        XCTAssertEqual(Game.arcadeReleaseBonus(timing:.nan,contest:0),0)
+    }
+    func testArcadeScoringRunsAndClutchMoments() {
+        var scoring = ArcadeScoring()
+        XCTAssertNil(scoring.update(home:0,away:0,half:1,seconds:100))
+        XCTAssertEqual(scoring.update(home:3,away:0,half:1,seconds:90),"THREE POINTER!")
+        XCTAssertEqual(scoring.update(home:6,away:0,half:1,seconds:80),"6–0 RUN!")
+        XCTAssertNil(scoring.update(home:6,away:0,half:1,seconds:79))
+        XCTAssertEqual(scoring.update(home:6,away:3,half:1,seconds:70),"OPPONENT THREE POINTER!")
+        XCTAssertEqual(scoring.homeRun,0)
+        XCTAssertEqual(scoring.update(home:6,away:6,half:2,seconds:20),"TIE GAME!")
+        XCTAssertEqual(scoring.update(home:8,away:6,half:2,seconds:10),"CLUTCH LEAD!")
+    }
 }

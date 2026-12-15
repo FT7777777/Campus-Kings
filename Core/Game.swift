@@ -519,9 +519,11 @@ public struct Game {
         let player = players[p], hoop = player.team.hoop, distance = player.position.distance(hoop)
         let contest = pressure(p)
         let three = distance >= 213 || (abs(player.position.y-250) >= 205 && abs(player.position.x-hoop.x) <= 58)
-        let chance = min(0.97,max(0.02,player.shooting + 0.28 - distance/530 - contest*0.38 + (timing-0.65)*0.35 - (1-player.stamina)*0.20))
+        let arcadeBonus = player.team == .home && p == selected ? Self.arcadeReleaseBonus(timing:timing,contest:contest) : 0
+        let chance = min(0.97,max(0.02,player.shooting + 0.28 - distance/530 - contest*0.38 + (timing-0.65)*0.35 - (1-player.stamina)*0.20 + arcadeBonus))
         lastShotFeedback = timing > 0.88 ? "Excellent release" : timing > 0.55 ? "Good release" : "Poor release"
         if contest > 0.55 { lastShotFeedback += " • contested" }
+        else if arcadeBonus > 0 { lastShotFeedback = "Perfect release • open shot" }
         if contest > 0.55 && random() < 0.075, let defender = nearestOpponent(to:p) {
             registerFoul(defender: defender, shooter:p, shots:three ? 3 : 2); return
         }
@@ -724,5 +726,44 @@ public struct MatchPresentation: Equatable {
         if half > old.half || (finished && !old.finished) { result.append(.horn) }
         if turnovers > old.turnovers { result.append(.turnover) }
         return result
+    }
+}
+
+
+extension Game {
+    /// Reward the user's accurate, uncontested release without changing AI timing,
+    /// making contested shots automatic, or modifying the scoring rules.
+    public static func arcadeReleaseBonus(timing: Double, contest: Double) -> Double {
+        guard timing.isFinite, contest.isFinite, timing >= 0.90, contest >= 0, contest < 0.35 else { return 0 }
+        return 0.12 * min(1,max(0,(timing-0.90)/0.10)) * (1-contest/0.35)
+    }
+}
+/// Presentation-only scoring runs. Does not affect ratings, possession or RNG.
+public struct ArcadeScoring: Equatable {
+    public private(set) var homeRun = 0, awayRun = 0
+    private var lastHome = 0, lastAway = 0
+    public init() {}
+    public mutating func update(home: Int, away: Int, half: Int, seconds: Double) -> String? {
+        let h = home-lastHome, a = away-lastAway
+        let priorMargin = lastHome-lastAway
+        lastHome = home; lastAway = away
+        guard h >= 0, a >= 0 else { homeRun = 0; awayRun = 0; return nil }
+        guard (h > 0) != (a > 0) else { return nil }
+        if h > 0 { homeRun += h; awayRun = 0 }
+        else { awayRun += a; homeRun = 0 }
+        let userScored = h > 0
+        let points = userScored ? h : a
+        let run = userScored ? homeRun : awayRun
+        let prefix = userScored ? "" : "OPPONENT "
+        if half >= 2 && seconds <= 30 && abs(home-away) <= 3 {
+            if home == away { return "TIE GAME!" }
+            if (userScored && priorMargin <= 0 && home > away) || (!userScored && priorMargin >= 0 && away > home) {
+                return prefix + "CLUTCH LEAD!"
+            }
+        }
+        if run >= 6 && run-points < 6 { return prefix + "\(run)–0 RUN!" }
+        if points == 3 { return prefix + "THREE POINTER!" }
+        if points == 2 { return prefix + "BUCKET!" }
+        return prefix + "FREE THROW!"
     }
 }

@@ -18,6 +18,10 @@ Native offline single-player basketball for iPhone and iPad, using SwiftUI and S
 - All 364 (and Classic 32) schools have fictional A+ through D− grades for academics, campus life, athletic facilities, fan support, player development, basketball tradition, national exposure, campus setting, housing and career support. Campus categories are stable per school; basketball categories reflect current prestige. Report cards are shown in school profiles and Dynasty.
 - Each recruit has an independent deterministic campus preference revealed after scouting, preserving existing basketball priorities. Matching school quality contributes 0–8 interest points to the coached program, including existing saves. No save schema change. AI recruiting, facility upgrades and academic eligibility are not yet affected. Regression coverage added; native validation pending.
 
+## Arcade gameplay feel — development
+- Perfectly timed, open shots by the controlled athlete receive a bounded probability boost (up to 12 percentage points, subject to the existing 97% cap); contested shots and AI shot tuning remain unchanged. Shot meter turns green near the ideal release.
+- Colorful on-court reaction cards for made shots, three-pointers, six-point unanswered runs, clutch go-ahead baskets and late ties. Reduce Motion uses a static card. These messages are presentation only; no power-ups or extra points. Added two core regression tests; native visual/gameplay tuning remains unverified.
+
 ## GitHub releases
 Every push to the main branch triggers a separate source-code development prerelease, tagged by the full commit SHA (`dev-<commit>`). Release notes include the change summary, exact revision and validation link. Prereleases do not require a successful macOS build and are not marked as stable or App Store-ready. GitHub provides ZIP and tar.gz source archives. Stable versioned releases are reserved for explicitly verified milestones; no signed iOS app is included.
 

@@ -102,7 +102,7 @@ struct GameView: View {
                             GeometryReader { g in
                                 ZStack(alignment:.leading) {
                                     Capsule().fill(.white.opacity(0.14))
-                                    Capsule().fill(.orange).frame(width:g.size.width*CGFloat(meter))
+                                    Capsule().fill(abs(meter-0.68) <= 0.045 ? Color.green : Color.orange).frame(width:g.size.width*CGFloat(meter))
                                     Rectangle().fill(.green).frame(width:4).offset(x:g.size.width*0.68-2)
                                 }
                             }.frame(height:7).accessibilityLabel("Shot timing meter")
