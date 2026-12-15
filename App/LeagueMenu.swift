@@ -32,6 +32,7 @@ struct LeagueMenu: View {
     @State private var showingRewards = false
     @State private var showingHall = false
     @State private var rosterSide = 0
+    @State private var showingPhoneRoster = false
     @State private var profileSchool: School?
     private var home: School { league.school(settings.homeID) ?? league.schools[0] }
     private var away: School { league.school(settings.awayID) ?? league.schools[16] }
@@ -56,6 +57,7 @@ struct LeagueMenu: View {
                 GameView(home:home,away:away,settings:settings,halfLength:Double(settings.effectiveMinutes*60)) { playing = false }
             } else {
                 GeometryReader { geo in
+                    let portrait = geo.size.height > geo.size.width
                     HStack(alignment:.top,spacing:16) {
                         ScrollView {
                             VStack(alignment:.leading,spacing:12) {
@@ -77,10 +79,38 @@ struct LeagueMenu: View {
                                 Button { showingRewards = true } label: { Label("REWARDS LOCKER",systemImage:"gift.fill").font(.headline.bold()).frame(maxWidth:.infinity).padding(5) }.buttonStyle(.borderedProminent).tint(.teal)
                                 Button { showingHall = true } label: { Label("HALL OF CHAMPIONS",systemImage:"trophy.fill").font(.headline.bold()).frame(maxWidth:.infinity).padding(5) }.buttonStyle(.borderedProminent).tint(.indigo)
                                 Button { editing = true } label: { Label("CUSTOMIZE & SETTINGS",systemImage:"slider.horizontal.3").font(.headline.bold()).frame(maxWidth:.infinity).padding(5) }.buttonStyle(.bordered)
-                                Text("1.2 development • Testing build").font(.caption2).foregroundStyle(.secondary)
+                                if portrait {
+                                    Button { showingPhoneRoster = true } label: {
+                                        Label("TEAM ROSTERS",systemImage:"list.bullet").font(.headline.bold()).frame(maxWidth:.infinity).padding(5)
+                                    }.buttonStyle(.bordered)
+                                }
+                                Text("Development build").font(.caption2).foregroundStyle(.secondary)
                             }.padding(.vertical,8)
-                        }.frame(width:geo.size.width*0.34)
-                        VStack(alignment:.leading,spacing:8) {
+                        }.frame(width:portrait ? nil : geo.size.width*0.34)
+                        if !portrait { rosterPanel }
+                    }.padding(.horizontal,14)
+                }.background(Color(red:0.045,green:0.065,blue:0.10))
+            }
+        }.preferredColorScheme(.dark)
+        .sheet(isPresented:$showingAchievements) { GameplayAchievementGallery() }
+        .sheet(isPresented:$showingRewards) { CosmeticLocker(settings:$settings) }
+        .sheet(isPresented:$showingHall) { HallOfChampionsView() }
+        .sheet(isPresented:$showingPhoneRoster) {
+            NavigationStack { rosterPanel.padding(.horizontal,12).navigationTitle("Team rosters").toolbar { ToolbarItem(placement:.confirmationAction) { Button("Done") { showingPhoneRoster = false } } } }
+        }
+        .sheet(item:$profileSchool) { school in
+            SchoolProfileView(school:school,rival:league.featuredRival(for:school.id),
+                conferenceStyle:league.conferenceStyle(school.conference))
+        }
+        .onAppear {
+            if let decoded = try? JSONDecoder().decode(ExhibitionSettings.self,from:stored) { settings = decoded }
+            selectLeague(expandedSelected)
+        }
+        .alert("Custom league could not be loaded",isPresented:Binding(get:{loadError != nil},set:{if !$0 {loadError = nil}})) { Button("OK") {loadError = nil} } message: { Text(loadError ?? "") }
+        .onChange(of:settings) { _, newValue in if let encoded = try? JSONEncoder().encode(newValue) { stored = encoded } }
+    }
+    private var rosterPanel: some View {
+        VStack(alignment:.leading,spacing:8) {
                             Picker("Roster",selection:$rosterSide) { Text("Your roster").tag(0); Text("Opponent roster").tag(1) }.pickerStyle(.segmented)
                             Text(rosterSchool.fullName).font(.title3.bold()).lineLimit(1)
                             Text("Depth order by position. Tap a backup to promote them.").font(.caption).foregroundStyle(.secondary)
@@ -96,23 +126,6 @@ struct LeagueMenu: View {
                                 }
                             }
                         }.padding(.vertical,8).frame(maxWidth:.infinity)
-                    }.padding(.horizontal,14)
-                }.background(Color(red:0.045,green:0.065,blue:0.10))
-            }
-        }.preferredColorScheme(.dark)
-        .sheet(isPresented:$showingAchievements) { GameplayAchievementGallery() }
-        .sheet(isPresented:$showingRewards) { CosmeticLocker(settings:$settings) }
-        .sheet(isPresented:$showingHall) { HallOfChampionsView() }
-        .sheet(item:$profileSchool) { school in
-            SchoolProfileView(school:school,rival:league.featuredRival(for:school.id),
-                conferenceStyle:league.conferenceStyle(school.conference))
-        }
-        .onAppear {
-            if let decoded = try? JSONDecoder().decode(ExhibitionSettings.self,from:stored) { settings = decoded }
-            selectLeague(expandedSelected)
-        }
-        .alert("Custom league could not be loaded",isPresented:Binding(get:{loadError != nil},set:{if !$0 {loadError = nil}})) { Button("OK") {loadError = nil} } message: { Text(loadError ?? "") }
-        .onChange(of:settings) { _, newValue in if let encoded = try? JSONEncoder().encode(newValue) { stored = encoded } }
     }
     private func teamPanel(_ school:School,label:String,selection:Binding<String>) -> some View {
         VStack(alignment:.leading,spacing:4) {

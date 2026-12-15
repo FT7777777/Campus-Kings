@@ -23,7 +23,7 @@ No signing certificates, Apple account credentials or paid membership are requir
 
 ## Gate C: Public release
 
-- Inspect the real simulator startup screenshot and then test on physical iPhone and iPad; verify landscape layout, touch controls, audio, accessibility and performance. The startup image alone does not prove that the UI is correct.
+- Inspect the real simulator startup screenshot and then test on physical iPhone and iPad; verify portrait-only iPhone and landscape iPad layouts, one-handed phone controls, two-handed tablet controls, audio, accessibility and performance. The startup image alone does not prove that the UI is correct.
 - Play an exhibition, season, dynasty and career match from start to finish, including halftime, timeout, substitution, final score, return to hub and resume after relaunch.
 - Verify old save upgrades and new save round trips. Test malformed data only in disposable saves.
 - Check tournament title recognition and career progression; compare expected stats with recorded results.
