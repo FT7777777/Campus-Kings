@@ -20,6 +20,7 @@ struct CareerMenu: View {
     @State private var unreadableSave = false
     @State private var saveError = false
     @State private var resultError = false
+    @State private var showingLeagueCenter = false
     private func matchSettings(_ career: PlayerCareer) -> ExhibitionSettings {
         career.matchSettings(inheriting:gameSettings)
     }
@@ -51,6 +52,12 @@ struct CareerMenu: View {
         }.background(Color(red:0.045,green:0.065,blue:0.10)).preferredColorScheme(.dark)
         .modifier(CampaignAwardNotice(notice:$awardNotice))
         .onAppear { if career == nil && !saved.isEmpty { do { career = try PlayerCareer.loadSave(saved); if let career { awardNotice = CampaignAwards.observe(CampaignAchievementBook.careerValues(career)) }; unreadableSave = false } catch { unreadableSave = true; saveError = true } } }
+        .sheet(isPresented:$showingLeagueCenter) {
+            if let season = career?.season {
+                NavigationStack { ScrollView { LeagueCenterView(season:season).padding() }
+                    .navigationTitle("League Center").toolbar { ToolbarItem(placement:.confirmationAction) { Button("Done") { showingLeagueCenter = false } } } }
+            }
+        }
         .alert("Career save error",isPresented:$saveError) { Button("OK",role:.cancel) {} } message: { Text("The existing saved data was not overwritten.") }
         .alert("Career result not recorded",isPresented:$resultError) { Button("OK",role:.cancel) {} } message: {
             Text("The final result could not be accepted. Your previous career save remains unchanged. Return to the hub to replay the match.")
@@ -139,6 +146,7 @@ struct CareerMenu: View {
                             if season.phase == .complete { Button(c.year == 4 ? "Graduate" : "Advance to next year") { change { _ = $0.advanceYear() } }.buttonStyle(.borderedProminent) }
                             else { Button(season.next == nil ? "Advance league round" : "Simulate round") { change { $0.advanceRound() } }.buttonStyle(.bordered) }
                         }
+                        Button("League center • news, standings & stats") { showingLeagueCenter = true }.buttonStyle(.bordered)
                         Text("Game log").font(.headline)
                         ForEach(c.results.reversed()) { r in
                             HStack { VStack(alignment:.leading) { Text("Year \(r.year) • \(r.opponent) • \(r.teamPoints > r.opponentPoints ? "W" : "L") \(r.teamPoints)–\(r.opponentPoints)").font(.caption.bold()); Text(r.simulated ? "Simulated" : "Played").font(.caption2).foregroundStyle(.secondary) }; Spacer(); Text("\(r.stats.points) P / \(r.stats.rebounds) R / \(r.stats.assists) A").font(.caption.monospacedDigit()) }

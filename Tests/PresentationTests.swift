@@ -277,4 +277,21 @@ final class PresentationTests: XCTestCase {
         medals.importLegacy(Set(ArcadeChallenge.allCases.map(\.id)))
         XCTAssertFalse(CosmeticReward.platinumCourt.unlocked(gameplay:gameplay,campaign:campaign,medals:medals))
     }
+
+    func testLeagueCenterUsesActualSeasonResults() {
+        let league = League.generate()
+        var season = Season(league:league,user:league.schools[0].id)
+        XCTAssertTrue(season.leagueNews().isEmpty)
+        XCTAssertTrue(season.recordedLeaders(.assists).isEmpty)
+        guard let game = season.next else { return XCTFail("Missing game") }
+        XCTAssertTrue(season.record(id:game.id,userPoints:71,opponentPoints:69))
+        let summary = season.teamSummaries().first { $0.id == season.user }
+        XCTAssertEqual(summary?.record.wins,1)
+        XCTAssertEqual(summary?.lastTenWins,1)
+        XCTAssertEqual(summary?.streak,1)
+        XCTAssertEqual(summary?.margin,2)
+        XCTAssertTrue(season.leagueNews().contains { $0.id == "game-"+game.id && $0.category == "Close finish" })
+        XCTAssertTrue(season.leagueNews(limit:0).isEmpty)
+        XCTAssertTrue(season.recordedLeaders(.scoring).isEmpty)
+    }
 }

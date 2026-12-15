@@ -71,7 +71,7 @@ struct SeasonMenu: View {
                 Button("New season",role:.destructive) { reset = true }.font(.caption)
             }.frame(maxWidth:.infinity,alignment:.leading).padding(.vertical,8) }.frame(width:geo.size.width*0.33)
             VStack(alignment:.leading,spacing:6) {
-                Picker("View",selection:$tab) { Text("Schedule").tag(0); Text("Standings").tag(1); Text("Top 25").tag(2); Text("Brackets").tag(3); Text("Injuries").tag(4); Text("Awards").tag(5); Text("Played stats").tag(6) }.pickerStyle(.menu)
+                Picker("View",selection:$tab) { Text("Schedule").tag(0); Text("Standings").tag(1); Text("Top 25").tag(2); Text("Brackets").tag(3); Text("Injuries").tag(4); Text("Awards").tag(5); Text("Played stats").tag(6); Text("League center").tag(7) }.pickerStyle(.menu)
                 if tab == 1 { Picker("Conference",selection:$conference) { ForEach(s.league.conferences,id:\.self) { Text($0).tag($0) } }.pickerStyle(.menu) }
                 ScrollView { LazyVStack(alignment:.leading,spacing:4) {
                     if tab == 0 { ForEach(s.games.filter { $0.involves(s.user) }) { g in gameRow(g,s) } }
@@ -80,6 +80,7 @@ struct SeasonMenu: View {
                     else if tab == 4 { CampaignInjuryReport(season:s) }
                     else if tab == 5 { CampaignHonorsView(honors:s.seasonHonors(),league:s.league) }
                     else if tab == 6 { RecordedStatsView(season:s) }
+                    else if tab == 7 { LeagueCenterView(season:s) }
                     else {
                         if s.nationalSeeds.isEmpty { Text("National field will be selected after the conference finals.").font(.caption).foregroundStyle(.secondary) }
                         ForEach(s.league.conferences,id:\.self) { c in
@@ -179,5 +180,98 @@ struct RecordedStatsView: View {
                 }.padding(6).frame(maxWidth:.infinity,alignment:.leading).background(.white.opacity(0.06),in:RoundedRectangle(cornerRadius:6))
             }
         }.padding(6)
+    }
+}
+
+
+struct LeagueCenterView: View {
+    let season: Season
+    var recruitingNews: [LeagueNewsStory] = []
+    @State private var section = 0
+    @State private var conference = "All"
+    @State private var metric: LeagueStatCategory = .scoring
+    private var selectedConference: String? { conference == "All" ? nil : conference }
+    private var schoolIDs: Set<String> { Set(season.league.schools.filter { conference == "All" || $0.conference == conference }.map(\.id)) }
+    private func name(_ id:String) -> String { season.league.school(id)?.name ?? id }
+    var body: some View {
+        VStack(alignment:.leading,spacing:9) {
+            Text("LEAGUE CENTER").font(.headline.bold()).foregroundStyle(.orange)
+            Picker("League section",selection:$section) {
+                Text("News").tag(0); Text("Standings").tag(1); Text("Teams").tag(2); Text("Players").tag(3)
+            }.pickerStyle(.segmented)
+            if section != 0 {
+                Picker("Conference",selection:$conference) {
+                    Text("All conferences").tag("All")
+                    ForEach(season.league.conferences,id:\.self) { Text($0).tag($0) }
+                }.pickerStyle(.menu)
+            }
+            if section == 0 {
+                let stories = recruitingNews + season.leagueNews()
+                Text("Campus Wire • Generated from your fictional league results").font(.caption).foregroundStyle(.secondary)
+                if stories.isEmpty { Text("The season is about to tip off. Results and headlines will appear here.").font(.caption).foregroundStyle(.secondary) }
+                ForEach(stories) { story in
+                    VStack(alignment:.leading,spacing:5) {
+                        Text("\(story.category.uppercased()) • ROUND \(story.round)").font(.caption2.bold()).foregroundStyle(.cyan)
+                        Text(story.headline).font(.subheadline.bold())
+                        Text(story.detail).font(.caption).foregroundStyle(.secondary)
+                    }.padding(10).frame(maxWidth:.infinity,alignment:.leading)
+                        .background(Color.white.opacity(0.07),in:RoundedRectangle(cornerRadius:9))
+                }
+            } else if section == 1 {
+                let summaries = Dictionary(uniqueKeysWithValues:season.teamSummaries().map { ($0.id,$0) })
+                ForEach(conference == "All" ? season.league.conferences : [conference],id:\.self) { conf in
+                    Text(conf).font(.subheadline.bold()).foregroundStyle(.orange)
+                    ForEach(Array(season.standings(conf).enumerated()),id:\.element.id) { row in
+                        if let summary = summaries[row.element.id] {
+                            VStack(alignment:.leading,spacing:4) {
+                                HStack {
+                                    Text("\(row.offset+1). \(name(summary.id))").font(.subheadline.bold())
+                                    Spacer()
+                                    Text("\(summary.record.wins)–\(summary.record.losses)").font(.caption.monospacedDigit())
+                                }
+                                Text("CONF \(summary.record.confWins)–\(summary.record.confLosses) • HOME \(summary.homeWins)–\(summary.homeLosses) • AWAY \(summary.awayWins)–\(summary.awayLosses)").font(.caption2.monospacedDigit())
+                                Text("LAST 10 \(summary.lastTenWins)–\(summary.lastTenLosses) • STREAK \(summary.streak == 0 ? "—" : (summary.streak > 0 ? "W" : "L") + String(abs(summary.streak)))").font(.caption2.monospacedDigit()).foregroundStyle(.secondary)
+                            }.padding(8).frame(maxWidth:.infinity,alignment:.leading).background(Color.white.opacity(0.07),in:RoundedRectangle(cornerRadius:7))
+                        }
+                    }
+                }
+            } else if section == 2 {
+                let teams = season.teamSummaries(regularOnly:false).filter { schoolIDs.contains($0.id) && $0.record.count > 0 }.sorted { a,b in a.margin == b.margin ? a.id < b.id : a.margin > b.margin }
+                Text("Team statistics • All completed games • Sorted by scoring margin").font(.caption).foregroundStyle(.secondary)
+                if teams.isEmpty { Text("No games completed yet.").font(.caption) }
+                ForEach(teams) { team in
+                    VStack(alignment:.leading,spacing:4) {
+                        Text(name(team.id)).font(.subheadline.bold())
+                        Text(String(format:"PPG %.1f • OPP %.1f • DIFF %+.1f",team.record.ppg,team.record.oppg,team.margin)).font(.caption.monospacedDigit())
+                        Text("\(team.record.count) games • \(team.record.points) scored • \(team.record.allowed) allowed").font(.caption2).foregroundStyle(.secondary)
+                    }.padding(8).frame(maxWidth:.infinity,alignment:.leading).background(Color.white.opacity(0.07),in:RoundedRectangle(cornerRadius:7))
+                }
+            } else {
+                Picker("Statistic",selection:$metric) { ForEach(LeagueStatCategory.allCases,id:\.self) { Text($0.rawValue).tag($0) } }.pickerStyle(.menu)
+                Text("Recorded box scores only • \(season.recordedBoxCount) games").font(.caption).foregroundStyle(.secondary)
+                let leaders = season.recordedLeaders(metric,conference:selectedConference)
+                if leaders.isEmpty { Text("Play a game to populate recorded player statistics.").font(.caption) }
+                ForEach(Array(leaders.prefix(50).enumerated()),id:\.element.id) { row in
+                    HStack {
+                        VStack(alignment:.leading,spacing:3) {
+                            Text("\(row.offset+1). \(row.element.name)").font(.subheadline.bold())
+                            Text("\(name(row.element.schoolID)) • \(row.element.games) GP").font(.caption2).foregroundStyle(.secondary)
+                        }
+                        Spacer()
+                        VStack(alignment:.trailing) {
+                            Text(String(format:"%.1f / game",metric.average(row.element))).font(.caption.bold())
+                            Text("\(metric.total(row.element)) total").font(.caption2)
+                        }
+                    }.padding(8).background(Color.white.opacity(0.07),in:RoundedRectangle(cornerRadius:7))
+                }
+                if metric == .scoring {
+                    Text("ALL-LEAGUE SCORING • INCLUDES SIMULATION ESTIMATES").font(.caption.bold()).foregroundStyle(.orange)
+                    let estimates = season.estimatedScoring().filter { schoolIDs.contains($0.schoolID) }.sorted { a,b in a.ppg == b.ppg ? a.id < b.id : a.ppg > b.ppg }
+                    ForEach(Array(estimates.prefix(25))) { row in
+                        HStack { Text(row.name).font(.caption); Spacer(); Text(name(row.schoolID)).font(.caption2); Text(String(format:"%.1f",row.ppg)).font(.caption.monospacedDigit()) }
+                    }
+                }
+            }
+        }
     }
 }

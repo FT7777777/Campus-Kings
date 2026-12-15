@@ -97,7 +97,7 @@ struct DynastyMenu: View {
                 Button("Delete dynasty",role:.destructive) { reset = true }.font(.caption)
             }.frame(maxWidth:.infinity,alignment:.leading).padding(.vertical,8) }.frame(width:geo.size.width*0.31)
             VStack(alignment:.leading,spacing:6) {
-                Picker("Section",selection:$tab) { Text("Schedule").tag(0); Text("Recruit").tag(1); Text("Roster").tag(2); Text("History").tag(3); Text("Top 25").tag(4); Text("Portal / NIL").tag(5); Text("Signing classes").tag(6); Text("Coach career").tag(7); Text("Coaching staff").tag(8); Text("Injuries").tag(9); Text("Awards").tag(10); Text("Played stats").tag(11); Text("Record book").tag(12); Text("Legacy").tag(13); Text("School grades").tag(14) }.pickerStyle(.menu)
+                Picker("Section",selection:$tab) { Text("Schedule").tag(0); Text("Recruit").tag(1); Text("Roster").tag(2); Text("History").tag(3); Text("Top 25").tag(4); Text("Portal / NIL").tag(5); Text("Signing classes").tag(6); Text("Coach career").tag(7); Text("Coaching staff").tag(8); Text("Injuries").tag(9); Text("Awards").tag(10); Text("Played stats").tag(11); Text("Record book").tag(12); Text("Legacy").tag(13); Text("School grades").tag(14); Text("League center").tag(15) }.pickerStyle(.menu)
                 if tab == 1 { recruitingHeader(d) }
                 if tab == 5 { portalHeader(d) }
                 ScrollView { LazyVStack(alignment:.leading,spacing:5) {
@@ -120,6 +120,14 @@ struct DynastyMenu: View {
                     else if tab == 12 { DynastyRecordBook(dynasty:d) }
                     else if tab == 13 { legacyDashboard(d) }
                     else if tab == 14 { SchoolReportCard(school:d.school) }
+                    else if tab == 15 {
+                        LeagueCenterView(season:d.season,recruitingNews:d.recruits.compactMap { recruit in
+                            guard let round = d.board[recruit.id]?.committedRound else { return nil }
+                            return LeagueNewsStory(id:"recruit-"+recruit.id,round:round,category:"Recruiting",
+                                headline:"\(recruit.player.name) commits to \(d.school.name)",
+                                detail:"\(recruit.stars)-star prospect • \(recruit.player.position.rawValue)")
+                        }.sorted { a,b in a.round == b.round ? a.id < b.id : a.round > b.round }.prefix(12).map { $0 })
+                    }
                     else if tab == 10 {
                         if d.season.phase == .complete { CampaignHonorsView(honors:d.season.seasonHonors(),league:d.season.league) }
                         else { CampaignHonorsView(honors:d.history.last?.honors,league:d.season.league) }

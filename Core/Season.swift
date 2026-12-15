@@ -920,3 +920,98 @@ public struct CampaignAchievementBook: Codable, Equatable {
         return values
     }
 }
+
+
+public struct LeagueTeamSummary: Identifiable, Equatable {
+    public let record: TeamRecord
+    public let homeWins:Int, homeLosses:Int, awayWins:Int, awayLosses:Int
+    public let lastTenWins:Int, lastTenLosses:Int, streak:Int
+    public var id: String { record.id }
+    public var margin: Double { record.ppg-record.oppg }
+}
+public enum LeagueStatCategory: String, CaseIterable {
+    case scoring = "Points", rebounding = "Rebounds", assists = "Assists", steals = "Steals", threes = "Three-pointers"
+    public func total(_ row: RecordedSeasonLine) -> Int {
+        let s = row.stats
+        switch self {
+        case .scoring: return s.points
+        case .rebounding: return s.rebounds
+        case .assists: return s.assists
+        case .steals: return s.steals
+        case .threes: return max(0,s.points-2*s.makes-s.freeThrowsMade)
+        }
+    }
+    public func average(_ row: RecordedSeasonLine) -> Double { row.games == 0 ? 0 : Double(total(row))/Double(row.games) }
+}
+public struct LeagueNewsStory: Identifiable, Equatable {
+    public let id: String, round: Int, category: String, headline: String, detail: String
+    public init(id:String,round:Int,category:String,headline:String,detail:String) { self.id = id; self.round = round; self.category = category; self.headline = headline; self.detail = detail }
+}
+extension Season {
+    public func teamSummaries(regularOnly:Bool = true) -> [LeagueTeamSummary] {
+        let records = records(regularOnly:regularOnly)
+        var history:[String:[Bool]] = [:], homeW:[String:Int] = [:], homeL:[String:Int] = [:], awayW:[String:Int] = [:], awayL:[String:Int] = [:]
+        for game in games where !regularOnly || game.phase == .regular {
+            guard let winner = game.winner else { continue }
+            let won = winner == game.home
+            history[game.home,default:[]].append(won); history[game.away,default:[]].append(!won)
+            if won { homeW[game.home,default:0] += 1; awayL[game.away,default:0] += 1 }
+            else { homeL[game.home,default:0] += 1; awayW[game.away,default:0] += 1 }
+        }
+        return records.values.map { record in
+            let results = history[record.id] ?? []
+            let ten = results.suffix(10)
+            let wins = ten.filter { $0 }.count
+            let streak = results.last.map { last in results.reversed().prefix { $0 == last }.count * (last ? 1 : -1) } ?? 0
+            return LeagueTeamSummary(record:record,homeWins:homeW[record.id] ?? 0,homeLosses:homeL[record.id] ?? 0,
+                awayWins:awayW[record.id] ?? 0,awayLosses:awayL[record.id] ?? 0,
+                lastTenWins:wins,lastTenLosses:ten.count-wins,streak:streak)
+        }.sorted { $0.id < $1.id }
+    }
+    public func recordedLeaders(_ category:LeagueStatCategory,conference:String? = nil) -> [RecordedSeasonLine] {
+        let ids = conference.map { conference in Set(league.schools.filter { $0.conference == conference }.map(\.id)) }
+        return recordedPlayerStats().filter { row in ids?.contains(row.schoolID) ?? true }.sorted { a,b in
+            let av = category.average(a), bv = category.average(b)
+            return av == bv ? a.id < b.id : av > bv
+        }
+    }
+    /// Deterministic headlines from saved results; never calls external news services.
+    public func leagueNews(limit:Int = 30) -> [LeagueNewsStory] {
+        guard limit > 0 else { return [] }
+        let names = Dictionary(uniqueKeysWithValues:league.schools.map { ($0.id,$0.name) })
+        let completed = games.filter { $0.winner != nil }
+        var stories:[LeagueNewsStory] = []
+        for game in completed {
+            guard let h = game.homeScore, let a = game.awayScore, let winner = game.winner else { continue }
+            let loser = winner == game.home ? game.away : game.home
+            let w = names[winner] ?? winner, l = names[loser] ?? loser
+            let margin = abs(h-a), stage = game.stage(expanded:isExpanded)
+            let headline: String
+            let category: String
+            if stage == .nationalFinal { headline = "\(w) claims the national crown"; category = "Championship" }
+            else if stage == .conferenceFinal { headline = "\(w) wins the \(game.bracket) championship"; category = "Championship" }
+            else if game.phase == .national { headline = "\(w) advances past \(l)"; category = "National tournament" }
+            else if margin <= 3 { headline = "\(w) edges \(l) in a thriller"; category = "Close finish" }
+            else if margin >= 20 { headline = "\(w) dominates \(l)"; category = "Statement win" }
+            else if game.involves(user) { headline = "\(w) defeats \(l)"; category = "Your program" }
+            else { continue }
+            stories.append(LeagueNewsStory(id:"game-"+game.id,round:game.round,category:category,headline:headline,
+                detail:"\(w) \(max(h,a)) – \(min(h,a)) \(l) • \(game.played ? "Played" : "Simulated")"))
+        }
+        if !nationalSeeds.isEmpty {
+            stories.append(LeagueNewsStory(id:"selection",round:completed.filter { $0.phase == .conference }.map(\.round).max() ?? round,
+                category:"Selection",headline:"The national tournament field is set",detail:"\(nationalSeeds.count) teams selected • \(nationalSeeds.contains(user) ? "Your program is in" : "Your program missed the field")"))
+        }
+        for injury in injuryHistory ?? [] {
+            guard injury.schoolID == user else { continue }
+            let player = league.school(injury.schoolID)?.roster.first { $0.id == injury.playerID }?.name ?? injury.playerID
+            stories.append(LeagueNewsStory(id:"injury-"+injury.id,round:injury.injuredRound,category:"Injury report",headline:"\(player) suffers \(injury.type.rawValue.lowercased())",detail:names[injury.schoolID] ?? injury.schoolID))
+        }
+        return Array(stories.sorted { a,b in
+            if a.round != b.round { return a.round > b.round }
+            let ap = a.category == "Championship" ? 0 : a.category == "Selection" ? 1 : a.category == "Your program" ? 2 : 3
+            let bp = b.category == "Championship" ? 0 : b.category == "Selection" ? 1 : b.category == "Your program" ? 2 : 3
+            return ap == bp ? a.id < b.id : ap < bp
+        }.prefix(limit))
+    }
+}

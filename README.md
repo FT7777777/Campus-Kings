@@ -69,6 +69,10 @@ Native offline single-player basketball for iPhone and iPad, using SwiftUI and S
 - Three additional cosmetic rewards for full collections: Champion Pearl basketball, Legend Purple uniform and Platinum Arena court. Existing optional settings and unlock checks apply.
 - Fixed the ambiguous empty RecordedGameBox initializer in two tests that blocked the prior Linux core build. New lifetime and completion-gating tests added. Validation and iOS/device testing still required.
 
+## League Center — development
+- Season, Dynasty and Player Career now share a league center with fictional result-driven news, conference standings, regular-season home/away splits, last ten, streaks, team scoring and defense averages, and conference-filtered player leaderboards for points, rebounds, assists, steals and three-pointers. Player leaderboards distinguish recorded box scores from separately labeled simulated scoring estimates. Career simulated individual stats remain in the career game log.
+- Campus Wire covers close results, blowouts, tournament advancement, championships, selection, user injuries and dynasty recruiting commitments. Headlines are derived from saves, not external news. Added result-driven regression coverage. Native layout and validation remain pending.
+
 ## GitHub releases
 Every push to the main branch triggers a separate source-code development prerelease, tagged by the full commit SHA (`dev-<commit>`). Release notes include the change summary, exact revision and validation link. Prereleases do not require a successful macOS build and are not marked as stable or App Store-ready. GitHub provides ZIP and tar.gz source archives. Stable versioned releases are reserved for explicitly verified milestones; no signed iOS app is included.
 
