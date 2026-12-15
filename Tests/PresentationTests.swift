@@ -290,7 +290,12 @@ final class PresentationTests: XCTestCase {
         XCTAssertEqual(summary?.lastTenWins,1)
         XCTAssertEqual(summary?.streak,1)
         XCTAssertEqual(summary?.margin,2)
-        XCTAssertTrue(season.leagueNews().contains { $0.id == "game-"+game.id && $0.category == "Close finish" })
+        let story = season.leagueNews().first { $0.id == "game-"+game.id }
+        XCTAssertNotNil(story)
+        // A rivalry or upset can take editorial precedence over the close-finish label.
+        XCTAssertTrue(["Close finish","Rivalry","Upset alert"].contains(story?.category ?? ""))
+        XCTAssertTrue(story?.detail.contains("71 – 69") == true)
+        XCTAssertTrue(story?.detail.contains("Played") == true)
         XCTAssertTrue(season.leagueNews(limit:0).isEmpty)
         XCTAssertTrue(season.recordedLeaders(.scoring).isEmpty)
     }

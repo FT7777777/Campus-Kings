@@ -461,7 +461,11 @@ final class GameTests: XCTestCase {
         for seed in 1...48 {
             var game = Game(seed:UInt64(seed))
             guard game.alleyOop() else { continue }
-            for _ in 0..<56 { game.step(0.025) }
+            // Allow the entire cut, lob and finish; stop immediately on a made basket.
+            for _ in 0..<72 {
+                game.step(0.025)
+                if game.homeAlleyOops > 0 { break }
+            }
             if game.homeAlleyOops > 0 {
                 made = true
                 XCTAssertEqual(game.homeAlleyOops,1)

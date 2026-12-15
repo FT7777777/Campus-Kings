@@ -301,7 +301,8 @@ public struct Game {
         startPass(passer,target)
         lobReceiver = target
         if var f = flight {
-            f.duration = max(0.48,min(0.85,f.start.distance(f.end)/480))
+            // Give the receiver time to cut through the lane before the catch.
+            f.duration = max(0.72,min(0.95,f.start.distance(f.end)/400))
             flight = f
         }
         status = "Alley-oop lob!"
@@ -775,7 +776,7 @@ public struct Game {
         }
         for id in players.indices where id != selected {
             let team = players[id].team
-            if id == lobReceiver { move(id,toward:Team.home.hoop+Vec(-24,0),dt:dt,scale:1.15) }
+            if id == lobReceiver { move(id,toward:Team.home.hoop+Vec(-24,0),dt:dt,scale:1.45) }
             else if let f = flight, case .rebound = f.kind { move(id,toward:f.end,dt:dt,scale:0.82) }
             else if id == possession {
                 let hoop = team.hoop, target = Vec(hoop.x+(team == .away ? 1 : -1)*(110+Double(id%5)*8), 250 + sin(aiTimer*1.4)*90)
@@ -824,7 +825,7 @@ public struct Game {
             }
             ball = f.start+(f.end-f.start)*progress
             if case .pass(let receiver) = f.kind, progress > 0.18, progress < 0.94,
-               let interceptor = players.filter({$0.team != players[receiver].team && $0.position.distance(ball) < 20}).min(by:{$0.position.distance(ball) < $1.position.distance(ball)}), random() < dt*3.5 {
+               let interceptor = players.filter({$0.team != players[receiver].team && $0.position.distance(ball) < 20}).min(by:{$0.position.distance(ball) < $1.position.distance(ball)}), random() < dt*(lobReceiver == nil ? 3.5 : 1.0) {
                 if offense == .home { turnovers += 1 } else { steals += 1 }; if let passer = pendingPasser { playerStats[passer].turnovers += 1 }; playerStats[interceptor.id].steals += 1; pendingPasser = nil
                 changePossession(interceptor.id,message:"Pass intercepted!"); return
             }
@@ -835,8 +836,10 @@ public struct Game {
                     let wasLob = lobReceiver == id
                     changePossession(id,message:wasLob ? "Lob caught" : "Pass complete")
                     lastPasser = pendingPasser; assistReceiver = id; assistTime = 4; pendingPasser = nil
-                    if wasLob && gameClock > 0 && players[id].position.distance(Team.home.hoop) <= 105
-                        && players[id].stamina >= 0.42 && pressure(id) <= 0.75 {
+                    // A contested catch may still produce a dunk attempt. The existing shot
+                    // probability and foul logic account for defensive pressure.
+                    if wasLob && gameClock > 0 && shotClock > 0 && players[id].position.distance(Team.home.hoop) <= 105
+                        && players[id].stamina >= 0.42 {
                         startShot(id,timing:0.82,alleyOop:true)
                     }
                 case .rebound(let shootingTeam):

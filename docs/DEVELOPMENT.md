@@ -37,3 +37,7 @@ Campus Kings uses native Swift for the simulation and SwiftUI and SpriteKit for 
 The earlier detailed README is preserved at [this exact revision](https://github.com/FT7777777/Campus-Kings/blob/abda27352500f3e33a60bf9b2472e8e14c5f265c/README.md) for historical reference. Its version-by-version descriptions and test counts describe past snapshots, not the current build.
 
 [Release snapshots](https://github.com/FT7777777/Campus-Kings/releases) · [Commit history](https://github.com/FT7777777/Campus-Kings/commits/main/) · [Issues](https://github.com/FT7777777/Campus-Kings/issues)
+
+## Current regression fixes
+
+The alley-oop cut now has a longer flight window and faster receiver movement; contested finishes remain probabilistic, and lob interceptions are still possible. News regression coverage checks the actual score and played status while allowing rivalry/upset headline priority. See [issue #2](https://github.com/FT7777777/Campus-Kings/issues/2) for the validation gate.
