@@ -418,4 +418,22 @@ final class GameTests: XCTestCase {
         XCTAssertFalse(game.canCrossover)
         XCTAssertFalse(game.crossover())
     }
+
+    func testArcadeFinishSelection() {
+        XCTAssertEqual(ShotFinish.choose(distance:50,timing:0.9,stamina:0.8,contest:0.3),.dunk)
+        XCTAssertEqual(ShotFinish.choose(distance:50,timing:0.9,stamina:0.2,contest:0.3),.layup)
+        XCTAssertEqual(ShotFinish.choose(distance:50,timing:0.9,stamina:0.8,contest:0.9),.layup)
+        XCTAssertEqual(ShotFinish.choose(distance:80,timing:1,stamina:1,contest:0),.layup)
+        XCTAssertEqual(ShotFinish.choose(distance:220,timing:1,stamina:1,contest:0),.jumpShot)
+        XCTAssertEqual(ShotFinish.choose(distance:.nan,timing:1,stamina:1,contest:0),.jumpShot)
+    }
+    func testOrdinaryShotDoesNotAwardDunk() {
+        var game = Game(seed:42)
+        XCTAssertFalse(game.closeRangeShot)
+        game.shoot(timing:1)
+        XCTAssertNil(game.dunkingPlayer)
+        for _ in 0..<35 { game.step(0.05) }
+        XCTAssertEqual(game.homeDunks,0)
+        XCTAssertTrue([0,2,3].contains(game.homeScore))
+    }
 }

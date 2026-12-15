@@ -25,6 +25,9 @@ Native offline single-player basketball for iPhone and iPad, using SwiftUI and S
 ## Arcade crossover — development
 - CROSS replaces STEAL on offense, granting a 0.32-second directional movement burst at 1.75x normal speed, costing 12 stamina points with a 1.5-second cooldown. Uses current movement input or the basket direction. Available only while the controlled athlete has the ball; disabled during a shot meter, free throw, timeout or ball flight. Passing, shots, fouls and possession changes cancel the burst. Existing collision and court boundaries apply. Selection ring turns cyan during the move. Available in team and player-locked modes; no new control slot. Two regression tests added. Native touch layout and gameplay balance remain unverified.
 
+## Arcade finishes — development
+- Controlled athletes within 105 court units of the basket can attempt layups; within 72 units, a well-timed release, sufficient stamina and manageable contest qualify for a dunk. Layups and dunks remain probabilistic two-point attempts; fouls, misses, rebounds and box-score accounting still apply. Dunk uses more stamina, a short visual leap and a distinct made-dunk celebration. SHOOT becomes FINISH near the hoop, with no additional button. AI shooting unchanged. Two regression tests added; native visuals and gameplay feel still require device validation.
+
 ## GitHub releases
 Every push to the main branch triggers a separate source-code development prerelease, tagged by the full commit SHA (`dev-<commit>`). Release notes include the change summary, exact revision and validation link. Prereleases do not require a successful macOS build and are not marked as stable or App Store-ready. GitHub provides ZIP and tar.gz source archives. Stable versioned releases are reserved for explicitly verified milestones; no signed iOS app is included.
 

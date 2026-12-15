@@ -27,6 +27,7 @@ struct HUD: Equatable {
     var homeTimeouts = 4, timeoutActive = false, canCallTimeout = true
     var broadcastBreak: String? = "STARTING LINEUPS"
     var canCrossover = false
+    var closeRangeShot = false
     var clock: String { String(format: "%d:%02d",seconds/60,seconds%60) }
     var period: String { half <= 2 ? "H\(half)" : "OT\(half-2)" }
 }
@@ -149,7 +150,7 @@ struct GameView: View {
                     }
     }
     private var shootControl: some View {
-        Text(shooting ? "RELEASE" : "SHOOT").font(.system(size:11,weight:.heavy)).frame(width:64,height:44)
+        Text(shooting ? "RELEASE" : model.hud.closeRangeShot ? "FINISH" : "SHOOT").font(.system(size:11,weight:.heavy)).frame(width:64,height:44)
             .background(Color.orange.opacity(model.hud.canShoot ? 0.85 : 0.18),in:RoundedRectangle(cornerRadius:8))
             .foregroundStyle(model.hud.canShoot ? Color.white : Color.gray)
             .gesture(DragGesture(minimumDistance:0).onChanged { _ in
