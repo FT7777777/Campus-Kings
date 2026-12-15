@@ -40,6 +40,9 @@ final class CourtScene: SKScene {
     private let arcadeBanner = SKLabelNode(fontNamed:"AvenirNext-Heavy")
     private let arcadePlate = SKShapeNode(rectOf:CGSize(width:344,height:45),cornerRadius:12)
     private let ballShadow = SKShapeNode(ellipseOf:CGSize(width:16,height:9))
+    private let possessionHalo = SKShapeNode(circleOfRadius:25)
+    private let selectedNameShadow = SKLabelNode(fontNamed:"AvenirNext-Bold")
+    private let selectionPointer = SKShapeNode()
     var careerStats: PlayerBox { lockedPlayer.map { game.playerStats[$0] } ?? PlayerBox() }
     private let homeLineup: [String:String], awayLineup: [String:String]
     init(size: CGSize, home: School, away: School, homeLineup: [String:String], awayLineup: [String:String], halfLength: Double = 120, lockedPlayer: Int? = nil, difficulty: Difficulty = .standard, courtStyle: CourtStyle = .classic, settings: ExhibitionSettings = ExhibitionSettings(), stage: MatchStage = .exhibition, scenario: ArcadeScenario? = nil) {
@@ -184,12 +187,19 @@ final class CourtScene: SKScene {
         }
         selection.strokeColor = .yellow; selection.lineWidth = 2.5; selection.fillColor = .yellow.withAlphaComponent(0.10); selection.zPosition = 4; addChild(selection)
         let innerRing = SKShapeNode(circleOfRadius:20); innerRing.strokeColor = .white.withAlphaComponent(0.55); innerRing.lineWidth = 1; innerRing.fillColor = .clear; selection.addChild(innerRing)
+        possessionHalo.fillColor = .clear; possessionHalo.strokeColor = .white.withAlphaComponent(0.85)
+        possessionHalo.lineWidth = 1.8; possessionHalo.zPosition = 3.8; possessionHalo.isHidden = true; addChild(possessionHalo)
+        let pointer = CGMutablePath(); pointer.move(to:CGPoint(x:-7,y:5)); pointer.addLine(to:CGPoint(x:7,y:5)); pointer.addLine(to:CGPoint(x:0,y:-5)); pointer.closeSubpath()
+        selectionPointer.path = pointer; selectionPointer.fillColor = .yellow; selectionPointer.strokeColor = .black
+        selectionPointer.lineWidth = 1.2; selectionPointer.zPosition = 9.2; addChild(selectionPointer)
         ballShadow.fillColor = .black.withAlphaComponent(0.35); ballShadow.strokeColor = .clear; ballShadow.zPosition = 3; addChild(ballShadow)
         let seams = CGMutablePath(); seams.move(to:CGPoint(x:-6,y:0)); seams.addLine(to:CGPoint(x:6,y:0)); seams.move(to:CGPoint(x:0,y:-6)); seams.addQuadCurve(to:CGPoint(x:0,y:6),control:CGPoint(x:5,y:0))
         let seamNode = SKShapeNode(path:seams); seamNode.strokeColor = ballReward == .midnightBall ? .white : .black; seamNode.lineWidth = 1; seamNode.zPosition = 1; ballNode.addChild(seamNode)
         ballNode.fillColor = ballReward.map { teamColor($0.color) } ?? .orange; ballNode.strokeColor = ballReward == .midnightBall ? .white : .black; ballNode.lineWidth = 1.5; ballNode.zPosition = 8; addChild(ballNode)
         selectedName.fontSize = portraitCourt ? 13 : 10; selectedName.fontColor = .white; selectedName.zPosition = 9
         selectedName.verticalAlignmentMode = .center; addChild(selectedName)
+        selectedNameShadow.fontSize = selectedName.fontSize; selectedNameShadow.fontColor = .black
+        selectedNameShadow.verticalAlignmentMode = .center; selectedNameShadow.zPosition = 8.9; addChild(selectedNameShadow)
         if portraitCourt {
             // The world is still 940 x 500; a rotated camera displays the long axis vertically.
             size = view.bounds.size
@@ -201,6 +211,8 @@ final class CourtScene: SKScene {
             camera = verticalCamera
             fitPortraitCamera()
             selectedName.zRotation = -.pi/2
+            selectedNameShadow.zRotation = -.pi/2
+            selectionPointer.zRotation = -.pi/2
             arcadePlate.zRotation = -.pi/2
             arcadePlate.position = CGPoint(x:745,y:250)
         }
@@ -810,6 +822,18 @@ final class CourtScene: SKScene {
         }
         selectedName.position = portraitCourt ? CGPoint(x:min(905,p.position.x+32),y:min(435,max(65,p.position.y))) : CGPoint(x:min(875,max(65,p.position.x)),y:min(483,max(17,p.position.y+32)))
         selectedName.isHidden = pausedMatch || game.finished
+        selectedNameShadow.text = selectedName.text
+        selectedNameShadow.position = CGPoint(x:selectedName.position.x+(portraitCourt ? -1.2 : 0),y:selectedName.position.y+(portraitCourt ? 0 : -1.2))
+        selectedNameShadow.isHidden = selectedName.isHidden
+        // Offset the marker toward the athlete's feet, independent of court orientation.
+        selectionPointer.position = CGPoint(x:p.position.x+(portraitCourt ? 45 : 0),y:p.position.y+(portraitCourt ? 0 : 45))
+        selectionPointer.isHidden = selectedName.isHidden
+        if let handler = game.possession, game.players.indices.contains(handler), handler != game.selected, !pausedMatch, !game.finished {
+            let holder = game.players[handler]
+            possessionHalo.position = CGPoint(x:holder.position.x,y:holder.position.y)
+            possessionHalo.strokeColor = holder.team == .home ? .cyan : .white
+            possessionHalo.isHidden = false
+        } else { possessionHalo.isHidden = true }
         ballShadow.position = CGPoint(x:game.ball.x,y:game.ball.y)
         let height = reducedMotion ? 0 : game.ballHeight
         let bounce = game.possession != nil && !reducedMotion && !pausedMatch ? abs(sin(motionPhase*0.7))*5 : 0
@@ -818,6 +842,8 @@ final class CourtScene: SKScene {
         ballNode.setScale((portraitCourt ? 1.12 : 1)+CGFloat(height)*0.004)
         selection.strokeColor = game.fakeTime > 0 ? .green : game.crossoverTime > 0 ? .cyan : game.selectedHeat.onFire ? .orange : .yellow
         selection.lineWidth = game.selectedHeat.onFire ? 4 : 2.5
+        selectionPointer.fillColor = selection.strokeColor
+        ballShadow.alpha = reducedMotion ? 1 : max(0.35,1-CGFloat(height)*0.012)
         updateArena()
         let presentation = MatchPresentation(game)
         for cue in presentation.cues(since:lastPresentation) { audio.play(cue) }
