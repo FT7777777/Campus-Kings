@@ -143,6 +143,12 @@ public struct PlayerCareer: Codable, Equatable {
         if total.points >= 100 { items.append("100 career points") }
         if total.points >= 1000 { items.append("1,000 career points") }
         if results.contains(where: {$0.stats.points >= 20}) { items.append("20-point game") }
+        if results.contains(where: { $0.stats.assists >= 10 }) { items.append("Double-digit assists") }
+        if results.contains(where: { $0.stats.rebounds >= 10 }) { items.append("Double-digit rebounds") }
+        if results.contains(where: { r in [r.stats.points,r.stats.rebounds,r.stats.assists,r.stats.steals].filter { $0 >= 10 }.count >= 2 }) { items.append("Double-double") }
+        if results.contains(where: { r in [r.stats.points,r.stats.rebounds,r.stats.assists,r.stats.steals].filter { $0 >= 10 }.count >= 3 }) { items.append("Triple-double") }
+        if total.assists >= 250 { items.append("250 career assists") }
+        if total.rebounds >= 500 { items.append("500 career rebounds") }
         if graduated { items.append("College graduate") }
         return items
     }

@@ -421,4 +421,26 @@ final class GameTests: XCTestCase {
         XCTAssertGreaterThan(arcade.players[0].position.distance(start),classic.players[0].position.distance(start))
         XCTAssertGreaterThan(arcade.players[0].stamina,classic.players[0].stamina)
     }
+
+    func testMatchAchievementsAreCompletionGatedAndPersistWithoutDuplicates() throws {
+        var stats = PlayerBox(); stats.makes = 7; stats.attempts = 10; stats.assists = 10; stats.rebounds = 15; stats.steals = 5
+        XCTAssertTrue(MatchAchievement.earned(finished:false,home:70,away:50,stats:stats,dunks:1,stage:.nationalFinal).isEmpty)
+        let earned = MatchAchievement.earned(finished:true,home:70,away:50,stats:stats,dunks:1,stage:.nationalFinal)
+        XCTAssertTrue(earned.isSuperset(of:[.firstFinish,.firstWin,.blowout,.sharpShooter,.ballMovement,.glassCleaner,.pickpocket,.slamTime,.nationalChampion]))
+        XCTAssertFalse(earned.contains(.thriller))
+        XCTAssertFalse(earned.contains(.conferenceChampion))
+        var cabinet = AchievementCabinet()
+        XCTAssertEqual(cabinet.unlock(earned),earned)
+        XCTAssertTrue(cabinet.unlock(earned).isEmpty)
+        XCTAssertEqual(try JSONDecoder().decode(AchievementCabinet.self,from:JSONEncoder().encode(cabinet)),cabinet)
+        XCTAssertFalse(MatchAchievement.earned(finished:true,home:50,away:70,stats:stats,dunks:0,stage:.nationalFinal).contains(.nationalChampion))
+    }
+    func testDunkEligibilityRequiresRimEnergyAndSprint() {
+        XCTAssertTrue(Game.dunkEligible(distance:60,stamina:0.8,contest:0.4,sprinting:true))
+        XCTAssertFalse(Game.dunkEligible(distance:71,stamina:0.8,contest:0.4,sprinting:true))
+        XCTAssertFalse(Game.dunkEligible(distance:60,stamina:0.3,contest:0.4,sprinting:true))
+        XCTAssertFalse(Game.dunkEligible(distance:60,stamina:0.8,contest:0.8,sprinting:true))
+        XCTAssertFalse(Game.dunkEligible(distance:60,stamina:0.8,contest:0.4,sprinting:false))
+        XCTAssertFalse(Game(arcade:true).canDunk)
+    }
 }

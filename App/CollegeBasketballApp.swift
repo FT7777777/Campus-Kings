@@ -41,6 +41,17 @@ struct GameView: View {
     @State private var stick = CGSize.zero
     @State private var shooting = false
     @State private var sprinting = false
+    @AppStorage("achievements.cabinet.v1") private var cabinetData = Data()
+    @State private var newAchievements: [MatchAchievement] = []
+    private func recordAchievements() {
+        var cabinet: AchievementCabinet
+        if cabinetData.isEmpty { cabinet = AchievementCabinet() }
+        else { guard let existing = try? JSONDecoder().decode(AchievementCabinet.self,from:cabinetData) else { return }; cabinet = existing }
+        let new = cabinet.unlock(model.court.earnedAchievements(stage:stage))
+        guard let data = try? JSONEncoder().encode(cabinet) else { return }
+        cabinetData = data
+        newAchievements = MatchAchievement.allCases.filter { new.contains($0) }
+    }
     @State private var showingBoxScore = false
     @State private var showingPlaybook = false
     var body: some View {
@@ -76,7 +87,13 @@ struct GameView: View {
                                 Text(stage.rawValue.uppercased()).font(.caption.bold()).foregroundStyle(.orange)
                                 lineupPreview
                             }
-                            if model.hud.finished { finalRecognition }
+                            if model.hud.finished {
+                                finalRecognition
+                                ForEach(newAchievements) { achievement in
+                                    Label("Achievement unlocked: " + achievement.title,systemImage:"trophy.fill")
+                                        .font(.caption.bold()).foregroundStyle(.yellow)
+                                }
+                            }
                             if model.hud.broadcastBreak == "HALFTIME" || model.hud.finished { teamComparison }
                             Text(model.hud.status).font(.headline)
                             if model.hud.timeoutActive { Text("Energy recovered • \(model.hud.homeTimeouts) timeouts left • Set rotations and tactics").font(.caption).foregroundStyle(.orange) }
@@ -85,7 +102,7 @@ struct GameView: View {
                                 if lockedPlayer == nil && !model.hud.finished { Button("Playbook") { showingPlaybook = true }.buttonStyle(.bordered) }
                             }
                             if !model.hud.finished { Button(model.hud.broadcastBreak == "STARTING LINEUPS" ? "Tip off" : model.hud.broadcastBreak == "HALFTIME" ? "Start second half" : model.hud.timeoutActive ? "End timeout" : "Resume") { model.court.togglePause() }.buttonStyle(.borderedProminent) }
-                            if onFinish == nil && onBoxFinish == nil && onCareerFinish == nil { Button("Rematch") { model.reset(); stick = .zero; shooting = false; sprinting = false }.buttonStyle(.bordered) }
+                            if onFinish == nil && onBoxFinish == nil && onCareerFinish == nil { Button("Rematch") { newAchievements = []; model.reset(); stick = .zero; shooting = false; sprinting = false }.buttonStyle(.bordered) }
                             Button(onFinish == nil && onBoxFinish == nil && onCareerFinish == nil ? "Return to teams" : (model.hud.finished ? "Return to hub" : "Abandon match"), action:onExit).buttonStyle(.bordered)
                         }.padding(compact ? 8 : 16).frame(maxWidth:480)
                         }.frame(maxWidth:500).background(.black.opacity(0.92),in:RoundedRectangle(cornerRadius:12)).padding(4)
@@ -109,7 +126,7 @@ struct GameView: View {
                                 }
                             }.frame(height:7).accessibilityLabel("Shot timing meter")
                         } else if !model.hud.feedback.isEmpty { Text(model.hud.feedback).font(.caption2).foregroundStyle(.orange).lineLimit(1) }
-                        if !compact { Text("Tap or hold SHOOT • Green = perfect timing • RUN to sprint").font(.caption2).foregroundStyle(.secondary) }
+                        if !compact { Text("Tap or hold SHOOT • Green = perfect • Sprint + SHOOT near rim = dunk").font(.caption2).foregroundStyle(.secondary) }
                     }.frame(maxWidth:.infinity,alignment:.leading)
                     if model.leftHanded { sprintControl; joystick(size:compact ? 76 : 106) } else { actionControls }
                 }.padding(.horizontal,12).padding(.bottom,compact ? 2 : 10)
@@ -122,7 +139,7 @@ struct GameView: View {
         .sheet(isPresented:$showingPlaybook) { MatchPlaybookView(court:model.court) }
         .onDisappear { model.court.stopAudio() }
         .onChange(of:model.hud.paused) { _, paused in if paused { stick = .zero; shooting = false; sprinting = false } }
-        .onChange(of:model.hud.finished) { _, finished in if finished { onFinish?(model.hud.home,model.hud.away); onBoxFinish?(model.hud.home,model.hud.away,RecordedGameBox(home:model.court.boxScore(for:.home),away:model.court.boxScore(for:.away))); onCareerFinish?(model.hud.home,model.hud.away,model.court.careerStats) } }
+        .onChange(of:model.hud.finished) { _, finished in if finished { recordAchievements(); onFinish?(model.hud.home,model.hud.away); onBoxFinish?(model.hud.home,model.hud.away,RecordedGameBox(home:model.court.boxScore(for:.home),away:model.court.boxScore(for:.away))); onCareerFinish?(model.hud.home,model.hud.away,model.court.careerStats) } }
         .onReceive(NotificationCenter.default.publisher(for:UIApplication.willResignActiveNotification)) { _ in model.court.pauseIfActive(); stick = .zero; shooting = false; sprinting = false }
     }
     private var actionControls: some View {

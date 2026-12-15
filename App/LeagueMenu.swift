@@ -27,6 +27,9 @@ struct LeagueMenu: View {
     @State private var seasonMode = false
     @State private var dynastyMode = false
     @State private var careerMode = false
+    @AppStorage("achievements.cabinet.v1") private var cabinetData = Data()
+    @State private var showAchievements = false
+    private var cabinet: AchievementCabinet { (try? JSONDecoder().decode(AchievementCabinet.self,from:cabinetData)) ?? AchievementCabinet() }
     @State private var rosterSide = 0
     private var home: School { league.school(settings.homeID) ?? league.schools[0] }
     private var away: School { league.school(settings.awayID) ?? league.schools[16] }
@@ -66,7 +69,10 @@ struct LeagueMenu: View {
                                 Button { dynastyMode = true } label: { Label("DYNASTY MODE",systemImage:"graduationcap.fill").font(.headline.bold()).frame(maxWidth:.infinity).padding(5) }.buttonStyle(.borderedProminent).tint(.green)
                                 Button { careerMode = true } label: { Label("PLAYER CAREER",systemImage:"person.fill").font(.headline.bold()).frame(maxWidth:.infinity).padding(5) }.buttonStyle(.borderedProminent).tint(.purple)
                                 Button { editing = true } label: { Label("CUSTOMIZE & SETTINGS",systemImage:"slider.horizontal.3").font(.headline.bold()).frame(maxWidth:.infinity).padding(5) }.buttonStyle(.bordered)
-                                Text("1.2 development • Testing build").font(.caption2).foregroundStyle(.secondary)
+                                Button { showAchievements = true } label: {
+                                    Label("ACHIEVEMENTS  \(cabinet.unlocked.count)/\(MatchAchievement.allCases.count)",systemImage:"medal.fill").font(.headline.bold()).frame(maxWidth:.infinity).padding(5)
+                                }.buttonStyle(.bordered).tint(.yellow)
+                                Text("2.0 development • Testing build").font(.caption2).foregroundStyle(.secondary)
                             }.padding(.vertical,8)
                         }.frame(width:geo.size.width*0.34)
                         VStack(alignment:.leading,spacing:8) {
@@ -89,6 +95,29 @@ struct LeagueMenu: View {
                 }.background(Color(red:0.045,green:0.065,blue:0.10))
             }
         }.preferredColorScheme(.dark)
+        .sheet(isPresented:$showAchievements) {
+            NavigationStack {
+                ScrollView {
+                    VStack(alignment:.leading,spacing:8) {
+                        Text("\(cabinet.unlocked.count) of \(MatchAchievement.allCases.count) unlocked").font(.title3.bold())
+                        ProgressView(value:Double(cabinet.unlocked.count),total:Double(MatchAchievement.allCases.count)).tint(.yellow)
+                        ForEach(MatchAchievement.allCases) { achievement in
+                            let earned = cabinet.unlocked.contains(achievement)
+                            HStack {
+                                Image(systemName:earned ? "trophy.fill" : "lock.fill").foregroundStyle(earned ? Color.yellow : Color.secondary).frame(width:32)
+                                VStack(alignment:.leading) {
+                                    Text(achievement.title).font(.headline)
+                                    Text(achievement.requirement).font(.caption).foregroundStyle(.secondary)
+                                }
+                                Spacer()
+                                if earned { Image(systemName:"checkmark.circle.fill").foregroundStyle(.green) }
+                            }.padding(8).background(.white.opacity(0.06),in:RoundedRectangle(cornerRadius:8))
+                        }
+                        Text("Unlocks come from completed played matches, across all modes. Career milestones also appear in your career hub.").font(.caption).foregroundStyle(.secondary)
+                    }.padding()
+                }.navigationTitle("Trophy cabinet").toolbar { ToolbarItem(placement:.confirmationAction) { Button("Done") { showAchievements = false } } }
+            }
+        }
         .onAppear {
             if let decoded = try? JSONDecoder().decode(ExhibitionSettings.self,from:stored) { settings = decoded }
             selectLeague(expandedSelected)

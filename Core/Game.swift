@@ -35,6 +35,66 @@ public struct PlayerBox: Codable, Equatable {
         attempts += other.attempts; makes += other.makes; freeThrowsAttempted += other.freeThrowsAttempted; freeThrowsMade += other.freeThrowsMade
     }
 }
+public enum MatchAchievement: String, CaseIterable, Codable, Identifiable {
+    case firstFinish, firstWin, blowout, thriller, sharpShooter, ballMovement, glassCleaner, pickpocket, slamTime, conferenceChampion, nationalChampion
+    public var id: String { rawValue }
+    public var title: String {
+        switch self {
+        case .firstFinish: return "Tip-Off Complete"
+        case .firstWin: return "First of Many"
+        case .blowout: return "No Contest"
+        case .thriller: return "Heart Stopper"
+        case .sharpShooter: return "Nothing But Net"
+        case .ballMovement: return "Dimes for Days"
+        case .glassCleaner: return "Glass Cleaner"
+        case .pickpocket: return "Pickpocket"
+        case .slamTime: return "Above the Rim"
+        case .conferenceChampion: return "Conference Kings"
+        case .nationalChampion: return "Campus Kings"
+        }
+    }
+    public var requirement: String {
+        switch self {
+        case .firstFinish: return "Complete a played game."
+        case .firstWin: return "Win a played game."
+        case .blowout: return "Win by 20 or more points."
+        case .thriller: return "Win by 3 points or fewer."
+        case .sharpShooter: return "Make at least 5 field goals and shoot 70% or better."
+        case .ballMovement: return "Record 10 team assists."
+        case .glassCleaner: return "Record 15 team rebounds."
+        case .pickpocket: return "Record 5 team steals."
+        case .slamTime: return "Make a dunk in a completed game."
+        case .conferenceChampion: return "Win a played conference final."
+        case .nationalChampion: return "Win a played national final."
+        }
+    }
+    public static func earned(finished:Bool,home:Int,away:Int,stats:PlayerBox,dunks:Int,stage:MatchStage) -> Set<Self> {
+        guard finished else { return [] }
+        var earned: Set<Self> = [.firstFinish]
+        if home > away {
+            earned.insert(.firstWin)
+            if home-away >= 20 { earned.insert(.blowout) }
+            if home-away <= 3 { earned.insert(.thriller) }
+            if stage == .conferenceFinal { earned.insert(.conferenceChampion) }
+            if stage == .nationalFinal { earned.insert(.nationalChampion) }
+        }
+        if stats.makes >= 5 && stats.attempts > 0 && Double(stats.makes)/Double(stats.attempts) >= 0.70 { earned.insert(.sharpShooter) }
+        if stats.assists >= 10 { earned.insert(.ballMovement) }
+        if stats.rebounds >= 15 { earned.insert(.glassCleaner) }
+        if stats.steals >= 5 { earned.insert(.pickpocket) }
+        if dunks > 0 { earned.insert(.slamTime) }
+        return earned
+    }
+}
+public struct AchievementCabinet: Codable, Equatable {
+    public private(set) var unlocked: Set<MatchAchievement> = []
+    public init() {}
+    @discardableResult public mutating func unlock(_ earned:Set<MatchAchievement>) -> Set<MatchAchievement> {
+        let new = earned.subtracting(unlocked)
+        unlocked.formUnion(earned)
+        return new
+    }
+}
 public enum OffensivePlaybook: String, CaseIterable, Codable {
     case balanced = "Balanced", spread = "Five-out spacing", highLow = "High-low offense"
 }
@@ -269,6 +329,7 @@ public struct Game {
     public private(set) var status = "Northbridge ball"
     public private(set) var finished = false
     public private(set) var attempts = 0, makes = 0, turnovers = 0
+    public private(set) var homeDunks = 0
     public var input = Vec.zero
     public var sprinting = false
     /// The app uses arcade controls; the original engine remains available for
@@ -310,13 +371,13 @@ public struct Game {
         let t = min(1, max(0, flight.elapsed / flight.duration))
         let arc = 4 * t * (1-t)
         switch flight.kind {
-        case .shot: return 50 * arc
+        case .shot: return (flight.isDunk ? 30 : 50) * arc
         case .pass: return 9 * arc
         case .rebound: return 15 * arc
         }
     }
     private var flight: Flight?
-    private struct Flight { var start: Vec, end: Vec, elapsed: Double, duration: Double; var kind: Kind }
+    private struct Flight { var start: Vec, end: Vec, elapsed: Double, duration: Double; var kind: Kind; var isDunk = false }
     private enum Kind { case pass(Int), shot(Int, Int, Bool), rebound(Team) }
     public init(seed: UInt64 = 42, halfLength: Double = 120, home: School? = nil, away: School? = nil, homeLineup: [String:String] = [:], awayLineup: [String:String] = [:], lockedPlayer: Int? = nil, difficulty: Difficulty = .standard, arcade: Bool = false) {
         self.arcade = arcade; self.difficulty = difficulty
@@ -533,6 +594,13 @@ public struct Game {
         let player = players[p]
         return players.filter {$0.team != player.team}.map { max(0,1-$0.position.distance(player.position)/80) * (0.65 + $0.defense*0.35/0.65) }.max().map { min(1,$0) } ?? 0
     }
+    public static func dunkEligible(distance:Double,stamina:Double,contest:Double,sprinting:Bool) -> Bool {
+        sprinting && distance <= 70 && stamina >= 0.35 && contest < 0.8
+    }
+    public var canDunk: Bool {
+        guard arcade, canShoot, freeThrowShooter == nil, let p = possession else { return false }
+        return Self.dunkEligible(distance:players[p].position.distance(Team.home.hoop),stamina:players[p].stamina,contest:pressure(p),sprinting:sprinting)
+    }
     private mutating func startShot(_ p:Int,timing:Double = 0.65) {
         screen = nil
         substitutionWindow = false
@@ -541,16 +609,18 @@ public struct Game {
         let three = distance >= 213 || (abs(player.position.y-250) >= 205 && abs(player.position.x-hoop.x) <= 58)
         let base = player.shooting + 0.28 - distance/530 - contest*0.38 + (timing-0.65)*0.35 - (1-player.stamina)*0.20
         let boost = arcade && distance < 310 ? 0.07 + (timing >= 0.99 ? 0.07 : 0) : 0
-        let chance = min(0.97,max(0.02,base+boost))
+        let dunk = arcade && player.team == .home && Self.dunkEligible(distance:distance,stamina:player.stamina,contest:contest,sprinting:sprinting)
+        let chance = dunk ? min(0.98,0.97-contest*0.20) : min(0.97,max(0.02,base+boost))
         lastShotFeedback = timing > 0.88 ? "Excellent release" : timing > 0.55 ? "Good release" : "Poor release"
+        if dunk { lastShotFeedback = "Rim attack!" }
         if contest > 0.55 { lastShotFeedback += " • contested" }
         if contest > 0.55 && random() < 0.075, let defender = nearestOpponent(to:p) {
             registerFoul(defender: defender, shooter:p, shots:three ? 3 : 2); return
         }
         let made = random() < chance
         if player.team == .home { attempts += 1 }; playerStats[p].attempts += 1
-        players[p].stamina = max(0.15,player.stamina-0.025)
-        flight = Flight(start:player.position,end:hoop,elapsed:0,duration:arcade ? max(0.29,min(0.78,distance/480)) : max(0.42,min(1.05,distance/360)),kind:.shot(p,three ? 3 : 2,made)); possession = nil; status = three ? "Three-point attempt" : "Shot attempt"
+        players[p].stamina = max(0.15,player.stamina-(dunk ? 0.06 : 0.025))
+        flight = Flight(start:player.position,end:hoop,elapsed:0,duration:dunk ? 0.28 : (arcade ? max(0.29,min(0.78,distance/480)) : max(0.42,min(1.05,distance/360))),kind:.shot(p,three ? 3 : 2,made),isDunk:dunk); possession = nil; status = dunk ? "DUNK ATTEMPT!" : (three ? "Three-point attempt" : "Shot attempt")
     }
     private func nearestOpponent(to id:Int)->Int? {
         players.filter {$0.team != players[id].team}.min { $0.position.distance(players[id].position) < $1.position.distance(players[id].position) }?.id
@@ -695,8 +765,8 @@ public struct Game {
                     if made {
                         playerStats[shooter].points += points; playerStats[shooter].makes += 1
                         if assistTime > 0, assistReceiver == shooter, let passer = lastPasser, passer != shooter { playerStats[passer].assists += 1 }
-                        if team == .home {homeScore += points; makes += 1} else {awayScore += points}
-                        restartPossession(team.other); status = "\(teamName(team)) +\(points)"
+                        if team == .home {homeScore += points; makes += 1; if f.isDunk { homeDunks += 1 }} else {awayScore += points}
+                        restartPossession(team.other); status = f.isDunk ? "SLAM DUNK! +2" : "\(teamName(team)) +\(points)"
                     } else {
                         let landing = (team.hoop+Vec(team == .home ? -65 : 65,(random()-0.5)*100)).bounded()
                         flight = Flight(start:ball,end:landing,elapsed:0,duration:0.3,kind:.rebound(team)); status = "Missed shot"

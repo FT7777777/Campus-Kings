@@ -199,7 +199,7 @@ final class CourtScene: SKScene {
         previousHomeScore = game.homeScore; previousAwayScore = game.awayScore
         if homeScored || awayScored {
             arenaMessage.removeAction(forKey:"message")
-            arenaMessage.text = homeScored ? "\(home.abbreviation) SCORES!" : "\(away.abbreviation) SCORES!"
+            arenaMessage.text = homeScored && game.status.hasPrefix("SLAM DUNK") ? "SLAM DUNK!" : (homeScored ? "\(home.abbreviation) SCORES!" : "\(away.abbreviation) SCORES!")
             arenaMessage.run(.sequence([.wait(forDuration:1.4),.run { [weak self] in
                 if self?.game.finished == false { self?.arenaMessage.text = "CAMPUS KINGS" }
             }]),withKey:"message")
@@ -373,6 +373,8 @@ final class CourtScene: SKScene {
     func callScreen() { if !pausedMatch { _ = game.callScreen(); render() } }
     func passToRoller() { if !pausedMatch { _ = game.passToRoller(); render() } }
     var greenWindow: Double { game.greenWindow }
+    var homeDunks: Int { game.homeDunks }
+    func earnedAchievements(stage:MatchStage) -> Set<MatchAchievement> { MatchAchievement.earned(finished:game.finished,home:game.homeScore,away:game.awayScore,stats:game.teamTotals(for:.home),dunks:game.homeDunks,stage:stage) }
     func beginShot() { if !pausedMatch { game.beginShot(); render() } }
     func releaseShot() { if !pausedMatch { game.releaseShot(); render() } }
     func setSprint(_ value:Bool) { game.sprinting = value && !pausedMatch && !game.finished }
