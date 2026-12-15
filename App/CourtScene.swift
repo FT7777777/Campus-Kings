@@ -229,6 +229,20 @@ final class CourtScene: SKScene {
         }
         let dark = SKColor(red:0.04,green:0.07,blue:0.13,alpha:1)
         panel(CGRect(x:-32,y:-62,width:1004,height:624),dark,z:-5)
+        if portraitCourt {
+            // Extend the school-colored arena around both baselines on tall phones.
+            // All playable court coordinates and camera scaling stay unchanged.
+            for right in [false,true] {
+                let edge:CGFloat = right ? 940 : -180
+                panel(CGRect(x:edge,y:-62,width:180,height:624),
+                    shade(teamColor(home.primary),toward:.black,amount:0.78),z:-4.8)
+                for i in 0..<5 {
+                    let x:CGFloat = right ? 944+CGFloat(i)*30 : -8-CGFloat(i)*30
+                    panel(CGRect(x:x,y:-62,width:2,height:624),
+                        teamColor(home.secondary).withAlphaComponent(0.12),z:-4.5)
+                }
+            }
+        }
         for y in [-62.0,518.0] {
             panel(CGRect(x:-27,y:y,width:994,height:42),SKColor(red:0.15,green:0.19,blue:0.27,alpha:1),z:-4)
             panel(CGRect(x:-27,y:y == -62 ? -22 : 518,width:994,height:3),teamColor(home.secondary),z:-1)
@@ -565,7 +579,7 @@ final class CourtScene: SKScene {
         let mid = CGMutablePath(); mid.move(to:CGPoint(x:470,y:20)); mid.addLine(to:CGPoint(x:470,y:480)); line(mid)
         line(CGPath(ellipseIn:CGRect(x:410,y:190,width:120,height:120),transform:nil))
         for right in [false,true] {
-            let endline = SKLabelNode(fontNamed:"AvenirNext-Heavy"); endline.text = right ? home.mascot.uppercased() : home.name.uppercased(); endline.fontSize = 10; endline.fontColor = .white.withAlphaComponent(0.9); endline.position = CGPoint(x:right ? 930 : 10,y:250); endline.verticalAlignmentMode = .center; endline.zRotation = right ? -.pi/2 : .pi/2; endline.zPosition = 2; addChild(endline)
+            let endline = SKLabelNode(fontNamed:"AvenirNext-Heavy"); endline.text = right ? home.mascot.uppercased() : home.name.uppercased(); endline.fontSize = 10; endline.fontColor = .white.withAlphaComponent(0.9); endline.position = CGPoint(x:right ? 930 : 10,y:250); endline.verticalAlignmentMode = .center; endline.zRotation = portraitCourt ? -.pi/2 : (right ? -.pi/2 : .pi/2); endline.zPosition = 2; addChild(endline)
             let x:CGFloat = right ? 888 : 52, base:CGFloat = right ? 920 : 20
             let paintX:CGFloat = right ? 735 : 20
             let paint = SKShapeNode(rect:CGRect(x:paintX,y:180,width:185,height:140)); paint.fillColor = teamColor(home.primary).withAlphaComponent(courtStyle == .team ? 0.98 : 0.88); paint.strokeColor = .clear; paint.zPosition = 0.5; addChild(paint)

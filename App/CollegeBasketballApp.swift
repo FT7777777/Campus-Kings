@@ -163,7 +163,7 @@ struct GameView: View {
                         .accessibilityLabel("Call timeout, \(model.hud.homeTimeouts) remaining")
                     }
                     Button { model.court.togglePause() } label: { Image(systemName: model.hud.paused ? "play.fill" : "pause.fill").frame(width:44,height:44) }.accessibilityLabel(model.hud.paused ? "Resume" : "Pause")
-                }.padding(5).frame(height:portrait ? 66 : 64)
+                }.padding(portrait ? 2 : 5).frame(height:portrait ? 54 : 64)
                     .background(Color.black.opacity(portrait ? 0 : 0.72),in:RoundedRectangle(cornerRadius:14))
                     .shadow(color:.black.opacity(0.9),radius:2,x:0,y:1).padding(.horizontal,8)
                     .layoutPriority(1)
@@ -266,7 +266,7 @@ struct GameView: View {
     private func controlSurface(_ tint:Color,enabled:Bool) -> some View {
         let phone = UIDevice.current.userInterfaceIdiom == .phone
         return RoundedRectangle(cornerRadius:12)
-            .fill(tint.opacity(enabled ? (phone ? 0.22 : 0.85) : 0.06))
+            .fill(tint.opacity(enabled ? (phone ? 0.14 : 0.85) : 0.06))
             .overlay(RoundedRectangle(cornerRadius:12)
                 .strokeBorder(tint.opacity(enabled ? 0.85 : 0.20),lineWidth:1.5))
     }
@@ -298,6 +298,16 @@ struct GameView: View {
             HStack(spacing:6) {
                 phonePassControl
                 shootControl
+                if lockedPlayer == nil && model.hud.offense {
+                    Button { model.court.alleyOop() } label: {
+                        VStack(spacing:1) {
+                            Image(systemName:"arrow.up.right").font(.system(size:12,weight:.bold))
+                            Text("LOB").font(.system(size:9,weight:.heavy))
+                        }.frame(width:44,height:44)
+                            .background(controlSurface(Color.purple,enabled:model.hud.canAlleyOop))
+                    }.buttonStyle(.plain).disabled(!model.hud.canAlleyOop || model.hud.paused || model.hud.finished)
+                    .accessibilityLabel("Alley-oop")
+                }
             }
             HStack(spacing:6) {
                 if lockedPlayer == nil && model.hud.offense {
@@ -312,13 +322,6 @@ struct GameView: View {
                 } else {
                     action("STEAL",color:.red,enabled:model.hud.canDefend) { model.court.defend() }
                 }
-            }
-            if lockedPlayer == nil && model.hud.offense {
-                Button { model.court.alleyOop() } label: {
-                    Label("LOB",systemImage:"arrow.up.right").font(.system(size:11,weight:.heavy))
-                        .frame(width:134,height:44)
-                        .background(controlSurface(Color.purple,enabled:model.hud.canAlleyOop)).shadow(color:.black.opacity(0.65),radius:1,x:0,y:1)
-                }.buttonStyle(.plain).disabled(!model.hud.canAlleyOop || model.hud.paused || model.hud.finished)
             }
         }
     }
