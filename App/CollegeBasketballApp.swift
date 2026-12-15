@@ -43,7 +43,8 @@ struct GameView: View {
     let onCareerFinish: ((Int,Int,PlayerBox) -> Void)?
     let lockedPlayer: Int?
     let stage: MatchStage
-    init(home: School, away: School, settings: ExhibitionSettings, halfLength: Double = 120, stage: MatchStage = .exhibition, onFinish: ((Int,Int) -> Void)? = nil, onBoxFinish: ((Int,Int,RecordedGameBox) -> Void)? = nil, lockedPlayer: Int? = nil, onCareerFinish: ((Int,Int,PlayerBox) -> Void)? = nil, onExit: @escaping () -> Void) { _model = StateObject(wrappedValue: MatchController(home: home, away: away, settings: settings, halfLength: halfLength, lockedPlayer:lockedPlayer, stage:stage)); self.stage = stage; self.onExit = onExit; self.onFinish = onFinish; self.onBoxFinish = onBoxFinish; self.lockedPlayer = lockedPlayer; self.onCareerFinish = onCareerFinish }
+    let challengeObjective: String?
+    init(home: School, away: School, settings: ExhibitionSettings, halfLength: Double = 120, stage: MatchStage = .exhibition, onFinish: ((Int,Int) -> Void)? = nil, onBoxFinish: ((Int,Int,RecordedGameBox) -> Void)? = nil, lockedPlayer: Int? = nil, onCareerFinish: ((Int,Int,PlayerBox) -> Void)? = nil, challengeObjective: String? = nil, onExit: @escaping () -> Void) { _model = StateObject(wrappedValue: MatchController(home: home, away: away, settings: settings, halfLength: halfLength, lockedPlayer:lockedPlayer, stage:stage)); self.stage = stage; self.onExit = onExit; self.onFinish = onFinish; self.onBoxFinish = onBoxFinish; self.lockedPlayer = lockedPlayer; self.onCareerFinish = onCareerFinish; self.challengeObjective = challengeObjective }
     @State private var stick = CGSize.zero
     @State private var shooting = false
     @State private var sprinting = false
@@ -80,6 +81,7 @@ struct GameView: View {
                             Text(model.hud.finished ? "FINAL" : model.hud.broadcastBreak ?? (model.hud.timeoutActive ? "TEAM TIMEOUT" : "PAUSED")).font(.headline.bold())
                             if model.hud.broadcastBreak == "STARTING LINEUPS" {
                                 Text(stage.rawValue.uppercased()).font(.caption.bold()).foregroundStyle(.orange)
+                                if let challengeObjective { Text(challengeObjective).font(.subheadline.bold()).foregroundStyle(.pink) }
                                 lineupPreview
                             }
                             if model.hud.finished {
@@ -106,6 +108,7 @@ struct GameView: View {
                 HStack(spacing: 10) {
                     if !model.leftHanded { joystick(size:compact ? 76 : 106); sprintControl } else { actionControls }
                     VStack(alignment:.leading,spacing:4) {
+                        if let challengeObjective { Text(challengeObjective).font(.caption2.bold()).foregroundStyle(.pink).lineLimit(2) }
                         Text(model.hud.status).font(.caption.bold()).lineLimit(2)
                         if model.hud.heat > 0 {
                             Label(model.hud.heat == 3 ? "ON FIRE!" : "HEAT \(model.hud.heat)/3",systemImage:"flame.fill")

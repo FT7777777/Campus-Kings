@@ -43,6 +43,10 @@ Native offline single-player basketball for iPhone and iPad, using SwiftUI and S
 - Both teams have a courtside mascot built from the school's existing mascot symbol and school-colored costume. The mascot cheers on baskets and wins. These are procedural symbol-based characters rather than individually illustrated mascot assets. Reduce Motion disables mascot animation.
 - Conference and national finals show a distinct championship title, school-colored confetti and mascot celebration once at the final whistle. The final trophy card also uses the winning school's colors and mascot. Confetti is cosmetic, bounded to 64 pieces, and disabled in Reduce Motion. Rematches clear celebration state. Added championship-stage regression coverage; native visuals and frame performance still require testing.
 
+## Arcade challenges — development
+- Main menu includes six standalone short-game challenges: Quick King, Downtown Danger, Lockdown, Assist Machine, Rivalry Rumble and Crown on the Line. Matches have 30–60 second halves plus existing overtime rules. Goals use actual final score and player box scores, with a win required. Rivalry selects the featured conference rival; championship is a showcase, not a real campaign title.
+- Earn one persistent local trophy badge per completed challenge; replay without affecting season, dynasty or career saves. Objectives appear at tip-off and during play. No preloaded comeback or buzzer-beater scenarios yet; these are full short matches. Added objective regression coverage; native layout and device validation pending.
+
 ## GitHub releases
 Every push to the main branch triggers a separate source-code development prerelease, tagged by the full commit SHA (`dev-<commit>`). Release notes include the change summary, exact revision and validation link. Prereleases do not require a successful macOS build and are not marked as stable or App Store-ready. GitHub provides ZIP and tar.gz source archives. Stable versioned releases are reserved for explicitly verified milestones; no signed iOS app is included.
 

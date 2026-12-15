@@ -127,4 +127,19 @@ final class PresentationTests: XCTestCase {
             XCTAssertNil(stage.celebrationTitle)
         }
     }
+
+    func testArcadeChallengeObjectivesAndWinRequirement() {
+        var stats = PlayerBox()
+        stats.points = 7; stats.makes = 2; stats.freeThrowsMade = 1
+        stats.freeThrowsAttempted = 1; stats.attempts = 3
+        stats.assists = 2; stats.steals = 1
+        let box = RecordedGameBox(home:[RecordedPlayerLine(id:"p",seconds:45,stats:stats)],away:[])
+        XCTAssertTrue(ArcadeChallenge.sharpshooter.completed(home:7,away:4,box:box))
+        XCTAssertTrue(ArcadeChallenge.playmaker.completed(home:7,away:4,box:box))
+        XCTAssertFalse(ArcadeChallenge.lockdown.completed(home:7,away:4,box:box))
+        XCTAssertFalse(ArcadeChallenge.sharpshooter.completed(home:7,away:9,box:box))
+        XCTAssertEqual(ArcadeChallenge.sharpshooter.progress(home:7,away:4,box:box),"2/2 threes")
+        XCTAssertEqual(ArcadeChallenge.championship.stage,.nationalFinal)
+        XCTAssertEqual(Set(ArcadeChallenge.allCases.map(\.id)).count,6)
+    }
 }

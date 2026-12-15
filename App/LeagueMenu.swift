@@ -27,6 +27,7 @@ struct LeagueMenu: View {
     @State private var seasonMode = false
     @State private var dynastyMode = false
     @State private var careerMode = false
+    @State private var arcadeMode = false
     @State private var rosterSide = 0
     @State private var profileSchool: School?
     private var home: School { league.school(settings.homeID) ?? league.schools[0] }
@@ -40,6 +41,8 @@ struct LeagueMenu: View {
                     if expandedSelected { expandedCustomLeague = edited.1 } else { customLeague = edited.1 }
                     league = edited.0; settings.normalize(in:league); editing = false
                 }, onExit:{ editing = false })
+            } else if arcadeMode {
+                ArcadeChallengeMenu(league:league,home:home,away:away,settings:settings) { arcadeMode = false }
             } else if careerMode {
                 CareerMenu(league:league, gameSettings:settings) { careerMode = false }
             } else if dynastyMode {
@@ -66,6 +69,7 @@ struct LeagueMenu: View {
                                 Button { seasonMode = true } label: { Label("SEASON MODE",systemImage:"trophy.fill").font(.headline.bold()).frame(maxWidth:.infinity).padding(5) }.buttonStyle(.borderedProminent).tint(.blue)
                                 Button { dynastyMode = true } label: { Label("DYNASTY MODE",systemImage:"graduationcap.fill").font(.headline.bold()).frame(maxWidth:.infinity).padding(5) }.buttonStyle(.borderedProminent).tint(.green)
                                 Button { careerMode = true } label: { Label("PLAYER CAREER",systemImage:"person.fill").font(.headline.bold()).frame(maxWidth:.infinity).padding(5) }.buttonStyle(.borderedProminent).tint(.purple)
+                                Button { arcadeMode = true } label: { Label("ARCADE CHALLENGES",systemImage:"bolt.fill").font(.headline.bold()).frame(maxWidth:.infinity).padding(5) }.buttonStyle(.borderedProminent).tint(.pink)
                                 Button { editing = true } label: { Label("CUSTOMIZE & SETTINGS",systemImage:"slider.horizontal.3").font(.headline.bold()).frame(maxWidth:.infinity).padding(5) }.buttonStyle(.bordered)
                                 Text("1.2 development • Testing build").font(.caption2).foregroundStyle(.secondary)
                             }.padding(.vertical,8)
@@ -396,5 +400,73 @@ struct SchoolReportCard: View {
             Text("Fictional grades influence prospect interest. Basketball-related grades can change with program prestige.")
                 .font(.caption).foregroundStyle(.secondary)
         }
+    }
+}
+
+
+private struct ArcadeChallengeMenu: View {
+    let league: League
+    let home: School
+    let away: School
+    let settings: ExhibitionSettings
+    let onExit: () -> Void
+    @AppStorage("arcade.challenge.badges.v1") private var earned = ""
+    @State private var active: ArcadeChallenge?
+    @State private var result: String?
+    @State private var passed = false
+    private var badges: Set<String> { Set(earned.split(separator:",").map(String.init)) }
+    private func opponent(_ challenge:ArcadeChallenge) -> School {
+        if challenge == .rivalry, let rival = league.featuredRival(for:home.id) { return rival }
+        return away.id != home.id ? away : league.schools.first { $0.id != home.id } ?? away
+    }
+    private func finish(_ challenge:ArcadeChallenge,homeScore:Int,awayScore:Int,box:RecordedGameBox) {
+        passed = challenge.completed(home:homeScore,away:awayScore,box:box)
+        result = "\(challenge.title) • \(homeScore)–\(awayScore) • \(challenge.progress(home:homeScore,away:awayScore,box:box))"
+        if passed {
+            earned = badges.union([challenge.id]).sorted().joined(separator:",")
+        }
+    }
+    var body: some View {
+        Group {
+            if let challenge = active {
+                GameView(home:home,away:opponent(challenge),settings:settings,halfLength:Double(challenge.halfSeconds),
+                    stage:challenge.stage,onBoxFinish:{ h,a,box in
+                        finish(challenge,homeScore:h,awayScore:a,box:box)
+                    },challengeObjective:challenge.objective) { active = nil }
+                .id(challenge.id)
+            } else {
+                ScrollView {
+                    VStack(alignment:.leading,spacing:14) {
+                        Button("Main menu",action:onExit).buttonStyle(.bordered)
+                        Label("ARCADE CHALLENGES",systemImage:"bolt.fill").font(.largeTitle.bold()).foregroundStyle(.pink)
+                        Text("\(home.fullName) • \(badges.count)/\(ArcadeChallenge.allCases.count) badges").font(.headline)
+                        Text("Short, replayable matches. Your dynasty and career are unaffected.").font(.caption).foregroundStyle(.secondary)
+                        if let result {
+                            Label(result,systemImage:passed ? "checkmark.seal.fill" : "arrow.clockwise")
+                                .font(.subheadline.bold()).foregroundStyle(passed ? Color.green : Color.orange)
+                        }
+                        ForEach(ArcadeChallenge.allCases) { challenge in
+                            Button {
+                                result = nil; active = challenge
+                            } label: {
+                                HStack(spacing:12) {
+                                    Image(systemName:badges.contains(challenge.id) ? "trophy.fill" : "bolt.circle.fill")
+                                        .font(.title2).foregroundStyle(badges.contains(challenge.id) ? Color.yellow : Color.pink)
+                                    VStack(alignment:.leading,spacing:5) {
+                                        Text(challenge.title).font(.headline)
+                                        Text(challenge.objective).font(.subheadline)
+                                        Text("vs \(opponent(challenge).name) • \(challenge.halfSeconds)s halves")
+                                            .font(.caption).foregroundStyle(.secondary)
+                                    }
+                                    Spacer()
+                                    Image(systemName:"play.fill").foregroundStyle(.cyan)
+                                }.padding(12).frame(maxWidth:.infinity,alignment:.leading)
+                                    .background(Color.white.opacity(0.08),in:RoundedRectangle(cornerRadius:12))
+                            }.buttonStyle(.plain).disabled(opponent(challenge).id == home.id)
+                        }
+                    }.padding(16).frame(maxWidth:650).frame(maxWidth:.infinity)
+                }
+            }
+        }.background(Color(red:0.045,green:0.065,blue:0.10)).preferredColorScheme(.dark)
     }
 }

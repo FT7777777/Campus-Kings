@@ -665,3 +665,62 @@ extension Season {
               replay.nationalSeeds == nationalSeeds, replay.champion == champion, replay.games == games else { throw SaveValidationError.invalid }
     }
 }
+
+
+/// Standalone arcade objectives; never write a campaign result.
+public enum ArcadeChallenge: String, CaseIterable, Identifiable {
+    case quickWin, sharpshooter, lockdown, playmaker, rivalry, championship
+    public var id: String { rawValue }
+    public var title: String {
+        switch self {
+        case .quickWin: return "Quick King"
+        case .sharpshooter: return "Downtown Danger"
+        case .lockdown: return "Lockdown"
+        case .playmaker: return "Assist Machine"
+        case .rivalry: return "Rivalry Rumble"
+        case .championship: return "Crown on the Line"
+        }
+    }
+    public var objective: String {
+        switch self {
+        case .quickWin: return "Win a quick game."
+        case .sharpshooter: return "Make at least two three-pointers and win."
+        case .lockdown: return "Record at least two steals and win."
+        case .playmaker: return "Record at least two assists and win."
+        case .rivalry: return "Beat your featured conference rival."
+        case .championship: return "Win a standalone championship showcase."
+        }
+    }
+    public var halfSeconds: Int {
+        switch self {
+        case .quickWin: return 30
+        case .sharpshooter,.lockdown,.playmaker,.rivalry: return 45
+        case .championship: return 60
+        }
+    }
+    public var stage: MatchStage { self == .championship ? .nationalFinal : .exhibition }
+    public func progress(home:Int,away:Int,box:RecordedGameBox) -> String {
+        let stats = totals(box)
+        switch self {
+        case .sharpshooter: return "\(max(0,stats.points-2*stats.makes-stats.freeThrowsMade))/2 threes"
+        case .lockdown: return "\(stats.steals)/2 steals"
+        case .playmaker: return "\(stats.assists)/2 assists"
+        default: return home > away ? "Victory" : "Win required"
+        }
+    }
+    private func totals(_ box:RecordedGameBox) -> PlayerBox {
+        var total = PlayerBox()
+        for row in box.home { total.add(row.stats) }
+        return total
+    }
+    public func completed(home:Int,away:Int,box:RecordedGameBox) -> Bool {
+        guard home > away else { return false }
+        let stats = totals(box)
+        switch self {
+        case .sharpshooter: return stats.points-2*stats.makes-stats.freeThrowsMade >= 2
+        case .lockdown: return stats.steals >= 2
+        case .playmaker: return stats.assists >= 2
+        default: return true
+        }
+    }
+}
