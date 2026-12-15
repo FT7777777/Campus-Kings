@@ -6,7 +6,8 @@
 
 Campus Kings is a native, offline, single-player college basketball game for iPhone and iPad. Take control of a fictional program, build a dynasty or develop your own college athlete in colorful, top-down 2D arcade basketball.
 
-[![Validation](https://github.com/FT7777777/Campus-Kings/actions/workflows/validate.yml/badge.svg?branch=main)](https://github.com/FT7777777/Campus-Kings/actions/workflows/validate.yml)
+[![Core validation](https://github.com/FT7777777/Campus-Kings/actions/workflows/validate.yml/badge.svg?branch=main)](https://github.com/FT7777777/Campus-Kings/actions/workflows/validate.yml)
+[![Native iPhone validation](https://github.com/FT7777777/Campus-Kings/actions/workflows/iphone-compile.yml/badge.svg?branch=main)](https://github.com/FT7777777/Campus-Kings/actions/workflows/iphone-compile.yml)
 [![Development releases](https://github.com/FT7777777/Campus-Kings/actions/workflows/release.yml/badge.svg?branch=main)](https://github.com/FT7777777/Campus-Kings/releases)
 ![Platform](https://img.shields.io/badge/platform-iOS%2017%2B-blue)
 ![Swift](https://img.shields.io/badge/Swift-SwiftUI%20%2B%20SpriteKit-orange)
@@ -98,7 +99,7 @@ Run the platform-independent core tests from the repository root:
 swift test --jobs 4
 ```
 
-The validation workflow runs Swift tests, unsigned native device and simulator builds, and an iPhone simulator launch smoke test. See the linked workflow results for the actual status of a revision.
+On main, the core validation workflow runs Swift tests and syntax checks; the separate native iPhone workflow builds unsigned device and simulator apps and verifies a running exhibition. Pull requests and manually dispatched validation can also use the alternate macOS runner. Native screenshots are published to the matching development release and separate screenshot artifact when available. Check both workflows for the exact candidate revision before distributing.
 
 ## Development and releases
 

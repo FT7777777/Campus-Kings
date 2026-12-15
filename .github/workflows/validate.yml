@@ -40,6 +40,9 @@ jobs:
       - name: Swift core tests on Linux
         run: swift test --jobs 4
   core-and-ios:
+    # Main pushes already receive the dedicated Intel iPhone workflow. Preserve
+    # independent native validation for pull requests and manual runner testing.
+    if: github.event_name != 'push'
     concurrency:
       group: campus-kings-native-${{ github.ref }}
       cancel-in-progress: false
