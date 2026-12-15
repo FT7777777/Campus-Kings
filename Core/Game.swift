@@ -18,6 +18,17 @@ public enum CourtOrientation {
         portrait ? Vec(screen.y,-screen.x) : screen
     }
 }
+/// Thumb-relative movement with a dead zone and sprint hysteresis.
+public enum ThumbControl {
+    public static func movement(_ drag:Vec,radius:Double,wasSprinting:Bool) -> (input:Vec,sprint:Bool) {
+        guard drag.x.isFinite, drag.y.isFinite, radius.isFinite, radius > 0 else { return (.zero,false) }
+        let distance = drag.length
+        guard distance.isFinite, distance > radius*0.12 else { return (.zero,false) }
+        let magnitude = min(1,(distance/radius-0.12)/0.88)
+        let threshold = wasSprinting ? 0.86 : 1.08
+        return (drag.unit*magnitude,distance/radius >= threshold)
+    }
+}
 public enum Team: Int, CaseIterable { case home, away
     public var other: Team { self == .home ? .away : .home }
     public var hoop: Vec { Vec(self == .home ? 888 : 52,250) }
@@ -652,9 +663,13 @@ public struct Game {
         shotMeter = 0
     }
     public mutating func cancelShot() { shotMeter = nil }
-    public mutating func releaseShot() {
+    public mutating func releaseShot(quickTap:Bool = false) {
         guard let meter = shotMeter else { return }; shotMeter = nil
-        if meter < 0.15 && !isHomeFreeThrow { _ = pumpFake(); return }
+        if meter < 0.15 && !isHomeFreeThrow {
+            if quickTap { shoot(timing:0.65) } else { _ = pumpFake() }
+            return
+        }
+        if meter < 0.15 && quickTap { shoot(timing:0.65); return }
         shoot(timing: max(0, 1 - abs(meter - 0.68) / 0.45))
     }
     public mutating func shoot(timing: Double = 0.65) {

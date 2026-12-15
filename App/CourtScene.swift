@@ -882,7 +882,9 @@ final class CourtScene: SKScene {
     func passToRoller() { if !pausedMatch { _ = game.passToRoller(); render() } }
     func alleyOop() { if !pausedMatch { _ = game.alleyOop(); render() } }
     func beginShot() { if !pausedMatch { game.beginShot(); render() } }
-    func releaseShot() { if !pausedMatch { game.releaseShot(); render() } }
+    func releaseShot(quickTap:Bool = false) { if !pausedMatch { game.releaseShot(quickTap:quickTap); render() } }
+    func cancelShotInput() { game.cancelShot(); render() }
+    func pumpFake() { if !pausedMatch { game.cancelShot(); _ = game.pumpFake(); render() } }
     func setSprint(_ value:Bool) { game.sprinting = value && !pausedMatch && !game.finished }
     func shoot() { if !pausedMatch {game.shoot(); render()} }
     func defend() { if !pausedMatch {game.defend(); render()} }

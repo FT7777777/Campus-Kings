@@ -65,11 +65,11 @@ Schools feature distinct colors, school-colored vector sports crests, fictional 
 | Portrait-only, edge-to-edge vertical court | Landscape, horizontal court |
 | Transparent scores and translucent controls | Separate movement and action controls |
 | One-handed, left- or right-handed layout | Two-handed arcade layout |
-| Joystick-edge sprinting, swipe-to-aim passing and swipe-directed moves | Dedicated sprint and action controls |
+| Thumb-relative joystick with dead zone and sprint hysteresis, tap or timed shooting, directional passing and moves | Dedicated sprint and action controls |
 
 The current source includes illustrated player uniforms, distance-based running animations, dribbling and shooting poses, dunk animations and a rotating basketball. School branding includes hardwood textures, painted lanes, custom crests and team-colored arena ribbons. Scoring triggers floating point indicators, localized basket effects and crowd celebrations. Reduced-motion settings limit animated effects.
 
-The latest visual changes require native gameplay and physical-device verification.
+iPhone controls now use fixed offense/defense positions: tap SHOOT for a normal attempt, hold and release at green for timing, swipe down to cancel, and use the separate FAKE button. Drag the joystick from its touch point to move; drag farther to sprint. The latest visual and control changes require native gameplay and physical-device verification.
 
 ## Build your program
 

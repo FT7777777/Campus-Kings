@@ -36,6 +36,26 @@ final class GameTests: XCTestCase {
         XCTAssertTrue(g.lastShotFeedback.contains("Excellent"))
         var cancelled = Game(); cancelled.beginShot(); cancelled.cancelShot(); cancelled.releaseShot(); XCTAssertEqual(cancelled.attempts,0)
     }
+    func testThumbDeadZoneAndSprintHysteresis() {
+        XCTAssertEqual(ThumbControl.movement(Vec(2,1),radius:32,wasSprinting:false).input,.zero)
+        XCTAssertEqual(ThumbControl.movement(Vec(.nan,0),radius:32,wasSprinting:true).input,.zero)
+        let walk = ThumbControl.movement(Vec(16,0),radius:32,wasSprinting:false)
+        XCTAssertGreaterThan(walk.input.x,0)
+        XCTAssertLessThan(walk.input.x,0.5)
+        XCTAssertFalse(walk.sprint)
+        XCTAssertTrue(ThumbControl.movement(Vec(36,0),radius:32,wasSprinting:false).sprint)
+        XCTAssertTrue(ThumbControl.movement(Vec(30,0),radius:32,wasSprinting:true).sprint)
+        XCTAssertFalse(ThumbControl.movement(Vec(30,0),radius:32,wasSprinting:false).sprint)
+        XCTAssertFalse(ThumbControl.movement(.zero,radius:32,wasSprinting:true).sprint)
+    }
+    func testQuickTapShootsAndLegacyTapStillFakes() {
+        var quick = Game(); quick.beginShot(); quick.releaseShot(quickTap:true)
+        XCTAssertEqual(quick.attempts,1)
+        XCTAssertNil(quick.shotMeter)
+        var legacy = Game(); legacy.beginShot(); legacy.releaseShot()
+        XCTAssertEqual(legacy.attempts,0)
+        XCTAssertNil(legacy.shotMeter)
+    }
     func testSprintConsumesEnergyAndRestRecovers() {
         var g = Game(); g.input = Vec(0,1); g.sprinting = true
         for _ in 0..<80 {g.step(0.05)}
