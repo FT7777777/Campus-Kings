@@ -7,6 +7,9 @@ final class CourtScene: SKScene {
     private var game: Game
     private let portraitCourt = UIDevice.current.userInterfaceIdiom == .phone
     private let home: School, away: School
+    private let visitorVenue: Bool
+    private var venue: School { visitorVenue ? away : home }
+    private var venueTeam: Team { visitorVenue ? .away : .home }
     private let halfLength: Double
     private let lockedPlayer: Int?
     private let difficulty: Difficulty, courtStyle: CourtStyle
@@ -45,8 +48,8 @@ final class CourtScene: SKScene {
     private let selectionPointer = SKShapeNode()
     var careerStats: PlayerBox { lockedPlayer.map { game.playerStats[$0] } ?? PlayerBox() }
     private let homeLineup: [String:String], awayLineup: [String:String]
-    init(size: CGSize, home: School, away: School, homeLineup: [String:String], awayLineup: [String:String], halfLength: Double = 120, lockedPlayer: Int? = nil, difficulty: Difficulty = .standard, courtStyle: CourtStyle = .classic, settings: ExhibitionSettings = ExhibitionSettings(), stage: MatchStage = .exhibition, scenario: ArcadeScenario? = nil) {
-        self.stage = stage; self.scenario = scenario
+    init(size: CGSize, home: School, away: School, homeLineup: [String:String], awayLineup: [String:String], halfLength: Double = 120, lockedPlayer: Int? = nil, difficulty: Difficulty = .standard, courtStyle: CourtStyle = .classic, settings: ExhibitionSettings = ExhibitionSettings(), stage: MatchStage = .exhibition, visitorVenue: Bool = false, scenario: ArcadeScenario? = nil) {
+        self.stage = stage; self.scenario = scenario; self.visitorVenue = visitorVenue
         audio = MatchAudio(settings:settings); reducedMotion = (settings.reducedMotion ?? false) || UIAccessibility.isReduceMotionEnabled
         self.difficulty = difficulty; self.courtStyle = courtStyle
         let unlocked = CosmeticCollection.read()
@@ -254,23 +257,23 @@ final class CourtScene: SKScene {
             for right in [false,true] {
                 let edge:CGFloat = right ? 940 : -180
                 panel(CGRect(x:edge,y:-62,width:180,height:624),
-                    shade(teamColor(home.primary),toward:.black,amount:0.78),z:-4.8)
+                    shade(teamColor(venue.primary),toward:.black,amount:0.78),z:-4.8)
                 for i in 0..<5 {
                     let x:CGFloat = right ? 944+CGFloat(i)*30 : -8-CGFloat(i)*30
                     panel(CGRect(x:x,y:-62,width:2,height:624),
-                        teamColor(home.secondary).withAlphaComponent(0.12),z:-4.5)
+                        teamColor(venue.secondary).withAlphaComponent(0.12),z:-4.5)
                 }
             }
         }
         for y in [-62.0,518.0] {
             panel(CGRect(x:-27,y:y,width:994,height:42),SKColor(red:0.15,green:0.19,blue:0.27,alpha:1),z:-4)
-            panel(CGRect(x:-27,y:y == -62 ? -22 : 518,width:994,height:3),teamColor(home.secondary),z:-1)
+            panel(CGRect(x:-27,y:y == -62 ? -22 : 518,width:994,height:3),teamColor(venue.secondary),z:-1)
         }
         // LED-style arena ribbons sit outside the live playing area.
         for y:CGFloat in [-20,516] {
             for i in 0..<16 {
                 let rail = SKShapeNode(rect:CGRect(x:CGFloat(i)*59+3,y:y,width:54,height:4),cornerRadius:1)
-                rail.fillColor = i%2 == 0 ? teamColor(home.primary) : teamColor(home.secondary)
+                rail.fillColor = i%2 == 0 ? teamColor(venue.primary) : teamColor(venue.secondary)
                 rail.strokeColor = .clear; rail.alpha = 0.68; rail.zPosition = 2
                 addChild(rail); arenaRails.append(rail)
             }
@@ -280,8 +283,9 @@ final class CourtScene: SKScene {
         format.scale = 2
         for upper in [false,true] {
             for right in [false,true] {
-                let color = teamColor(right && !upper ? away.primary : home.primary)
-                let accent = teamColor(right && !upper ? away.secondary : home.secondary)
+                let crowdSchool = right && !upper ? (visitorVenue ? home : away) : venue
+                let color = teamColor(crowdSchool.primary)
+                let accent = teamColor(crowdSchool.secondary)
                 let crowd = UIGraphicsImageRenderer(size:CGSize(width:450,height:39),format:format).image { ctx in
                     let cg = ctx.cgContext
                     cg.setFillColor(UIColor(red:0.12,green:0.14,blue:0.18,alpha:1).cgColor)
@@ -333,7 +337,7 @@ final class CourtScene: SKScene {
             }
             benchLabels[team] = labels
             let banner = SKLabelNode(fontNamed:"AvenirNext-Heavy")
-            banner.text = team == .home ? "\(home.abbreviation) STUDENT SECTION" : "\(away.abbreviation) VISITORS"
+            banner.text = school.abbreviation + (team == venueTeam ? " STUDENT SECTION" : " VISITORS")
             banner.fontSize = 10; banner.fontColor = .white.withAlphaComponent(0.9)
             banner.position = CGPoint(x:x,y:-15); banner.verticalAlignmentMode = .center; addChild(banner)
             let mascot = makeMascot(school)
@@ -341,13 +345,13 @@ final class CourtScene: SKScene {
             mascot.zPosition = 4; addChild(mascot); mascotNodes[team] = mascot
         }
         let arenaTitle = SKLabelNode(fontNamed:"AvenirNext-Heavy")
-        arenaTitle.text = home.identity.arena.uppercased()
+        arenaTitle.text = venue.identity.arena.uppercased()
         arenaTitle.fontSize = 12; arenaTitle.fontColor = .white
         arenaTitle.position = CGPoint(x:470,y:-15); arenaTitle.verticalAlignmentMode = .center
         arenaTitle.zPosition = 2; addChild(arenaTitle)
         arenaMessage.fontSize = 13; arenaMessage.fontColor = .white
         arenaMessage.position = CGPoint(x:470,y:509); arenaMessage.verticalAlignmentMode = .center
-        arenaMessage.zPosition = 2; arenaMessage.text = home.abbreviation + " ARENA"; addChild(arenaMessage)
+        arenaMessage.zPosition = 2; arenaMessage.text = venue.abbreviation + " ARENA"; addChild(arenaMessage)
     }
     // Original team marks are drawn once at scene creation, using school colors.
     private func schoolMark(_ school: School, scale: CGFloat) -> SKNode {
@@ -556,10 +560,10 @@ final class CourtScene: SKScene {
             arenaMessage.removeAction(forKey:"message")
             arenaMessage.text = homeScored ? "\(home.abbreviation) SCORES!" : "\(away.abbreviation) SCORES!"
             arenaMessage.run(.sequence([.wait(forDuration:1.4),.run { [weak self] in
-                if self?.game.finished == false { self?.arenaMessage.text = self.map { $0.home.abbreviation + " ARENA" } }
+                if self?.game.finished == false { self?.arenaMessage.text = self.map { $0.venue.abbreviation + " ARENA" } }
             }]),withKey:"message")
             if !reducedMotion {
-                for (i,section) in crowdSections.enumerated() where homeScored ? i != 1 : i == 1 {
+                for (i,section) in crowdSections.enumerated() where scoringTeam == venueTeam ? i != 1 : i == 1 {
                     section.removeAction(forKey:"cheer")
                     section.setScale(1)
                     section.run(.sequence([.wait(forDuration:Double(i)*0.06),.scaleY(to:1.12,duration:0.13),.scaleY(to:1,duration:0.15),
@@ -623,19 +627,19 @@ final class CourtScene: SKScene {
         texture.position = CGPoint(x:470,y:250); texture.zPosition = 0.1; addChild(texture)
         // An illuminated hardwood border and school-colored advertising rail.
         let border = SKShapeNode(rect:CGRect(x:3,y:3,width:934,height:494),cornerRadius:6)
-        border.fillColor = .clear; border.strokeColor = shade(teamColor(home.primary),toward:.white,amount:0.35)
+        border.fillColor = .clear; border.strokeColor = shade(teamColor(venue.primary),toward:.white,amount:0.35)
         border.lineWidth = 5; border.zPosition = 0.25; addChild(border)
         // Branded out-of-bounds apron, under the regulation court markings.
         for edge in [CGRect(x:8,y:8,width:924,height:12),CGRect(x:8,y:480,width:924,height:12),
                      CGRect(x:8,y:20,width:12,height:460),CGRect(x:920,y:20,width:12,height:460)] {
             let apron = SKShapeNode(rect:edge)
-            apron.fillColor = teamColor(home.primary); apron.strokeColor = .clear; apron.zPosition = 0.3; addChild(apron)
+            apron.fillColor = teamColor(venue.primary); apron.strokeColor = .clear; apron.zPosition = 0.3; addChild(apron)
         }
         // Four distinct venue design families, with each school's own palette
         // and wordmark. All artwork stays independent of collision geometry.
-        let pattern = home.identity.courtPattern
-        let primary = teamColor(home.primary)
-        let secondary = teamColor(home.secondary)
+        let pattern = venue.identity.courtPattern
+        let primary = teamColor(venue.primary)
+        let secondary = teamColor(venue.secondary)
         let venueDark = shade(primary,toward:.black,amount:0.44)
         if pattern == 1 || pattern == 3 {
             for y:CGFloat in [24,464] {
@@ -654,7 +658,7 @@ final class CourtScene: SKScene {
         }
         for right in [false,true] {
             let text = SKLabelNode(fontNamed:"AvenirNext-Heavy")
-            text.text = home.abbreviation + " • " + String(home.identity.founded)
+            text.text = venue.abbreviation + " • " + String(venue.identity.founded)
             text.fontSize = 12; text.fontColor = venueDark.withAlphaComponent(0.65)
             text.position = CGPoint(x:right ? 645 : 295,y:right ? 68 : 432)
             text.verticalAlignmentMode = .center
@@ -665,7 +669,7 @@ final class CourtScene: SKScene {
             let width: CGFloat = pattern == 0 ? 14 : pattern == 1 ? 24 : pattern == 2 ? 8 : 32
             for y in [CGFloat(10),CGFloat(482)] {
                 let mark = SKShapeNode(rect:CGRect(x:24+CGFloat(i)*37,y:y,width:width,height:6))
-                mark.fillColor = teamColor(home.secondary); mark.strokeColor = .clear
+                mark.fillColor = teamColor(venue.secondary); mark.strokeColor = .clear
                 mark.zPosition = 0.4; addChild(mark)
             }
         }
@@ -675,10 +679,10 @@ final class CourtScene: SKScene {
         let mid = CGMutablePath(); mid.move(to:CGPoint(x:470,y:20)); mid.addLine(to:CGPoint(x:470,y:480)); line(mid)
         line(CGPath(ellipseIn:CGRect(x:410,y:190,width:120,height:120),transform:nil))
         for right in [false,true] {
-            let endline = SKLabelNode(fontNamed:"AvenirNext-Heavy"); endline.text = right ? home.mascot.uppercased() : home.name.uppercased(); endline.fontSize = 10; endline.fontColor = .white.withAlphaComponent(0.9); endline.position = CGPoint(x:right ? 930 : 10,y:250); endline.verticalAlignmentMode = .center; endline.zRotation = portraitCourt ? -.pi/2 : (right ? -.pi/2 : .pi/2); endline.zPosition = 2; addChild(endline)
+            let endline = SKLabelNode(fontNamed:"AvenirNext-Heavy"); endline.text = right ? venue.mascot.uppercased() : venue.name.uppercased(); endline.fontSize = 10; endline.fontColor = .white.withAlphaComponent(0.9); endline.position = CGPoint(x:right ? 930 : 10,y:250); endline.verticalAlignmentMode = .center; endline.zRotation = portraitCourt ? -.pi/2 : (right ? -.pi/2 : .pi/2); endline.zPosition = 2; addChild(endline)
             let x:CGFloat = right ? 888 : 52, base:CGFloat = right ? 920 : 20
             let paintX:CGFloat = right ? 735 : 20
-            let paint = SKShapeNode(rect:CGRect(x:paintX,y:180,width:185,height:140)); paint.fillColor = teamColor(home.primary).withAlphaComponent(courtStyle == .team ? 0.98 : 0.88); paint.strokeColor = .clear; paint.zPosition = 0.5; addChild(paint)
+            let paint = SKShapeNode(rect:CGRect(x:paintX,y:180,width:185,height:140)); paint.fillColor = teamColor(venue.primary).withAlphaComponent(courtStyle == .team ? 0.98 : 0.88); paint.strokeColor = .clear; paint.zPosition = 0.5; addChild(paint)
             if pattern == 1 {
                 // Contrast-color lane border.
                 let stripe = SKShapeNode(rect:CGRect(x:paintX+5,y:185,width:175,height:130))
@@ -737,16 +741,16 @@ final class CourtScene: SKScene {
             rim.position = CGPoint(x:x,y:250); rim.zPosition = 1.3; addChild(rim)
         }
         let crestOuter = SKShapeNode(circleOfRadius:66)
-        crestOuter.fillColor = teamColor(home.secondary); crestOuter.strokeColor = .white.withAlphaComponent(0.8)
+        crestOuter.fillColor = teamColor(venue.secondary); crestOuter.strokeColor = .white.withAlphaComponent(0.8)
         crestOuter.lineWidth = 2; crestOuter.position = CGPoint(x:470,y:250); crestOuter.zPosition = 0.6; addChild(crestOuter)
         let medallion = SKShapeNode(circleOfRadius:55)
-        medallion.fillColor = teamColor(home.primary).withAlphaComponent(0.90); medallion.strokeColor = teamColor(home.secondary)
+        medallion.fillColor = teamColor(venue.primary).withAlphaComponent(0.90); medallion.strokeColor = teamColor(venue.secondary)
         medallion.lineWidth = 4; medallion.position = CGPoint(x:470,y:250); medallion.zPosition = 0.7; addChild(medallion)
         let crest = SKNode(); crest.position = CGPoint(x:470,y:250); crest.zPosition = 0.8
         crest.zRotation = portraitCourt ? -.pi/2 : 0
-        let logo = schoolMark(home,scale:0.94)
+        let logo = schoolMark(venue,scale:0.94)
         logo.position.y = 7; crest.addChild(logo)
-        let mascot = SKLabelNode(fontNamed:"AvenirNext-Heavy"); mascot.text = home.abbreviation; mascot.fontSize = 14
+        let mascot = SKLabelNode(fontNamed:"AvenirNext-Heavy"); mascot.text = venue.abbreviation; mascot.fontSize = 14
         mascot.fontColor = .white; mascot.position.y = -39; mascot.verticalAlignmentMode = .center
         crest.addChild(mascot); addChild(crest)
     }
@@ -910,7 +914,7 @@ final class CourtScene: SKScene {
     func cancelSubstitution(slot:Int) { game.cancelSubstitution(slot:slot) }
     func stopAudio() { audio.stop() }
     func pauseIfActive() { if !pausedMatch && !game.finished {togglePause()} }
-    func resetMatch() { game = Game(seed:UInt64.random(in:1...UInt64.max),halfLength:halfLength,home:home,away:away,homeLineup:homeLineup,awayLineup:awayLineup,lockedPlayer:lockedPlayer,difficulty:difficulty,scenario:scenario); pausedMatch = true; broadcastBreak = "STARTING LINEUPS"; lastTime = 0; previousHomeScore = game.homeScore; previousAwayScore = game.awayScore; arcadeScoring = ArcadeScoring(home:game.homeScore,away:game.awayScore); previousDunks = 0; previousAlleyOops = 0; previousBuzzers = 0; celebratedFinal = false; confettiLayer.removeAllChildren(); scoringEffects.removeAllChildren(); for rail in arenaRails { rail.removeAllActions(); rail.alpha = 0.68 }; motionPhase = 0; gaitPhases = game.players.map { CGFloat($0.id)*0.67 }; for mascot in mascotNodes.values { mascot.removeAllActions(); mascot.setScale(1); mascot.zRotation = 0 }; arcadePlate.removeAllActions(); arcadePlate.alpha = 0; displayedSubstitutionCount = -1; displayedSelection = -1; arenaMessage.removeAction(forKey:"message"); arenaMessage.text = home.abbreviation + " ARENA"; for section in crowdSections { section.removeAllActions(); section.setScale(1) }; lastPresentation = MatchPresentation(game); previousPositions = game.players.map { $0.position }; audio.stop(); render() }
+    func resetMatch() { game = Game(seed:UInt64.random(in:1...UInt64.max),halfLength:halfLength,home:home,away:away,homeLineup:homeLineup,awayLineup:awayLineup,lockedPlayer:lockedPlayer,difficulty:difficulty,scenario:scenario); pausedMatch = true; broadcastBreak = "STARTING LINEUPS"; lastTime = 0; previousHomeScore = game.homeScore; previousAwayScore = game.awayScore; arcadeScoring = ArcadeScoring(home:game.homeScore,away:game.awayScore); previousDunks = 0; previousAlleyOops = 0; previousBuzzers = 0; celebratedFinal = false; confettiLayer.removeAllChildren(); scoringEffects.removeAllChildren(); for rail in arenaRails { rail.removeAllActions(); rail.alpha = 0.68 }; motionPhase = 0; gaitPhases = game.players.map { CGFloat($0.id)*0.67 }; for mascot in mascotNodes.values { mascot.removeAllActions(); mascot.setScale(1); mascot.zRotation = 0 }; arcadePlate.removeAllActions(); arcadePlate.alpha = 0; displayedSubstitutionCount = -1; displayedSelection = -1; arenaMessage.removeAction(forKey:"message"); arenaMessage.text = venue.abbreviation + " ARENA"; for section in crowdSections { section.removeAllActions(); section.setScale(1) }; lastPresentation = MatchPresentation(game); previousPositions = game.players.map { $0.position }; audio.stop(); render() }
 }
 
 /// All sounds are bundled, original procedural samples. Ambient session respects silent mode.

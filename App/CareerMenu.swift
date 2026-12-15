@@ -29,7 +29,7 @@ struct CareerMenu: View {
         Group {
             if let game = activeGame, let c = career, let season = c.season, let school = c.school,
                let opponent = season.league.school(game.home == school.id ? game.away : game.home) {
-                GameView(home:school,away:opponent,settings:matchSettings(c),halfLength:120,stage:game.stage(expanded:season.isExpanded),lockedPlayer:Position.allCases.firstIndex(of:c.position),onCareerFinish:{ h,a,box in
+                GameView(home:school,away:opponent,settings:matchSettings(c),halfLength:120,stage:game.stage(expanded:season.isExpanded),visitorVenue:game.phase == .regular && game.home != school.id,lockedPlayer:Position.allCases.firstIndex(of:c.position),onCareerFinish:{ h,a,box in
                     guard var updated = career else { return }
                     if updated.record(id:game.id,teamPoints:h,opponentPoints:a,stats:box) { store(updated) }
                     else { resultError = true }

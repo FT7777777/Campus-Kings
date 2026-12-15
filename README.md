@@ -141,13 +141,13 @@ Every push to `main` automatically publishes a separate source prerelease tagged
 
 - Refine athlete artwork, fluid animation, arcade responsiveness and arena presentation.
 - Verify edge-to-edge iPhone gameplay and transparent HUD on real devices; optimize landscape iPad controls.
-- Expand distinctive school identities, away and neutral venues, tournaments and dynasty presentation.
+- Verify regular-season home/away venues, expand distinctive school identities, neutral venues, tournaments and dynasty presentation.
 - Maintain gameplay balance, save compatibility, native build reliability and release readiness.
 
 The original detailed development notes are preserved in [repository history](https://github.com/FT7777777/Campus-Kings/blob/abda27352500f3e33a60bf9b2472e8e14c5f265c/README.md). Future changes can be followed in [release notes](https://github.com/FT7777777/Campus-Kings/releases) and [commit history](https://github.com/FT7777777/Campus-Kings/commits/main/).
 
 ## Project status and limitations
 
-Campus Kings is a fictional simulation, not affiliated with any real school, conference or athletic organization. Arena and mascot art are original procedural/vector designs, with shared mascot-family artwork recolored for schools; current court branding follows the user-controlled school. Simulated and played statistics have different distributions. Saves are local, not cloud-synced; there is no mid-match save. App Store readiness, signing, real-device layout and performance have not been established.
+Campus Kings is a fictional simulation, not affiliated with any real school, conference or athletic organization. Arena and mascot art are original procedural/vector designs, with shared mascot-family artwork recolored for schools; regular-season court branding follows the scheduled host in the current source; tournament neutral-site presentation remains unfinished. Simulated and played statistics have different distributions. Saves are local, not cloud-synced; there is no mid-match save. App Store readiness, signing, real-device layout and performance have not been established.
 
 See [development and testing notes](docs/DEVELOPMENT.md) for additional details.
