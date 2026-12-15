@@ -60,6 +60,25 @@ final class GameTests: XCTestCase {
         XCTAssertTrue(g.lastShotFeedback.contains("Excellent"))
         var cancelled = Game(); cancelled.beginShot(); cancelled.cancelShot(); cancelled.releaseShot(); XCTAssertEqual(cancelled.attempts,0)
     }
+    func testDefenderSwitchOnlyDuringDefense() {
+        var game = Game()
+        XCTAssertFalse(game.canSwitchPlayer)
+        XCTAssertNil(game.defensiveSwitchTarget())
+        for _ in 0..<610 { game.step(0.05) }
+        XCTAssertTrue(game.canSwitchPlayer)
+        let before = game.selected
+        let target = game.defensiveSwitchTarget()
+        XCTAssertNotNil(target)
+        XCTAssertNotEqual(before,target)
+        game.switchPlayer()
+        XCTAssertEqual(game.selected,target)
+        XCTAssertFalse(game.guarding)
+        let direction = Vec(0,1)
+        let aimed = game.defensiveSwitchTarget(aim:direction)
+        XCTAssertNotNil(aimed)
+        game.switchPlayer(aim:direction)
+        XCTAssertEqual(game.selected,aimed)
+    }
     func testGuardDirectionShadesBasketAndStopsAtTarget() {
         let handler = Vec(200,250), hoop = Team.away.hoop
         let direction = Game.guardDirection(defender:Vec(250,250),handler:handler,hoop:hoop)

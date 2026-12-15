@@ -649,12 +649,28 @@ public struct Game {
         if players[id].team == .home && lockedPlayer == nil { selected = id }
         aiTimer = 0; status = message
     }
-    public mutating func switchPlayer() {
-        guard lockedPlayer == nil, !finished, !timeoutActive, freeThrowShooter == nil, offenseTeam == .away else { return }
-        if let p = possession {
-            let choices = players.filter { $0.team == .home && $0.id != selected }
-            selected = choices.min { $0.position.distance(players[p].position) < $1.position.distance(players[p].position) }?.id ?? selected
-        } else { selected = (selected+1)%5 }
+    public var canSwitchPlayer: Bool {
+        lockedPlayer == nil && !finished && !timeoutActive && freeThrowShooter == nil && offenseTeam == .away
+    }
+    public func defensiveSwitchTarget(aim:Vec? = nil) -> Int? {
+        guard canSwitchPlayer else { return nil }
+        let target = possession.map { players[$0].position } ?? ball
+        let origin = players[selected].position
+        let candidates = players.filter { $0.team == .home && $0.id != selected }
+        if let aim, aim.x.isFinite, aim.y.isFinite, aim.length > 0.15 {
+            let direction = aim.unit
+            func score(_ player:Player) -> Double {
+                let offset = player.position-origin
+                return (offset.unit.x*direction.x+offset.unit.y*direction.y)*3-offset.length/1500
+            }
+            return candidates.max { score($0) < score($1) }?.id
+        }
+        return candidates.min { $0.position.distance(target) < $1.position.distance(target) }?.id
+    }
+    public mutating func switchPlayer(aim:Vec? = nil) {
+        guard let next = defensiveSwitchTarget(aim:aim) else { return }
+        selected = next
+        guarding = false
     }
     /// Preview and execution use the same target selection.
     /// A tap favors open passing lanes; directional swipes prioritize aim.

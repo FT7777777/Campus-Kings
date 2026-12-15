@@ -69,6 +69,8 @@ struct HUD: Equatable {
     var achievement = MatchAchievementSnapshot()
     var stealReady = false
     var shotOpenness = ""
+    var canSwitchPlayer = false
+    var canPumpFake = false
     var clock: String { String(format: "%d:%02d",seconds/60,seconds%60) }
     var period: String { half <= 2 ? "H\(half)" : "OT\(half-2)" }
 }
@@ -193,6 +195,14 @@ struct GameView: View {
                                 if let challengeObjective { Text(challengeObjective).font(.subheadline.bold()).foregroundStyle(.pink) }
                                 matchdayPreview
                                 lineupPreview
+                                if UIDevice.current.userInterfaceIdiom == .phone {
+                                    VStack(alignment:.leading,spacing:4) {
+                                        Label("Drag to move • drag farther to sprint",systemImage:"move.3d")
+                                        Label("Tap shoot • hold for timing • swipe down to cancel",systemImage:"basketball")
+                                        Label("Swipe pass or switch to aim",systemImage:"hand.draw")
+                                        Label("Hold guard • steal when green",systemImage:"shield")
+                                    }.font(.caption2).foregroundStyle(.secondary).frame(maxWidth:.infinity,alignment:.leading)
+                                }
                             }
                             if model.hud.finished {
                                 if let team = model.hud.buzzerTeam {
@@ -312,7 +322,7 @@ struct GameView: View {
                     shootControl
                     phoneAux("LOB",icon:"arrow.up.right",enabled:lockedPlayer == nil && model.hud.canAlleyOop) { model.court.alleyOop() }
                 } else {
-                    action("SWITCH",color:.blue,enabled:model.hud.canDefend && lockedPlayer == nil) { model.court.switchPlayer() }
+                    phoneSwitchControl
                     action(model.hud.stealReady ? "STEAL!" : "STEAL",color:model.hud.stealReady ? .green : .orange,enabled:model.hud.canDefend && model.hud.stealReady) { model.court.defend() }
                     Color.clear.frame(width:44,height:44).allowsHitTesting(false)
                 }
@@ -323,7 +333,7 @@ struct GameView: View {
                         if model.hud.canRollPass { model.court.passToRoller() } else { model.court.callScreen() }
                     }
                     phoneMoveControl
-                    phoneAux("FAKE",icon:"arrow.uturn.up",enabled:model.hud.canShoot && model.hud.freeThrows == 0) { model.court.pumpFake() }
+                    phoneAux("FAKE",icon:"arrow.uturn.up",enabled:model.hud.canPumpFake) { model.court.pumpFake() }
                 } else {
                     // Hold to shade the ball; release or drag the joystick to take over.
                     guardControl
@@ -332,6 +342,22 @@ struct GameView: View {
                 }
             }
         }
+    }
+    private var phoneSwitchControl: some View {
+        let enabled = model.hud.canSwitchPlayer && !model.hud.paused && !model.hud.finished
+        return Text("SWITCH").font(.system(size:11,weight:.heavy))
+            .frame(width:64,height:44)
+            .background(controlSurface(.blue,enabled:enabled))
+            .foregroundStyle(enabled ? Color.white : Color.gray)
+            .contentShape(Rectangle())
+            .gesture(DragGesture(minimumDistance:0).onEnded { value in
+                guard enabled else { return }
+                let dx = Double(value.translation.width), dy = Double(-value.translation.height)
+                model.court.switchPlayer(aim:hypot(dx,dy) > 12 ? Vec(dx,dy).unit : nil)
+            })
+            .accessibilityLabel("Tap to switch defender near ball, swipe toward a defender")
+            .accessibilityAddTraits(.isButton)
+            .accessibilityAction { if enabled { model.court.switchPlayer() } }
     }
     private var guardControl: some View {
         Text(guardHeld ? "GUARDING" : "GUARD").font(.system(size:10,weight:.heavy))
