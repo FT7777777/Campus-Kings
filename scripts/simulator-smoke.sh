@@ -28,7 +28,7 @@ cleanup() {
 }
 trap cleanup EXIT
 xcrun simctl bootstatus "$udid" -b
-xcrun simctl status_bar "$udid" override --time "9:41" --dataNetwork wifi --wifiMode active --wifiBars 3 --cellularMode active --cellularBars 4 --batteryState unplugged --batteryLevel 100 || true
+xcrun simctl status_bar "$udid" override --time "9:41" --dataNetwork wifi --wifiMode active --wifiBars 3 --cellularMode active --cellularBars 4 --batteryState discharging --batteryLevel 100 || true
 xcrun simctl install "$udid" "$app"
 xcrun simctl ui "$udid" appearance dark
 launch="$(xcrun simctl launch --terminate-running-process "$udid" "$bundle")"

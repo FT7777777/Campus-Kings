@@ -30,6 +30,8 @@ jobs:
     # Apple Silicon job; this checks the same game source using the Intel pool.
     runs-on: ${{ inputs.runner || 'macos-15-intel' }}
     timeout-minutes: 45
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@v4
         with:
@@ -73,6 +75,38 @@ jobs:
         shell: bash
         timeout-minutes: 12
         run: bash scripts/simulator-smoke.sh iphone-validation/simulator/Build/Products/Debug-iphonesimulator/CampusKings.app iphone-validation
+      # Publish only simulator PNGs to the matching public development release.
+      # No credentials or device archives are included in release assets.
+      - name: Publish simulator screenshots to development release
+        if: success() && github.ref == 'refs/heads/main'
+        continue-on-error: true
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          tag="dev-$GITHUB_SHA"
+          for attempt in 1 2 3 4 5; do
+            if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+              if gh release upload "$tag" iphone-validation/iphone-launch.png iphone-validation/iphone-gameplay.png --repo "$GITHUB_REPOSITORY" --clobber; then
+                echo "Simulator screenshots: https://github.com/$GITHUB_REPOSITORY/releases/tag/$tag" >> "$GITHUB_STEP_SUMMARY"
+                exit 0
+              fi
+            fi
+            sleep 8
+          done
+          echo "::warning::Release screenshot upload failed; trying screenshot artifact."
+          exit 1
+      - name: Upload screenshots separately
+        if: always()
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: iphone-screenshots-${{ github.run_id }}-${{ github.run_attempt }}
+          path: iphone-validation/*.png
+          retention-days: 14
+          if-no-files-found: ignore
+          compression-level: 0
       - name: Upload native build and diagnostics
         if: always()
         uses: actions/upload-artifact@v4
@@ -82,7 +116,6 @@ jobs:
             iphone-validation/*.log
             iphone-validation/*.xcresult
             iphone-validation/*.zip
-            iphone-validation/*.png
             iphone-validation/simulator-devices.json
           retention-days: 7
           if-no-files-found: ignore
