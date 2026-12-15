@@ -21,6 +21,8 @@ final class CourtScene: SKScene {
     private var lastPresentation = MatchPresentation()
     private var previousPositions: [Vec] = []
     private var motionPhase: CGFloat = 0
+    private var gaitPhases: [CGFloat] = []
+    private var leftLegs: [SKShapeNode] = [], rightLegs: [SKShapeNode] = []
     private var crowdSections: [SKSpriteNode] = []
     private var benchLabels: [Team:[SKLabelNode]] = [:]
     private var displayedSubstitutionCount = -1
@@ -166,6 +168,7 @@ final class CourtScene: SKScene {
                 let leg = SKShapeNode(rectOf:CGSize(width:6,height:12),cornerRadius:2)
                 leg.fillColor = skin; leg.strokeColor = .clear
                 leg.position = CGPoint(x:CGFloat(side)*6,y:-18); leg.zPosition = -1; node.addChild(leg)
+                if side == -1 { leftLegs.append(leg) } else { rightLegs.append(leg) }
                 let shoe = SKShapeNode(rectOf:CGSize(width:8,height:7),cornerRadius:2)
                 shoe.fillColor = .white; shoe.strokeColor = .darkGray; shoe.lineWidth = 0.8
                 athleteDetail(shoe,rect:CGRect(x:-3,y:-2,width:6,height:1.2),color:teamColor(trim))
@@ -175,6 +178,7 @@ final class CourtScene: SKScene {
             }
             let number = SKLabelNode(fontNamed:"AvenirNext-Bold"); number.name = "jerseyNumber"; number.text = "\(p.number)"; number.fontSize = portraitCourt ? 15 : 13; number.verticalAlignmentMode = .center; number.fontColor = ink; number.zPosition = 1; node.addChild(number)
             addChild(node); playerNodes.append(node); jerseyLabels.append(number)
+            gaitPhases.append(CGFloat(p.id)*0.67)
         }
         selection.strokeColor = .yellow; selection.lineWidth = 2.5; selection.fillColor = .yellow.withAlphaComponent(0.10); selection.zPosition = 4; addChild(selection)
         let innerRing = SKShapeNode(circleOfRadius:20); innerRing.strokeColor = .white.withAlphaComponent(0.55); innerRing.lineWidth = 1; innerRing.fillColor = .clear; selection.addChild(innerRing)
@@ -671,16 +675,33 @@ final class CourtScene: SKScene {
             let node = playerNodes[p.id]
             let dunking = !reducedMotion && game.dunkingPlayer == p.id
             let lift = dunking ? game.dunkLift : 0
-            node.position = CGPoint(x:dunking ? game.ball.x : p.position.x,y:(dunking ? game.ball.y : p.position.y)+lift)
+            let previous = previousPositions.indices.contains(p.id) ? previousPositions[p.id] : p.position
+            let distance = CGFloat(p.position.distance(previous))
+            let moving = !reducedMotion && !pausedMatch && distance > 0.12 && distance < 40
+            if moving { gaitPhases[p.id] = (gaitPhases[p.id] + distance*0.19).truncatingRemainder(dividingBy:2 * .pi) }
+            let stride = moving ? sin(gaitPhases[p.id])*4.8 : 0
+            let bob = moving ? abs(sin(gaitPhases[p.id]))*1.9 : 0
+            let horizontalTravel = portraitCourt ? -CGFloat(p.position.y-previous.y) : CGFloat(p.position.x-previous.x)
+            let lean = moving ? max(-0.17,min(0.17,-horizontalTravel*0.025)) : 0
+            let visualLift = CGFloat(lift)+bob
+            let x = dunking ? game.ball.x : p.position.x
+            let y = dunking ? game.ball.y : p.position.y
+            node.position = CGPoint(x:CGFloat(x)+(portraitCourt ? visualLift : 0),y:CGFloat(y)+(portraitCourt ? 0 : visualLift))
             node.setScale((portraitCourt ? 1.12 : 1) * (dunking ? 1.10 : 1))
             let spin:CGFloat = !reducedMotion && p.id == game.selected && game.spinning ? CGFloat(1-game.crossoverTime/0.40)*2*CGFloat.pi : 0
-            node.zRotation = (portraitCourt ? -.pi/2 : 0) + spin
-            let moving = previousPositions.indices.contains(p.id) && p.position.distance(previousPositions[p.id]) > 0.4
-            let stride = moving && !reducedMotion ? sin(motionPhase+CGFloat(p.id))*3 : 0
+            node.zRotation = (portraitCourt ? -.pi/2 : 0) + spin + lean
+            leftLegs[p.id].position.y = -18+stride*0.65
+            rightLegs[p.id].position.y = -18-stride*0.65
+            leftLegs[p.id].zRotation = stride*0.035
+            rightLegs[p.id].zRotation = -stride*0.035
             leftShoes[p.id].position.y = -23+stride
             rightShoes[p.id].position.y = -23-stride
-            leftArms[p.id].zRotation = -0.32+stride*0.07
-            rightArms[p.id].zRotation = 0.32-stride*0.07
+            leftShoes[p.id].zRotation = stride*0.04
+            rightShoes[p.id].zRotation = -stride*0.04
+            let dribbling = !reducedMotion && !pausedMatch && game.possession == p.id
+            let preparingShot = dribbling && p.id == game.selected && game.shotMeter != nil
+            leftArms[p.id].zRotation = dunking || preparingShot ? -2.45 : -0.32+stride*0.09
+            rightArms[p.id].zRotation = dunking || preparingShot ? 2.45 : dribbling ? 0.72+sin(motionPhase*0.7)*0.28 : 0.32-stride*0.09
             if previousPositions.indices.contains(p.id) { previousPositions[p.id] = p.position }
         }
         let p = game.players[game.selected]; selection.position = CGPoint(x:p.position.x,y:p.position.y)
@@ -693,7 +714,8 @@ final class CourtScene: SKScene {
         ballShadow.position = CGPoint(x:game.ball.x,y:game.ball.y)
         let height = reducedMotion ? 0 : game.ballHeight
         let bounce = game.possession != nil && !reducedMotion && !pausedMatch ? abs(sin(motionPhase*0.7))*5 : 0
-        ballNode.position = CGPoint(x:game.ball.x,y:game.ball.y+height+bounce)
+        ballNode.position = CGPoint(x:game.ball.x+(portraitCourt ? height+bounce : 0),y:game.ball.y+(portraitCourt ? 0 : height+bounce))
+        ballNode.zRotation = reducedMotion ? 0 : motionPhase*0.35
         ballNode.setScale((portraitCourt ? 1.12 : 1)+CGFloat(height)*0.004)
         selection.strokeColor = game.fakeTime > 0 ? .green : game.crossoverTime > 0 ? .cyan : game.selectedHeat.onFire ? .orange : .yellow
         selection.lineWidth = game.selectedHeat.onFire ? 4 : 2.5
