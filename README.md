@@ -4,7 +4,7 @@
 
 **Recruit. Compete. Conquer.**
 
-Campus Kings is a native, offline, single-player college basketball game for iPhone and iPad. Take control of a fictional program, build a dynasty or develop your own college athlete in colorful, top-down 2D arcade basketball.
+Campus Kings is a native, offline, single-player college basketball game for iPhone and iPad. Take control of a fictional program, recruit the next generation of stars and chase a national championship in colorful, top-down 5-on-5 arcade basketball. Build a dynasty or experience college hoops through the eyes of your own athlete.
 
 [![Core validation](https://github.com/FT7777777/Campus-Kings/actions/workflows/validate.yml/badge.svg?branch=main)](https://github.com/FT7777777/Campus-Kings/actions/workflows/validate.yml)
 [![Native iPhone validation](https://github.com/FT7777777/Campus-Kings/actions/workflows/iphone-compile.yml/badge.svg?branch=main)](https://github.com/FT7777777/Campus-Kings/actions/workflows/iphone-compile.yml)
@@ -15,6 +15,15 @@ Campus Kings is a native, offline, single-player college basketball game for iPh
 [Development releases](https://github.com/FT7777777/Campus-Kings/releases) · [Build status](https://github.com/FT7777777/Campus-Kings/actions) · [iOS readiness](docs/IOS-TESTFLIGHT.md) · [Privacy draft](docs/PRIVACY.md)
 
 > **In active development.** The features below describe the current source, not a verified production build. GitHub releases are unsigned source snapshots, not installable iOS apps. Native build validation and physical-device testing remain required before distribution.
+
+## Screenshots
+
+<p align="center">
+  <a href="https://github.com/FT7777777/Campus-Kings/releases/download/dev-bc338e9e1617324e1f9dda175b7486435d0c59b2/iphone-gameplay.png"><img src="https://github.com/FT7777777/Campus-Kings/releases/download/dev-bc338e9e1617324e1f9dda175b7486435d0c59b2/iphone-gameplay.png" alt="Actual iPhone simulator full-screen gameplay with transparent controls" width="280"></a>
+  <a href="https://github.com/FT7777777/Campus-Kings/releases/download/dev-bc338e9e1617324e1f9dda175b7486435d0c59b2/iphone-launch.png"><img src="https://github.com/FT7777777/Campus-Kings/releases/download/dev-bc338e9e1617324e1f9dda175b7486435d0c59b2/iphone-launch.png" alt="Actual iPhone simulator main menu" width="280"></a>
+</p>
+
+*Actual simulator captures from the [validated development revision](https://github.com/FT7777777/Campus-Kings/releases/tag/dev-bc338e9e1617324e1f9dda175b7486435d0c59b2), not concept art. Newer animation and arena effects are not shown in these images.*
 
 ## The college basketball universe
 
@@ -29,7 +38,7 @@ Campus Kings is a native, offline, single-player college basketball game for iPh
 
 National mode includes 32 conference tournaments, automatic and at-large national bids, four play-in games and a single-elimination championship. Both league formats have independent campaign saves.
 
-Schools feature distinct colors, mascot symbols, fictional traditions, arena branding, featured rivals and academic/campus report cards. All schools, players and league identities are fictional.
+Schools feature distinct colors, school-colored vector sports crests, fictional traditions, arena branding, featured rivals and academic/campus report cards. All schools, players and league identities are fictional.
 
 ## Game modes
 
@@ -46,8 +55,21 @@ Schools feature distinct colors, mascot symbols, fictional traditions, arena bra
 - Top-down 5-on-5 basketball with timed shooting, sprinting, passing, stealing, crossovers, spin moves and pump fakes.
 - Layups, dunks, team-mode alley-oops, hot streaks, buzzer-beaters and colorful scoring reactions.
 - Fouls, free throws, shot clocks, timeouts, substitutions and coaching playbooks.
-- School-colored courts, procedural mascots, crowd audio, haptics and championship celebrations.
+- School-colored courts, high-resolution maple textures, original vector mascot artwork, animated crowds, crowd audio, haptics and championship celebrations.
 - Rookie, Standard and Expert difficulty; left-handed controls and reduced-motion settings.
+
+## Presentation and controls
+
+| iPhone | iPad |
+| --- | --- |
+| Portrait-only, edge-to-edge vertical court | Landscape, horizontal court |
+| Transparent scores and translucent controls | Separate movement and action controls |
+| One-handed, left- or right-handed layout | Two-handed arcade layout |
+| Joystick-edge sprinting, swipe-to-aim passing and swipe-directed moves | Dedicated sprint and action controls |
+
+The current source includes illustrated player uniforms, distance-based running animations, dribbling and shooting poses, dunk animations and a rotating basketball. School branding includes hardwood textures, painted lanes, custom crests and team-colored arena ribbons. Scoring triggers floating point indicators, localized basket effects and crowd celebrations. Reduced-motion settings limit animated effects.
+
+The latest visual changes require native gameplay and physical-device verification.
 
 ## Build your program
 
@@ -81,7 +103,7 @@ Requirements: a Mac with Xcode and an iOS 17 or later simulator runtime.
 3. Select the **CampusKings** scheme and an iPhone or iPad simulator.
 4. Build and run with **Cmd+R**.
 
-The project declares portrait-only on iPhone and landscape on iPad. The iPhone match layout uses a vertical full-court camera, screen-relative movement, swipe-to-aim passing, swipe-directed crossover/spin moves, separate lob and screen controls, and a compact handedness-aware control cluster with joystick-edge sprinting; iPad retains its horizontal court and separate movement and action controls. Season, Dynasty and Player Career use full-width tabbed campaign panels on narrow screens while preserving two-pane layouts on iPad. Device usability and all layouts still require native validation. For physical-device signing, TestFlight and distribution, follow the [iOS readiness checklist](docs/IOS-TESTFLIGHT.md).
+Season, Dynasty and Player Career use full-width tabbed campaign panels on narrow screens while preserving two-pane layouts on iPad. Simulator validation has succeeded on earlier revisions; physical-device usability and performance remain unverified. For physical-device signing, TestFlight and distribution, follow the [iOS readiness checklist](docs/IOS-TESTFLIGHT.md).
 
 ## Developer guide
 
@@ -105,12 +127,27 @@ On main, the core validation workflow runs Swift tests and syntax checks; the se
 
 Every push to `main` automatically publishes a separate source prerelease tagged `dev-<commit>`. These snapshots do not imply a passing build, signed app or stable release.
 
-Current priorities: native build stability, portrait iPhone controls, landscape iPad optimization, true away/neutral court presentation, additional tournaments, gameplay balancing and save compatibility.
+### Validation milestones
+
+| Check | Verified result |
+| --- | --- |
+| Core regression suite | [150 tests passed, zero failures](https://github.com/FT7777777/Campus-Kings/actions/runs/49623402449) on the arena-effects revision |
+| Native device and simulator builds | [Successful earlier full-screen HUD revision](https://github.com/FT7777777/Campus-Kings/actions/runs/49482482112) |
+| Live exhibition smoke test | Game clock advanced and actual screenshots were captured on that same revision |
+| Latest arena and animation changes | [Native validation retry](https://github.com/FT7777777/Campus-Kings/actions/runs/49623402490); not yet verified |
+| Physical-device testing / TestFlight / App Store | Not yet completed |
+
+### Development priorities
+
+- Refine athlete artwork, fluid animation, arcade responsiveness and arena presentation.
+- Verify edge-to-edge iPhone gameplay and transparent HUD on real devices; optimize landscape iPad controls.
+- Expand distinctive school identities, away and neutral venues, tournaments and dynasty presentation.
+- Maintain gameplay balance, save compatibility, native build reliability and release readiness.
 
 The original detailed development notes are preserved in [repository history](https://github.com/FT7777777/Campus-Kings/blob/abda27352500f3e33a60bf9b2472e8e14c5f265c/README.md). Future changes can be followed in [release notes](https://github.com/FT7777777/Campus-Kings/releases) and [commit history](https://github.com/FT7777777/Campus-Kings/commits/main/).
 
 ## Project status and limitations
 
-Campus Kings is a fictional simulation, not affiliated with any real school, conference or athletic organization. Arena and mascot art are procedural; the current court branding follows the user-controlled school. Simulated and played statistics have different distributions. Saves are local, not cloud-synced; there is no mid-match save. App Store readiness, signing, real-device layout and performance have not been established.
+Campus Kings is a fictional simulation, not affiliated with any real school, conference or athletic organization. Arena and mascot art are original procedural/vector designs, with shared mascot-family artwork recolored for schools; current court branding follows the user-controlled school. Simulated and played statistics have different distributions. Saves are local, not cloud-synced; there is no mid-match save. App Store readiness, signing, real-device layout and performance have not been established.
 
 See [development and testing notes](docs/DEVELOPMENT.md) for additional details.
