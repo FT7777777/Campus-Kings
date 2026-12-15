@@ -669,7 +669,7 @@ extension Season {
 
 /// Standalone arcade objectives; never write a campaign result.
 public enum ArcadeChallenge: String, CaseIterable, Identifiable {
-    case quickWin, sharpshooter, lockdown, playmaker, rivalry, championship
+    case quickWin, sharpshooter, lockdown, playmaker, rivalry, championship, comeback, lastShot
     public var id: String { rawValue }
     public var title: String {
         switch self {
@@ -679,6 +679,8 @@ public enum ArcadeChallenge: String, CaseIterable, Identifiable {
         case .playmaker: return "Assist Machine"
         case .rivalry: return "Rivalry Rumble"
         case .championship: return "Crown on the Line"
+        case .comeback: return "Miracle Minute"
+        case .lastShot: return "Ice in Your Veins"
         }
     }
     public var objective: String {
@@ -689,16 +691,29 @@ public enum ArcadeChallenge: String, CaseIterable, Identifiable {
         case .playmaker: return "Record at least two assists and win."
         case .rivalry: return "Beat your featured conference rival."
         case .championship: return "Win a standalone championship showcase."
+        case .comeback: return "Erase an eight-point deficit in the final minute and win in regulation."
+        case .lastShot: return "Down two with eight seconds left. Win before the horn."
         }
     }
     public var halfSeconds: Int {
         switch self {
         case .quickWin: return 30
         case .sharpshooter,.lockdown,.playmaker,.rivalry: return 45
-        case .championship: return 60
+        case .championship,.comeback: return 60
+        case .lastShot: return 8
         }
     }
     public var stage: MatchStage { self == .championship ? .nationalFinal : .exhibition }
+    public var scenario: ArcadeScenario? {
+        switch self {
+        case .comeback: return .comeback
+        case .lastShot: return .lastShot
+        default: return nil
+        }
+    }
+    public var durationLabel: String {
+        scenario == nil ? "\(halfSeconds)s halves" : "\(halfSeconds)s remaining"
+    }
     public func progress(home:Int,away:Int,box:RecordedGameBox) -> String {
         let stats = totals(box)
         switch self {
@@ -723,4 +738,13 @@ public enum ArcadeChallenge: String, CaseIterable, Identifiable {
         default: return true
         }
     }
+}
+
+
+/// Fixed initial conditions for arcade-only late-game scenarios.
+public enum ArcadeScenario: String, CaseIterable {
+    case comeback, lastShot
+    public var homeScore: Int { self == .comeback ? 52 : 68 }
+    public var awayScore: Int { self == .comeback ? 60 : 70 }
+    public var seconds: Double { self == .comeback ? 60 : 8 }
 }

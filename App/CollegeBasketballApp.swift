@@ -11,7 +11,7 @@ final class MatchController: ObservableObject {
     let court: CourtScene
     let home: School, away: School
     let leftHanded: Bool
-    init(home: School, away: School, settings: ExhibitionSettings, halfLength: Double = 120, lockedPlayer: Int? = nil, stage: MatchStage = .exhibition) { self.home = home; self.away = away; leftHanded = settings.leftHanded ?? false; court = CourtScene(size: CGSize(width: 940,height: 500), home: home, away: away, homeLineup: settings.depthCharts[home.id] ?? [:], awayLineup: settings.depthCharts[away.id] ?? [:], halfLength: halfLength, lockedPlayer:lockedPlayer, difficulty:settings.difficulty ?? .standard, courtStyle:settings.courtStyle ?? .classic, settings:settings, stage:stage); hud.seconds = Int(halfLength); hud.status = "\(home.name) ball"; court.scaleMode = .aspectFit; court.onHUD = { [weak self] value in self?.hud = value } }
+    init(home: School, away: School, settings: ExhibitionSettings, halfLength: Double = 120, lockedPlayer: Int? = nil, stage: MatchStage = .exhibition, scenario: ArcadeScenario? = nil) { self.home = home; self.away = away; leftHanded = settings.leftHanded ?? false; court = CourtScene(size: CGSize(width: 940,height: 500), home: home, away: away, homeLineup: settings.depthCharts[home.id] ?? [:], awayLineup: settings.depthCharts[away.id] ?? [:], halfLength: halfLength, lockedPlayer:lockedPlayer, difficulty:settings.difficulty ?? .standard, courtStyle:settings.courtStyle ?? .classic, settings:settings, stage:stage, scenario:scenario); hud.seconds = Int(scenario?.seconds ?? halfLength); if let scenario { hud.home = scenario.homeScore; hud.away = scenario.awayScore; hud.half = 2; hud.shot = min(30,Int(scenario.seconds)) }; hud.status = "\(home.name) ball"; court.scaleMode = .aspectFit; court.onHUD = { [weak self] value in self?.hud = value } }
     func reset() { court.resetMatch() }
 }
 struct HUD: Equatable {
@@ -44,7 +44,7 @@ struct GameView: View {
     let lockedPlayer: Int?
     let stage: MatchStage
     let challengeObjective: String?
-    init(home: School, away: School, settings: ExhibitionSettings, halfLength: Double = 120, stage: MatchStage = .exhibition, onFinish: ((Int,Int) -> Void)? = nil, onBoxFinish: ((Int,Int,RecordedGameBox) -> Void)? = nil, lockedPlayer: Int? = nil, onCareerFinish: ((Int,Int,PlayerBox) -> Void)? = nil, challengeObjective: String? = nil, onExit: @escaping () -> Void) { _model = StateObject(wrappedValue: MatchController(home: home, away: away, settings: settings, halfLength: halfLength, lockedPlayer:lockedPlayer, stage:stage)); self.stage = stage; self.onExit = onExit; self.onFinish = onFinish; self.onBoxFinish = onBoxFinish; self.lockedPlayer = lockedPlayer; self.onCareerFinish = onCareerFinish; self.challengeObjective = challengeObjective }
+    init(home: School, away: School, settings: ExhibitionSettings, halfLength: Double = 120, stage: MatchStage = .exhibition, onFinish: ((Int,Int) -> Void)? = nil, onBoxFinish: ((Int,Int,RecordedGameBox) -> Void)? = nil, lockedPlayer: Int? = nil, onCareerFinish: ((Int,Int,PlayerBox) -> Void)? = nil, challengeObjective: String? = nil, scenario: ArcadeScenario? = nil, onExit: @escaping () -> Void) { _model = StateObject(wrappedValue: MatchController(home: home, away: away, settings: settings, halfLength: halfLength, lockedPlayer:lockedPlayer, stage:stage, scenario:scenario)); self.stage = stage; self.onExit = onExit; self.onFinish = onFinish; self.onBoxFinish = onBoxFinish; self.lockedPlayer = lockedPlayer; self.onCareerFinish = onCareerFinish; self.challengeObjective = challengeObjective }
     @State private var stick = CGSize.zero
     @State private var shooting = false
     @State private var sprinting = false
@@ -218,7 +218,9 @@ struct GameView: View {
     private var finalRecognition: some View {
         let winner = model.hud.home > model.hud.away ? model.home : model.away
         return VStack(spacing:5) {
-            if stage.isChampionship {
+            if model.hud.home == model.hud.away {
+                Text("TIE GAME • CHALLENGE INCOMPLETE").font(.headline.bold()).foregroundStyle(.orange)
+            } else if stage.isChampionship {
                 HStack(spacing:12) {
                     Text(winner.identity.mascotSymbol).font(.system(size:36)).accessibilityHidden(true)
                     Image(systemName:"trophy.fill").font(.system(size:38)).foregroundStyle(.yellow)
@@ -232,7 +234,7 @@ struct GameView: View {
             } else {
                 Text(winner.name + " wins").font(.headline.bold())
             }
-            if let row = model.court.playerOfGame() {
+            if model.hud.home != model.hud.away, let row = model.court.playerOfGame() {
                 HStack(spacing:8) {
                     Image(systemName:"star.fill").foregroundStyle(.orange)
                     VStack(alignment:.leading,spacing:2) {

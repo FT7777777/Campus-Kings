@@ -47,6 +47,10 @@ Native offline single-player basketball for iPhone and iPad, using SwiftUI and S
 - Main menu includes six standalone short-game challenges: Quick King, Downtown Danger, Lockdown, Assist Machine, Rivalry Rumble and Crown on the Line. Matches have 30–60 second halves plus existing overtime rules. Goals use actual final score and player box scores, with a win required. Rivalry selects the featured conference rival; championship is a showcase, not a real campaign title.
 - Earn one persistent local trophy badge per completed challenge; replay without affecting season, dynasty or career saves. Objectives appear at tip-off and during play. No preloaded comeback or buzzer-beater scenarios yet; these are full short matches. Added objective regression coverage; native layout and device validation pending.
 
+## Late-game arcade scenarios — development
+- Miracle Minute starts at 52–60 with 60 seconds in the second half. Ice in Your Veins starts at 68–70 with eight seconds remaining and the controlled ball handler outside the three-point arc. Both require a regulation win; ties are incomplete and no overtime is played.
+- Starting scores are historical scenario context, not fabricated player box-score entries. They never enter campaign saves. Existing challenge badge storage supports both new objectives. Presentation baselines suppress false initial scoring effects. Added two regression tests; physical-device testing and balancing remain pending.
+
 ## GitHub releases
 Every push to the main branch triggers a separate source-code development prerelease, tagged by the full commit SHA (`dev-<commit>`). Release notes include the change summary, exact revision and validation link. Prereleases do not require a successful macOS build and are not marked as stable or App Store-ready. GitHub provides ZIP and tar.gz source archives. Stable versioned releases are reserved for explicitly verified milestones; no signed iOS app is included.
 

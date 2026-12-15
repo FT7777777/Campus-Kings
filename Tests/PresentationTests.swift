@@ -140,6 +140,32 @@ final class PresentationTests: XCTestCase {
         XCTAssertFalse(ArcadeChallenge.sharpshooter.completed(home:7,away:9,box:box))
         XCTAssertEqual(ArcadeChallenge.sharpshooter.progress(home:7,away:4,box:box),"2/2 threes")
         XCTAssertEqual(ArcadeChallenge.championship.stage,.nationalFinal)
-        XCTAssertEqual(Set(ArcadeChallenge.allCases.map(\.id)).count,6)
+        XCTAssertEqual(Set(ArcadeChallenge.allCases.map(\.id)).count,8)
+    }
+
+    func testArcadeScenarioStartsAtRegulationDeficit() {
+        for scenario in ArcadeScenario.allCases {
+            let game = Game(scenario:scenario)
+            XCTAssertEqual(game.half,2)
+            XCTAssertEqual(game.homeScore,scenario.homeScore)
+            XCTAssertEqual(game.awayScore,scenario.awayScore)
+            XCTAssertEqual(game.gameClock,scenario.seconds)
+            XCTAssertEqual(game.possession,0)
+            XCTAssertEqual(game.teamTotals(for:.home).points,0)
+            var presentation = ArcadeScoring(home:game.homeScore,away:game.awayScore)
+            XCTAssertNil(presentation.update(home:game.homeScore,away:game.awayScore,half:2,seconds:game.gameClock))
+        }
+        XCTAssertEqual(Game().homeScore,0)
+        XCTAssertNil(Game(lockedPlayer:0,scenario:.lastShot).scenario)
+    }
+    func testLastShotScenarioEndsWithoutOvertime() {
+        var game = Game(scenario:.lastShot)
+        for _ in 0..<200 { game.step(0.05) }
+        XCTAssertTrue(game.finished)
+        XCTAssertEqual(game.half,2)
+        XCTAssertLessThan(game.homeScore,game.awayScore)
+        let empty = RecordedGameBox(home:[],away:[])
+        XCTAssertFalse(ArcadeChallenge.lastShot.completed(home:70,away:70,box:empty))
+        XCTAssertTrue(ArcadeChallenge.lastShot.completed(home:71,away:70,box:empty))
     }
 }

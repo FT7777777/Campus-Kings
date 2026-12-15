@@ -12,6 +12,7 @@ final class CourtScene: SKScene {
     private let audio: MatchAudio
     private let reducedMotion: Bool
     private let stage: MatchStage
+    private let scenario: ArcadeScenario?
     private var mascotNodes: [Team: SKNode] = [:]
     private let confettiLayer = SKNode()
     private var celebratedFinal = false
@@ -35,14 +36,16 @@ final class CourtScene: SKScene {
     private let ballShadow = SKShapeNode(ellipseOf:CGSize(width:16,height:9))
     var careerStats: PlayerBox { lockedPlayer.map { game.playerStats[$0] } ?? PlayerBox() }
     private let homeLineup: [String:String], awayLineup: [String:String]
-    init(size: CGSize, home: School, away: School, homeLineup: [String:String], awayLineup: [String:String], halfLength: Double = 120, lockedPlayer: Int? = nil, difficulty: Difficulty = .standard, courtStyle: CourtStyle = .classic, settings: ExhibitionSettings = ExhibitionSettings(), stage: MatchStage = .exhibition) {
-        self.stage = stage
+    init(size: CGSize, home: School, away: School, homeLineup: [String:String], awayLineup: [String:String], halfLength: Double = 120, lockedPlayer: Int? = nil, difficulty: Difficulty = .standard, courtStyle: CourtStyle = .classic, settings: ExhibitionSettings = ExhibitionSettings(), stage: MatchStage = .exhibition, scenario: ArcadeScenario? = nil) {
+        self.stage = stage; self.scenario = scenario
         audio = MatchAudio(settings:settings); reducedMotion = (settings.reducedMotion ?? false) || UIAccessibility.isReduceMotionEnabled
         self.difficulty = difficulty; self.courtStyle = courtStyle
         self.lockedPlayer = lockedPlayer
         self.halfLength = halfLength; self.home = home; self.away = away; self.homeLineup = homeLineup; self.awayLineup = awayLineup
-        game = Game(seed:UInt64.random(in:1...UInt64.max),halfLength:halfLength,home:home,away:away,homeLineup:homeLineup,awayLineup:awayLineup,lockedPlayer:lockedPlayer,difficulty:difficulty)
+        game = Game(seed:UInt64.random(in:1...UInt64.max),halfLength:halfLength,home:home,away:away,homeLineup:homeLineup,awayLineup:awayLineup,lockedPlayer:lockedPlayer,difficulty:difficulty,scenario:scenario)
         super.init(size:size)
+        previousHomeScore = game.homeScore; previousAwayScore = game.awayScore
+        arcadeScoring = ArcadeScoring(home:game.homeScore,away:game.awayScore)
         lastPresentation = MatchPresentation(game)
     }
     required init?(coder: NSCoder) { fatalError("Use programmatic court initializer") }
@@ -313,6 +316,7 @@ final class CourtScene: SKScene {
         if game.finished && !celebratedFinal {
             celebratedFinal = true
             arenaMessage.removeAction(forKey:"message")
+            if game.homeScore == game.awayScore { arenaMessage.text = "TIE GAME"; return }
             let winner: Team = game.homeScore > game.awayScore ? .home : .away
             arenaMessage.text = winner == .home ? "\(home.abbreviation) WINS" : "\(away.abbreviation) WINS"
             if stage.isChampionship { celebrateChampionship(winner) }
@@ -531,7 +535,7 @@ final class CourtScene: SKScene {
     func cancelSubstitution(slot:Int) { game.cancelSubstitution(slot:slot) }
     func stopAudio() { audio.stop() }
     func pauseIfActive() { if !pausedMatch && !game.finished {togglePause()} }
-    func resetMatch() { game = Game(seed:UInt64.random(in:1...UInt64.max),halfLength:halfLength,home:home,away:away,homeLineup:homeLineup,awayLineup:awayLineup,lockedPlayer:lockedPlayer,difficulty:difficulty); pausedMatch = true; broadcastBreak = "STARTING LINEUPS"; lastTime = 0; previousHomeScore = 0; previousAwayScore = 0; arcadeScoring = ArcadeScoring(); previousDunks = 0; previousAlleyOops = 0; previousBuzzers = 0; celebratedFinal = false; confettiLayer.removeAllChildren(); for mascot in mascotNodes.values { mascot.removeAllActions(); mascot.setScale(1); mascot.zRotation = 0 }; arcadePlate.removeAllActions(); arcadePlate.alpha = 0; displayedSubstitutionCount = -1; displayedSelection = -1; arenaMessage.removeAction(forKey:"message"); arenaMessage.text = home.abbreviation + " ARENA"; for section in crowdSections { section.removeAllActions(); section.setScale(1) }; lastPresentation = MatchPresentation(game); previousPositions = game.players.map { $0.position }; audio.stop(); render() }
+    func resetMatch() { game = Game(seed:UInt64.random(in:1...UInt64.max),halfLength:halfLength,home:home,away:away,homeLineup:homeLineup,awayLineup:awayLineup,lockedPlayer:lockedPlayer,difficulty:difficulty,scenario:scenario); pausedMatch = true; broadcastBreak = "STARTING LINEUPS"; lastTime = 0; previousHomeScore = game.homeScore; previousAwayScore = game.awayScore; arcadeScoring = ArcadeScoring(home:game.homeScore,away:game.awayScore); previousDunks = 0; previousAlleyOops = 0; previousBuzzers = 0; celebratedFinal = false; confettiLayer.removeAllChildren(); for mascot in mascotNodes.values { mascot.removeAllActions(); mascot.setScale(1); mascot.zRotation = 0 }; arcadePlate.removeAllActions(); arcadePlate.alpha = 0; displayedSubstitutionCount = -1; displayedSelection = -1; arenaMessage.removeAction(forKey:"message"); arenaMessage.text = home.abbreviation + " ARENA"; for section in crowdSections { section.removeAllActions(); section.setScale(1) }; lastPresentation = MatchPresentation(game); previousPositions = game.players.map { $0.position }; audio.stop(); render() }
 }
 
 /// All sounds are bundled, original procedural samples. Ambient session respects silent mode.

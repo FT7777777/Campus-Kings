@@ -395,6 +395,7 @@ public struct Game {
     private var passCooldown = 0.0
     private var offenseTeam: Team = .home
     private let halfLength: Double
+    public let scenario: ArcadeScenario?
     public let homeName: String, awayName: String
     private func teamName(_ team: Team) -> String { team == .home ? homeName : awayName }
     private var rng: UInt64
@@ -413,7 +414,8 @@ public struct Game {
     private var flight: Flight?
     private struct Flight { var start: Vec, end: Vec, elapsed: Double, duration: Double; var kind: Kind }
     private enum Kind { case pass(Int), shot(Int, Int, Bool, ShotFinish), rebound(Team) }
-    public init(seed: UInt64 = 42, halfLength: Double = 120, home: School? = nil, away: School? = nil, homeLineup: [String:String] = [:], awayLineup: [String:String] = [:], lockedPlayer: Int? = nil, difficulty: Difficulty = .standard) {
+    public init(seed: UInt64 = 42, halfLength: Double = 120, home: School? = nil, away: School? = nil, homeLineup: [String:String] = [:], awayLineup: [String:String] = [:], lockedPlayer: Int? = nil, difficulty: Difficulty = .standard, scenario: ArcadeScenario? = nil) {
+        self.scenario = lockedPlayer == nil ? scenario : nil
         self.lockedPlayer = lockedPlayer.flatMap { (0..<5).contains($0) ? $0 : nil }
         homeName = home?.name ?? Team.home.name; awayName = away?.name ?? Team.away.name
         self.rng = seed == 0 ? 42 : seed; self.halfLength = max(1,halfLength); self.gameClock = max(1,halfLength)
@@ -447,6 +449,18 @@ public struct Game {
             }
         }
         restartPossession(.home)
+        if let scenario = self.scenario {
+            half = 2
+            gameClock = scenario.seconds
+            shotClock = min(30,scenario.seconds)
+            homeScore = scenario.homeScore; awayScore = scenario.awayScore
+            if scenario == .lastShot {
+                players[0].position = Vec(655,250)
+                players[5].position = Vec(755,250)
+                ball = players[0].position
+            }
+            status = "Final possession • \(homeName) ball"
+        }
     }
     /// Swap a same-position reserve into a court slot only during a possession reset.
     /// A career-locked match deliberately keeps its original lineup.
@@ -720,6 +734,11 @@ public struct Game {
         for slot in players.indices { playingSeconds[slot] += elapsed }
         for slot in Array(reserves.keys) { if var depth = reserves[slot] { for i in depth.indices { depth[i].player.stamina = min(1,depth[i].player.stamina+elapsed*0.035) }; reserves[slot] = depth } }; stealCooldown = max(0,stealCooldown-dt); passCooldown = max(0,passCooldown-dt); aiTimer += dt
         if gameClock <= 0 && flight == nil {
+            if scenario != nil {
+                screen = nil; finished = true
+                status = homeScore == awayScore ? "Tie • challenge not completed" : homeScore > awayScore ? "\(homeName) wins!" : "\(awayName) wins!"
+                return
+            }
             if half == 1 { half = 2; homeFouls = 0; awayFouls = 0; for i in players.indices { players[i].stamina = min(1,players[i].stamina+0.35) }; gameClock = halfLength; restartPossession(.away); status = "Second half" }
             else if homeScore == awayScore { half += 1; gameClock = min(60,halfLength); restartPossession(half%2 == 0 ? .away : .home); status = "Overtime" }
             else { screen = nil; finished = true; status = homeScore > awayScore ? "\(homeName) wins!" : "\(awayName) wins!" }; return
@@ -892,7 +911,7 @@ extension Game {
 public struct ArcadeScoring: Equatable {
     public private(set) var homeRun = 0, awayRun = 0
     private var lastHome = 0, lastAway = 0
-    public init() {}
+    public init(home:Int = 0,away:Int = 0) { lastHome = home; lastAway = away }
     public mutating func update(home: Int, away: Int, half: Int, seconds: Double) -> String? {
         let h = home-lastHome, a = away-lastAway
         let priorMargin = lastHome-lastAway

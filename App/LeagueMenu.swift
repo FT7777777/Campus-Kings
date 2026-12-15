@@ -432,7 +432,7 @@ private struct ArcadeChallengeMenu: View {
                 GameView(home:home,away:opponent(challenge),settings:settings,halfLength:Double(challenge.halfSeconds),
                     stage:challenge.stage,onBoxFinish:{ h,a,box in
                         finish(challenge,homeScore:h,awayScore:a,box:box)
-                    },challengeObjective:challenge.objective) { active = nil }
+                    },challengeObjective:challenge.objective,scenario:challenge.scenario) { active = nil }
                 .id(challenge.id)
             } else {
                 ScrollView {
@@ -455,7 +455,7 @@ private struct ArcadeChallengeMenu: View {
                                     VStack(alignment:.leading,spacing:5) {
                                         Text(challenge.title).font(.headline)
                                         Text(challenge.objective).font(.subheadline)
-                                        Text("vs \(opponent(challenge).name) • \(challenge.halfSeconds)s halves")
+                                        Text("vs \(opponent(challenge).name) • \(challenge.durationLabel)")
                                             .font(.caption).foregroundStyle(.secondary)
                                     }
                                     Spacer()
