@@ -4,6 +4,10 @@ on:
     branches: [main]
     paths:
       - '.github/workflows/iphone-compile.yml'
+      - 'App/**'
+      - 'Core/**'
+      - 'CampusKings.xcodeproj/**'
+      - 'Package.swift'
   workflow_dispatch:
     inputs:
       runner:

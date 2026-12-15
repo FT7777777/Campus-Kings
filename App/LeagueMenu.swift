@@ -176,10 +176,16 @@ private struct LeagueEditor: View {
     @Binding var settings: ExhibitionSettings
     let onSave: ((League,Data)) -> Void
     let onExit: () -> Void
-    @State private var schoolIndex = 0, playerIndex = 0, tab = 0
-    @State private var conference = "", newConference = "", swapID = ""
+    @State private var schoolIndex = 0
+    @State private var playerIndex = 0
+    @State private var tab = 0
+    @State private var conference = ""
+    @State private var newConference = ""
+    @State private var swapID = ""
     @State private var error: String? = nil
-    @State private var importing = false, exporting = false, resetting = false
+    @State private var importing = false
+    @State private var exporting = false
+    @State private var resetting = false
     @State private var document: LeagueDocument? = nil
     init(league:League, settings:Binding<ExhibitionSettings>,onSave:@escaping ((League,Data))->Void,onExit:@escaping ()->Void) {
         _draft = State(initialValue:league); _settings = settings; self.onSave = onSave; self.onExit = onExit
