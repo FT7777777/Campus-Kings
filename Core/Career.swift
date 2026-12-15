@@ -154,8 +154,19 @@ public struct PlayerCareer: Codable, Equatable {
         let id = schoolID!, updated = League(schools:league.schools.map { $0.id == id ? careerSchool($0) : $0 })
         season = Season(league:updated,user:id,seed:seed &+ UInt64(year)); workouts = 1
     }
+    /// Validate before modifying either the schedule or XP ledger.
+    private static func validStats(_ stats:PlayerBox,teamPoints:Int) -> Bool {
+        guard (0...9999).contains(teamPoints),
+              [stats.points,stats.rebounds,stats.assists,stats.steals,stats.turnovers,stats.fouls,stats.attempts,stats.makes,stats.freeThrowsAttempted,stats.freeThrowsMade].allSatisfy({ (0...9999).contains($0) }),
+              stats.points <= teamPoints, stats.makes <= stats.attempts,
+              stats.freeThrowsMade <= stats.freeThrowsAttempted else { return false }
+        return true
+    }
     @discardableResult public mutating func record(id:String,teamPoints:Int,opponentPoints:Int,stats:PlayerBox) -> Bool {
-        guard !graduated, let g = season?.next, g.id == id, stats.points >= 0, stats.points <= teamPoints, season?.record(id:id,userPoints:teamPoints,opponentPoints:opponentPoints) == true else { return false }
+        guard !graduated, let g = season?.next, g.id == id,
+              Self.validStats(stats,teamPoints:teamPoints),
+              (0...9999).contains(opponentPoints), teamPoints != opponentPoints,
+              season?.record(id:id,userPoints:teamPoints,opponentPoints:opponentPoints) == true else { return false }
         append(g,teamPoints,opponentPoints,stats,false); return true
     }
     private mutating func append(_ game:SeasonGame,_ points:Int,_ opponent:Int,_ stats:PlayerBox,_ simulated:Bool) {
@@ -220,10 +231,8 @@ extension PlayerCareer {
         }
         for r in value.results {
             let stats = r.stats
-            guard (1...value.year).contains(r.year), (0...9999).contains(r.teamPoints), (0...9999).contains(r.opponentPoints),
-                  r.teamPoints != r.opponentPoints, stats.points <= r.teamPoints,
-                  [stats.points,stats.rebounds,stats.assists,stats.steals,stats.turnovers,stats.fouls,stats.attempts,stats.makes,stats.freeThrowsAttempted,stats.freeThrowsMade].allSatisfy({ (0...9999).contains($0) }),
-                  stats.makes <= stats.attempts, stats.freeThrowsMade <= stats.freeThrowsAttempted else { throw SaveValidationError.invalid }
+            guard (1...value.year).contains(r.year), (0...9999).contains(r.opponentPoints),
+                  r.teamPoints != r.opponentPoints, Self.validStats(stats,teamPoints:r.teamPoints) else { throw SaveValidationError.invalid }
         }
         return value
     }

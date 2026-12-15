@@ -54,4 +54,32 @@ final class ReleaseTests: XCTestCase {
         for _ in 0..<4 { while career.season?.phase != .complete { career.advanceRound() }; XCTAssertTrue(career.advanceYear()); XCTAssertEqual(try PlayerCareer.loadSave(JSONEncoder().encode(career)),career) }
         XCTAssertThrowsError(try PlayerCareer.loadSave(altered(career) { $0["year"] = 7 }))
     }
+
+    func testCareerRejectsInvalidStatsWithoutMutatingScheduleOrXP() throws {
+        let league = League.generate()
+        var career = PlayerCareer(name:"Guard",position:.pg,height:74,focus:.shooting)
+        XCTAssertTrue(career.commit(to:try XCTUnwrap(career.offers(in:league).first?.id),in:league))
+        let game = try XCTUnwrap(career.season?.next)
+        let original = career
+        var invalid = PlayerBox(); invalid.assists = Int.max
+        XCTAssertFalse(career.record(id:game.id,teamPoints:70,opponentPoints:60,stats:invalid))
+        invalid = PlayerBox(); invalid.rebounds = -1
+        XCTAssertFalse(career.record(id:game.id,teamPoints:70,opponentPoints:60,stats:invalid))
+        invalid = PlayerBox(); invalid.makes = 5; invalid.attempts = 4
+        XCTAssertFalse(career.record(id:game.id,teamPoints:70,opponentPoints:60,stats:invalid))
+        invalid = PlayerBox(); invalid.freeThrowsMade = 2; invalid.freeThrowsAttempted = 1
+        XCTAssertFalse(career.record(id:game.id,teamPoints:70,opponentPoints:60,stats:invalid))
+        XCTAssertEqual(career,original)
+        var valid = PlayerBox(); valid.points = 12; valid.makes = 6; valid.attempts = 9
+        XCTAssertTrue(career.record(id:game.id,teamPoints:70,opponentPoints:60,stats:valid))
+        XCTAssertEqual(career.experience,22)
+        XCTAssertEqual(career,try PlayerCareer.loadSave(JSONEncoder().encode(career)))
+    }
+    func testCareerRejectsInvalidSpentExperienceAndAcceptsLegacySave() throws {
+        let career = PlayerCareer(name:"Guard",position:.pg,height:74,focus:.shooting)
+        XCTAssertThrowsError(try PlayerCareer.loadSave(altered(career) { $0["spentExperience"] = 1 }))
+        XCTAssertThrowsError(try PlayerCareer.loadSave(altered(career) { $0["spentExperience"] = -1 }))
+        let legacy = try altered(career) { $0.removeValue(forKey:"spentExperience") }
+        XCTAssertEqual(try PlayerCareer.loadSave(legacy),career)
+    }
 }

@@ -18,6 +18,7 @@ struct CareerMenu: View {
     @State private var showReset = false
     @State private var unreadableSave = false
     @State private var saveError = false
+    @State private var resultError = false
     private func matchSettings(_ career: PlayerCareer) -> ExhibitionSettings {
         career.matchSettings(inheriting:gameSettings)
     }
@@ -26,7 +27,9 @@ struct CareerMenu: View {
             if let game = activeGame, let c = career, let season = c.season, let school = c.school,
                let opponent = season.league.school(game.home == school.id ? game.away : game.home) {
                 GameView(home:school,away:opponent,settings:matchSettings(c),halfLength:120,stage:game.stage(expanded:season.isExpanded),lockedPlayer:Position.allCases.firstIndex(of:c.position),onCareerFinish:{ h,a,box in
-                    change { _ = $0.record(id:game.id,teamPoints:h,opponentPoints:a,stats:box) }
+                    guard var updated = career else { return }
+                    if updated.record(id:game.id,teamPoints:h,opponentPoints:a,stats:box) { store(updated) }
+                    else { resultError = true }
                 },onExit:{ activeGame = nil })
                 .id(game.id)
             } else {
@@ -47,6 +50,9 @@ struct CareerMenu: View {
         }.background(Color(red:0.045,green:0.065,blue:0.10)).preferredColorScheme(.dark)
         .onAppear { if career == nil && !saved.isEmpty { do { career = try PlayerCareer.loadSave(saved); unreadableSave = false } catch { unreadableSave = true; saveError = true } } }
         .alert("Career save error",isPresented:$saveError) { Button("OK",role:.cancel) {} } message: { Text("The existing saved data was not overwritten.") }
+        .alert("Career result not recorded",isPresented:$resultError) { Button("OK",role:.cancel) {} } message: {
+            Text("The final result could not be accepted. Your previous career save remains unchanged. Return to the hub to replay the match.")
+        }
         .confirmationDialog("Delete this career and start over?",isPresented:$showReset,titleVisibility:.visible) {
             Button("Delete career",role:.destructive) { career = nil; saved = Data(); unreadableSave = false }
         }
