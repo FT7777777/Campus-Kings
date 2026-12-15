@@ -656,17 +656,44 @@ public struct Game {
             selected = choices.min { $0.position.distance(players[p].position) < $1.position.distance(players[p].position) }?.id ?? selected
         } else { selected = (selected+1)%5 }
     }
-    public mutating func pass(aim:Vec? = nil) {
-        guard !finished, !timeoutActive, freeThrowShooter == nil, shotMeter == nil, let p = possession, players[p].team == .home, flight == nil else { return }
-        if let lockedPlayer, p != lockedPlayer { startPass(p,lockedPlayer); return }
-        let candidates = players.filter { $0.team == .home && $0.id != p }
+    /// Preview and execution use the same target selection.
+    /// A tap favors open passing lanes; directional swipes prioritize aim.
+    public func passTarget(aim:Vec? = nil) -> Int? {
+        guard canPass, let p = possession else { return nil }
+        if let lockedPlayer, p != lockedPlayer { return lockedPlayer }
+        let origin = players[p].position
         let requested = aim ?? input
-        let direction = requested.x.isFinite && requested.y.isFinite && requested.length > 0.15 ? requested.unit : (Team.home.hoop-players[p].position).unit
-        let target = candidates.max { a,b in
-            let av = (a.position-players[p].position).unit, bv = (b.position-players[p].position).unit
-            return av.x*direction.x+av.y*direction.y < bv.x*direction.x+bv.y*direction.y
-        }!
-        startPass(p,target.id)
+        let directed = requested.x.isFinite && requested.y.isFinite && requested.length > 0.15
+        let direction = directed ? requested.unit : (Team.home.hoop-origin).unit
+        let candidates = players.filter { $0.team == .home && $0.id != p }
+        let opponents = players.filter { $0.team == .away }
+        func score(_ receiver:Player) -> Double {
+            let delta = receiver.position-origin
+            let distance = delta.length
+            let dot = delta.unit.x*direction.x+delta.unit.y*direction.y
+            let openness = min(1,(opponents.map { $0.position.distance(receiver.position) }.min() ?? 100)/100)
+            let lane = opponents.map { defender -> Double in
+                let offset = defender.position-origin
+                let fraction = min(1,max(0,(offset.x*delta.x+offset.y*delta.y)/max(1,distance*distance)))
+                return defender.position.distance(origin+delta*fraction)
+            }.min() ?? 100
+            let safety = min(1,lane/60)
+            return dot*(directed ? 3.0 : 0.7)+openness*(directed ? 0.20 : 0.9)+safety*(directed ? 0.18 : 0.8)-distance/1400
+        }
+        return candidates.max { a,b in
+            let lhs = score(a), rhs = score(b)
+            return lhs == rhs ? a.id > b.id : lhs < rhs
+        }?.id
+    }
+    public mutating func pass(aim:Vec? = nil) {
+        guard let p = possession, let target = passTarget(aim:aim) else { return }
+        startPass(p,target)
+    }
+    public var shotOpenness: String {
+        guard canShoot, let p = possession else { return "" }
+        if isHomeFreeThrow { return "FREE THROW" }
+        let contest = pressure(p)
+        return contest < 0.25 ? "OPEN" : contest < 0.55 ? "LIGHT PRESSURE" : "CONTESTED"
     }
     private mutating func startPass(_ from:Int,_ to:Int) {
         crossoverTime = 0; spinning = false; lobReceiver = nil; clearFake()

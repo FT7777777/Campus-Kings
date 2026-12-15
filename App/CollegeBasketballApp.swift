@@ -67,6 +67,8 @@ struct HUD: Equatable {
     var heat = 0
     var buzzerTeam: Team? = nil
     var achievement = MatchAchievementSnapshot()
+    var stealReady = false
+    var shotOpenness = ""
     var clock: String { String(format: "%d:%02d",seconds/60,seconds%60) }
     var period: String { half <= 2 ? "H\(half)" : "OT\(half-2)" }
 }
@@ -85,6 +87,8 @@ struct GameView: View {
     @State private var stick = CGSize.zero
     @GestureState private var thumbDragging = false
     @GestureState private var guardHeld = false
+    @GestureState private var passHeld = false
+    @GestureState private var shotHeld = false
     @State private var shooting = false
     @State private var shotCancel = false
     @State private var passAim = CGSize.zero
@@ -248,6 +252,9 @@ struct GameView: View {
                 Text(model.hud.status).font(.caption2.bold()).lineLimit(1)
                 Spacer(minLength:0)
                 Text("ENERGY \(model.hud.stamina)%").font(.system(size:10,weight:.bold,design:.monospaced))
+                if !model.hud.shotOpenness.isEmpty {
+                    Text(model.hud.shotOpenness).font(.system(size:9,weight:.heavy)).foregroundStyle(model.hud.shotOpenness == "OPEN" ? Color.green : model.hud.shotOpenness == "CONTESTED" ? Color.red : Color.yellow)
+                }
                 if model.hud.heat > 0 {
                     Image(systemName:"flame.fill").foregroundStyle(.orange)
                 }
@@ -306,7 +313,7 @@ struct GameView: View {
                     phoneAux("LOB",icon:"arrow.up.right",enabled:lockedPlayer == nil && model.hud.canAlleyOop) { model.court.alleyOop() }
                 } else {
                     action("SWITCH",color:.blue,enabled:model.hud.canDefend && lockedPlayer == nil) { model.court.switchPlayer() }
-                    action(model.court.stealReady ? "STEAL!" : "STEAL",color:model.court.stealReady ? .green : .orange,enabled:model.hud.canDefend && model.court.stealReady) { model.court.defend() }
+                    action(model.hud.stealReady ? "STEAL!" : "STEAL",color:model.hud.stealReady ? .green : .orange,enabled:model.hud.canDefend && model.hud.stealReady) { model.court.defend() }
                     Color.clear.frame(width:44,height:44).allowsHitTesting(false)
                 }
             }
@@ -379,14 +386,21 @@ struct GameView: View {
         }.frame(width:64,height:44)
             .background(controlSurface(Color.blue,enabled:enabled)).shadow(color:.black.opacity(0.65),radius:1,x:0,y:1)
             .contentShape(Rectangle())
-            .gesture(DragGesture(minimumDistance:0).onChanged { value in
-                if enabled { passAim = value.translation }
+            .gesture(DragGesture(minimumDistance:0).updating($passHeld) { _, active, _ in active = true }.onChanged { value in
+                if enabled {
+                    passAim = value.translation
+                    let dx = Double(value.translation.width), dy = Double(-value.translation.height)
+                    model.court.previewPass(hypot(dx,dy) > 12 ? Vec(dx,dy).unit : nil)
+                }
             }.onEnded { value in
                 passAim = .zero
+                model.court.clearPassPreview()
                 guard enabled else { return }
                 let dx = Double(value.translation.width), dy = Double(-value.translation.height)
                 model.court.pass(aim:hypot(dx,dy) > 12 ? Vec(dx,dy).unit : nil)
             })
+            .onChange(of:passHeld) { _, held in if !held { passAim = .zero; model.court.clearPassPreview() } }
+            .onDisappear { model.court.clearPassPreview() }
             .accessibilityLabel(model.hud.requestPass ? "Call for ball" : "Tap to pass, or swipe toward teammate")
             .accessibilityAddTraits(.isButton)
             .accessibilityAction { if enabled { model.court.pass() } }
@@ -435,7 +449,7 @@ struct GameView: View {
             .background(controlSurface(Color.orange,enabled:model.hud.canShoot)).shadow(color:.black.opacity(0.65),radius:1,x:0,y:1)
             .foregroundStyle(model.hud.canShoot ? Color.white : Color.gray)
             .contentShape(Rectangle())
-            .gesture(DragGesture(minimumDistance:0).onChanged { value in
+            .gesture(DragGesture(minimumDistance:0).updating($shotHeld) { _, active, _ in active = true }.onChanged { value in
                 guard model.hud.canShoot, !model.hud.paused, !model.hud.finished else { return }
                 if !shooting { shooting = true; shotCancel = false; model.court.beginShot() }
                 shotCancel = phone && value.translation.height > 32
@@ -447,6 +461,8 @@ struct GameView: View {
                 }
                 shotCancel = false
             })
+            .onChange(of:shotHeld) { _, held in if !held && shooting { shooting = false; shotCancel = false; model.court.cancelShotInput() } }
+            .onDisappear { if shooting { shooting = false; shotCancel = false; model.court.cancelShotInput() } }
             .accessibilityLabel(phone ? "Tap to shoot, hold for timing, swipe down to cancel" : "Tap to fake, hold and release to shoot")
             .accessibilityAddTraits(.isButton)
             .accessibilityAction { model.court.shoot() }

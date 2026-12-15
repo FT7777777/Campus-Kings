@@ -6,6 +6,30 @@ final class GameTests: XCTestCase {
         let start = game.players[0].position; game.input = Vec(1,0); for _ in 0..<20 {game.step(0.05)}
         XCTAssertGreaterThan(game.players[0].position.x,start.x); XCTAssertLessThan(game.gameClock,120)
     }
+    func testPassPreviewMatchesExecutionAndRespectsShotMeter() {
+        var game = Game()
+        let target = game.passTarget()
+        XCTAssertNotNil(target)
+        XCTAssertNotEqual(target,game.possession)
+        XCTAssertEqual(game.passTarget(aim:Vec(.nan,0)),target)
+        game.beginShot()
+        XCTAssertNil(game.passTarget())
+        game.cancelShot()
+        XCTAssertEqual(game.passTarget(),target)
+        game.pass()
+        XCTAssertNil(game.possession)
+        XCTAssertNil(game.passTarget())
+        for _ in 0..<25 { game.step(0.05) }
+        if let holder = game.possession, game.players[holder].team == .home { XCTAssertEqual(holder,target) }
+    }
+    func testShotOpennessFeedback() {
+        var game = Game()
+        XCTAssertTrue(["OPEN","LIGHT PRESSURE","CONTESTED"].contains(game.shotOpenness))
+        game.pass()
+        XCTAssertTrue(game.shotOpenness.isEmpty)
+        game.registerFoul(defender:5,shooter:0,shots:2)
+        XCTAssertEqual(game.shotOpenness,"FREE THROW")
+    }
     func testPassTransfersControl() {
         var game = Game(); game.pass(); XCTAssertNil(game.possession)
         for _ in 0..<25 {game.step(0.05)}

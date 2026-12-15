@@ -51,6 +51,10 @@ final class CourtScene: SKScene {
     private let possessionHalo = SKShapeNode(circleOfRadius:25)
     private let selectedNameShadow = SKLabelNode(fontNamed:"AvenirNext-Bold")
     private let selectionPointer = SKShapeNode()
+    private let passTargetRing = SKShapeNode(circleOfRadius:27)
+    private let passTargetLine = SKShapeNode()
+    private var previewingPass = false
+    private var previewPassAim: Vec?
     var careerStats: PlayerBox { lockedPlayer.map { game.playerStats[$0] } ?? PlayerBox() }
     private let homeLineup: [String:String], awayLineup: [String:String]
     init(size: CGSize, home: School, away: School, homeLineup: [String:String], awayLineup: [String:String], halfLength: Double = 120, lockedPlayer: Int? = nil, difficulty: Difficulty = .standard, courtStyle: CourtStyle = .classic, settings: ExhibitionSettings = ExhibitionSettings(), stage: MatchStage = .exhibition, visitorVenue: Bool = false, scenario: ArcadeScenario? = nil) {
@@ -200,6 +204,10 @@ final class CourtScene: SKScene {
         let pointer = CGMutablePath(); pointer.move(to:CGPoint(x:-7,y:5)); pointer.addLine(to:CGPoint(x:7,y:5)); pointer.addLine(to:CGPoint(x:0,y:-5)); pointer.closeSubpath()
         selectionPointer.path = pointer; selectionPointer.fillColor = .yellow; selectionPointer.strokeColor = .black
         selectionPointer.lineWidth = 1.2; selectionPointer.zPosition = 9.2; addChild(selectionPointer)
+        passTargetRing.strokeColor = .cyan; passTargetRing.fillColor = .cyan.withAlphaComponent(0.12); passTargetRing.lineWidth = 3
+        passTargetRing.zPosition = 4.2; passTargetRing.isHidden = true; addChild(passTargetRing)
+        passTargetLine.strokeColor = .cyan.withAlphaComponent(0.65); passTargetLine.lineWidth = 2
+        passTargetLine.zPosition = 2.9; passTargetLine.isHidden = true; addChild(passTargetLine)
         ballShadow.fillColor = .black.withAlphaComponent(0.35); ballShadow.strokeColor = .clear; ballShadow.zPosition = 3; addChild(ballShadow)
         let seams = CGMutablePath(); seams.move(to:CGPoint(x:-6,y:0)); seams.addLine(to:CGPoint(x:6,y:0)); seams.move(to:CGPoint(x:0,y:-6)); seams.addQuadCurve(to:CGPoint(x:0,y:6),control:CGPoint(x:5,y:0))
         let seamNode = SKShapeNode(path:seams); seamNode.strokeColor = ballReward == .midnightBall ? .white : .black; seamNode.lineWidth = 1; seamNode.zPosition = 1; ballNode.addChild(seamNode)
@@ -857,6 +865,12 @@ final class CourtScene: SKScene {
             possessionHalo.strokeColor = holder.team == .home ? .cyan : .white
             possessionHalo.isHidden = false
         } else { possessionHalo.isHidden = true }
+        if previewingPass && !pausedMatch && !game.finished, let from = game.possession, let to = game.passTarget(aim:previewPassAim) {
+            let origin = game.players[from].position, target = game.players[to].position
+            passTargetRing.position = CGPoint(x:target.x,y:target.y); passTargetRing.isHidden = false
+            let line = CGMutablePath(); line.move(to:CGPoint(x:origin.x,y:origin.y)); line.addLine(to:CGPoint(x:target.x,y:target.y))
+            passTargetLine.path = line; passTargetLine.isHidden = false
+        } else { passTargetRing.isHidden = true; passTargetLine.isHidden = true }
         ballShadow.position = CGPoint(x:game.ball.x,y:game.ball.y)
         let height = reducedMotion ? 0 : game.ballHeight
         let bounce = game.possession != nil && !reducedMotion && !pausedMatch ? abs(sin(motionPhase*0.7))*5 : 0
@@ -873,11 +887,16 @@ final class CourtScene: SKScene {
         lastPresentation = presentation
         if game.finished { audio.stopCrowd() }
         let offense = game.possession.map { game.players[$0].team == .home } ?? lastHUD.offense
-        let hud = HUD(home:game.homeScore,away:game.awayScore,half:game.half,seconds:Int(ceil(game.gameClock)),shot:Int(ceil(game.shotClock)),makes:game.makes,attempts:game.attempts,turnovers:game.turnovers,status:game.status + (p.name.isEmpty ? "" : " • " + p.name),offense:offense,finished:game.finished,paused:pausedMatch, stamina:Int(p.stamina*100),homeFouls:game.homeFouls,awayFouls:game.awayFouls,freeThrows:game.freeThrowsRemaining,ftMade:game.freeThrowsMade,ftAttempts:game.freeThrowsAttempted,steals:game.steals,meter:game.shotMeter,feedback:game.lastShotFeedback,canShoot:game.canShoot,canPass:game.canPass,canDefend:game.freeThrowsRemaining == 0 && game.possession.map {game.players[$0].team == .away} == true, careerStats:careerStats, requestPass:game.isPlayerLocked && game.possession != game.selected, canCallScreen:game.canCallScreen, canRollPass:game.canRollPass, screenPhase:game.screenPhase, homeTimeouts:game.homeTimeoutsRemaining, timeoutActive:game.timeoutActive, canCallTimeout:game.canCallTimeout, broadcastBreak:broadcastBreak,canCrossover:game.canCrossover,closeRangeShot:game.closeRangeShot,canAlleyOop:game.canAlleyOop,prefersSpin:game.prefersSpin,heat:game.selectedHeat.streak,buzzerTeam:game.lastBuzzerPeriod == game.half ? game.lastBuzzerTeam : nil,achievement:game.achievementSnapshot)
+        let hud = HUD(home:game.homeScore,away:game.awayScore,half:game.half,seconds:Int(ceil(game.gameClock)),shot:Int(ceil(game.shotClock)),makes:game.makes,attempts:game.attempts,turnovers:game.turnovers,status:game.status + (p.name.isEmpty ? "" : " • " + p.name),offense:offense,finished:game.finished,paused:pausedMatch, stamina:Int(p.stamina*100),homeFouls:game.homeFouls,awayFouls:game.awayFouls,freeThrows:game.freeThrowsRemaining,ftMade:game.freeThrowsMade,ftAttempts:game.freeThrowsAttempted,steals:game.steals,meter:game.shotMeter,feedback:game.lastShotFeedback,canShoot:game.canShoot,canPass:game.canPass,canDefend:game.freeThrowsRemaining == 0 && game.possession.map {game.players[$0].team == .away} == true, careerStats:careerStats, requestPass:game.isPlayerLocked && game.possession != game.selected, canCallScreen:game.canCallScreen, canRollPass:game.canRollPass, screenPhase:game.screenPhase, homeTimeouts:game.homeTimeoutsRemaining, timeoutActive:game.timeoutActive, canCallTimeout:game.canCallTimeout, broadcastBreak:broadcastBreak,canCrossover:game.canCrossover,closeRangeShot:game.closeRangeShot,canAlleyOop:game.canAlleyOop,prefersSpin:game.prefersSpin,heat:game.selectedHeat.streak,buzzerTeam:game.lastBuzzerPeriod == game.half ? game.lastBuzzerTeam : nil,achievement:game.achievementSnapshot,stealReady:game.canSteal,shotOpenness:game.shotOpenness)
         if hud != lastHUD { lastHUD = hud; onHUD?(hud) }
     }
     func setInput(_ value:Vec) { if !pausedMatch && !game.finished {game.input = CourtOrientation.worldInput(value,portrait:portraitCourt)} }
-    func pass(aim:Vec? = nil) { if !pausedMatch {game.pass(aim:aim.map { CourtOrientation.worldInput($0,portrait:portraitCourt) }); render()} }
+    func previewPass(_ aim:Vec? = nil) {
+        previewingPass = !pausedMatch && game.canPass
+        previewPassAim = aim.map { CourtOrientation.worldInput($0,portrait:portraitCourt) }
+    }
+    func clearPassPreview() { previewingPass = false; previewPassAim = nil; passTargetRing.isHidden = true; passTargetLine.isHidden = true }
+    func pass(aim:Vec? = nil) { clearPassPreview(); if !pausedMatch {game.pass(aim:aim.map { CourtOrientation.worldInput($0,portrait:portraitCourt) }); render()} }
     func callScreen() { if !pausedMatch { _ = game.callScreen(); render() } }
     func passToRoller() { if !pausedMatch { _ = game.passToRoller(); render() } }
     func alleyOop() { if !pausedMatch { _ = game.alleyOop(); render() } }
