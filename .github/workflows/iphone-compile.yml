@@ -26,9 +26,9 @@ permissions:
 
 jobs:
   compile-iphone:
-    # Separate from the main validation concurrency group. Do not evict a queued
-    # Apple Silicon job; this checks the same game source using the Intel pool.
-    runs-on: ${{ inputs.runner || 'macos-15-intel' }}
+    # Try the alternate Intel image after repeated macOS 15 runner cancellations.
+    # Manual dispatch still permits selecting macOS 15 Intel or Apple Silicon.
+    runs-on: ${{ inputs.runner || 'macos-26-intel' }}
     timeout-minutes: 45
     permissions:
       contents: write
