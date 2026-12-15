@@ -8,10 +8,25 @@ import SpriteKit
 
 final class MatchController: ObservableObject {
     @Published var hud = HUD()
+    @Published var achievementNotice: String? = nil
+    private var achievementBook = (try? JSONDecoder().decode(GameplayAchievementBook.self,from:UserDefaults.standard.data(forKey:"gameplay.achievements.v1") ?? Data())) ?? GameplayAchievementBook()
     let court: CourtScene
     let home: School, away: School
     let leftHanded: Bool
-    init(home: School, away: School, settings: ExhibitionSettings, halfLength: Double = 120, lockedPlayer: Int? = nil, stage: MatchStage = .exhibition, scenario: ArcadeScenario? = nil) { self.home = home; self.away = away; leftHanded = settings.leftHanded ?? false; court = CourtScene(size: CGSize(width: 940,height: 500), home: home, away: away, homeLineup: settings.depthCharts[home.id] ?? [:], awayLineup: settings.depthCharts[away.id] ?? [:], halfLength: halfLength, lockedPlayer:lockedPlayer, difficulty:settings.difficulty ?? .standard, courtStyle:settings.courtStyle ?? .classic, settings:settings, stage:stage, scenario:scenario); hud.seconds = Int(scenario?.seconds ?? halfLength); if let scenario { hud.home = scenario.homeScore; hud.away = scenario.awayScore; hud.half = 2; hud.shot = min(30,Int(scenario.seconds)) }; hud.status = "\(home.name) ball"; court.scaleMode = .aspectFit; court.onHUD = { [weak self] value in self?.hud = value } }
+    init(home: School, away: School, settings: ExhibitionSettings, halfLength: Double = 120, lockedPlayer: Int? = nil, stage: MatchStage = .exhibition, scenario: ArcadeScenario? = nil) { self.home = home; self.away = away; leftHanded = settings.leftHanded ?? false; court = CourtScene(size: CGSize(width: 940,height: 500), home: home, away: away, homeLineup: settings.depthCharts[home.id] ?? [:], awayLineup: settings.depthCharts[away.id] ?? [:], halfLength: halfLength, lockedPlayer:lockedPlayer, difficulty:settings.difficulty ?? .standard, courtStyle:settings.courtStyle ?? .classic, settings:settings, stage:stage, scenario:scenario); hud.seconds = Int(scenario?.seconds ?? halfLength); if let scenario { hud.home = scenario.homeScore; hud.away = scenario.awayScore; hud.half = 2; hud.shot = min(30,Int(scenario.seconds)) }; hud.status = "\(home.name) ball"; court.scaleMode = .aspectFit; court.onHUD = { [weak self] value in self?.receive(value) } }
+    private func receive(_ value: HUD) {
+        if value.achievement != hud.achievement {
+            let old = achievementBook
+            let notices = achievementBook.observe(value.achievement)
+            if achievementBook != old, let data = try? JSONEncoder().encode(achievementBook) {
+                UserDefaults.standard.set(data,forKey:"gameplay.achievements.v1")
+            }
+            if let first = notices.first {
+                achievementNotice = first + (notices.count > 1 ? " +\(notices.count-1) more" : "")
+            }
+        }
+        hud = value
+    }
     func reset() { court.resetMatch() }
 }
 struct HUD: Equatable {
@@ -32,6 +47,7 @@ struct HUD: Equatable {
     var prefersSpin = false
     var heat = 0
     var buzzerTeam: Team? = nil
+    var achievement = MatchAchievementSnapshot()
     var clock: String { String(format: "%d:%02d",seconds/60,seconds%60) }
     var period: String { half <= 2 ? "H\(half)" : "OT\(half-2)" }
 }
@@ -117,7 +133,15 @@ struct GameView: View {
                         }.padding(compact ? 8 : 16).frame(maxWidth:480)
                         }.frame(maxWidth:500).background(.black.opacity(0.92),in:RoundedRectangle(cornerRadius:12)).padding(4)
                     }
-                }.clipShape(RoundedRectangle(cornerRadius:8)).padding(.horizontal,8)
+                }.clipShape(RoundedRectangle(cornerRadius:8))
+                    .overlay(alignment:.top) {
+                        if let notice = model.achievementNotice {
+                            Label(notice,systemImage:"trophy.fill").font(.caption.bold())
+                                .foregroundStyle(.yellow).padding(9)
+                                .background(.black.opacity(0.90),in:RoundedRectangle(cornerRadius:10))
+                                .padding(6).allowsHitTesting(false)
+                        }
+                    }.padding(.horizontal,8)
                 HStack(spacing: 10) {
                     if !model.leftHanded { joystick(size:compact ? 76 : 106); sprintControl } else { actionControls }
                     VStack(alignment:.leading,spacing:4) {
@@ -150,6 +174,11 @@ struct GameView: View {
                 canManage:lockedPlayer == nil && !model.hud.finished)
         }
         .sheet(isPresented:$showingPlaybook) { MatchPlaybookView(court:model.court) }
+        .task(id:model.achievementNotice) {
+            guard model.achievementNotice != nil else { return }
+            try? await Task.sleep(nanoseconds:3_000_000_000)
+            if !Task.isCancelled { model.achievementNotice = nil }
+        }
         .onDisappear { model.court.stopAudio() }
         .onChange(of:model.hud.paused) { _, paused in if paused { stick = .zero; shooting = false; sprinting = false } }
         .onChange(of:model.hud.finished) { _, finished in if finished { onFinish?(model.hud.home,model.hud.away); onBoxFinish?(model.hud.home,model.hud.away,RecordedGameBox(home:model.court.boxScore(for:.home),away:model.court.boxScore(for:.away))); onCareerFinish?(model.hud.home,model.hud.away,model.court.careerStats) } }

@@ -229,7 +229,17 @@ public struct Game {
         }.first
     }
     public func teamTotals(for team:Team) -> PlayerBox {
-        boxScore(for:team).reduce(into:PlayerBox()) { $0.add($1.stats) }
+        var total = PlayerBox()
+        for slot in players.indices where players[slot].team == team {
+            total.add(playerStats[slot])
+            for reserve in reserves[slot] ?? [] { total.add(reserve.stats) }
+        }
+        return total
+    }
+    public var achievementSnapshot: MatchAchievementSnapshot {
+        MatchAchievementSnapshot(stats:teamTotals(for:.home),dunks:homeDunks,lobs:homeAlleyOops,
+            heat:shootingHeat.map(\.streak).max() ?? 0,buzzers:homeBuzzerBeaters,
+            victory:finished && homeScore > awayScore)
     }
     public func benchPoints(for team:Team) -> Int {
         boxScore(for:team).filter { !$0.started }.reduce(0) { $0 + $1.stats.points }
@@ -373,6 +383,7 @@ public struct Game {
     private var shootingHeat = Array(repeating: ShootingHeat(), count: 10)
     public var selectedHeat: ShootingHeat { shootingHeat[selected] }
     public private(set) var buzzerBeaters = 0
+    public private(set) var homeBuzzerBeaters = 0
     public private(set) var lastBuzzerTeam: Team? = nil
     public private(set) var lastBuzzerPeriod: Int? = nil
     public var dunkingPlayer: Int? {
@@ -838,7 +849,7 @@ public struct Game {
                     if team == .home { shootingHeat[shooter].record(made:made) }
                     if made {
                         if gameClock <= 0 {
-                            buzzerBeaters += 1; lastBuzzerTeam = team; lastBuzzerPeriod = half
+                            buzzerBeaters += 1; if team == .home { homeBuzzerBeaters += 1 }; lastBuzzerTeam = team; lastBuzzerPeriod = half
                         }
                         playerStats[shooter].points += points; playerStats[shooter].makes += 1
                         if assistTime > 0, assistReceiver == shooter, let passer = lastPasser, passer != shooter { playerStats[passer].assists += 1 }
@@ -949,5 +960,111 @@ public struct ShootingHeat: Equatable {
         guard onFire, timing.isFinite, contest.isFinite,
               timing >= 0.65, contest >= 0, contest < 0.6 else { return 0 }
         return 0.08 * (1-contest/0.6)
+    }
+}
+
+
+/// Achievements track best actual single-match performances, not scenario starting scores.
+public struct MatchAchievementSnapshot: Equatable {
+    public var stats = PlayerBox()
+    public var dunks = 0, lobs = 0, heat = 0, buzzers = 0
+    public var victory = false
+    public init(stats:PlayerBox = PlayerBox(),dunks:Int = 0,lobs:Int = 0,heat:Int = 0,buzzers:Int = 0,victory:Bool = false) {
+        self.stats = stats; self.dunks = dunks; self.lobs = lobs; self.heat = heat; self.buzzers = buzzers; self.victory = victory
+    }
+}
+public enum GameplayAchievement: String, CaseIterable, Identifiable {
+    case firstBucket, scoringTen, scoringTwenty, scoringFifty, firstThree, threeThrees, fiveThrees
+    case firstDunk, threeDunks, firstLob, twoLobs, firstAssist, fiveAssists, tenAssists
+    case firstRebound, fiveRebounds, tenRebounds, firstSteal, threeSteals, fiveSteals
+    case onFire, buzzer, firstWin
+    public var id: String { rawValue }
+    public var title: String {
+        switch self {
+        case .firstBucket: return "First Bucket"
+        case .scoringTen: return "Double Digits"
+        case .scoringTwenty: return "Twenty Piece"
+        case .scoringFifty: return "Half a Hundred"
+        case .firstThree: return "Downtown"
+        case .threeThrees: return "Rainmaker"
+        case .fiveThrees: return "Beyond the Arc"
+        case .firstDunk: return "Above the Rim"
+        case .threeDunks: return "Rim Wrecker"
+        case .firstLob: return "Air Mail"
+        case .twoLobs: return "Flight School"
+        case .firstAssist: return "Sharing Is Caring"
+        case .fiveAssists: return "Floor General"
+        case .tenAssists: return "Assist Artist"
+        case .firstRebound: return "Board Meeting"
+        case .fiveRebounds: return "Glass Cleaner"
+        case .tenRebounds: return "Own the Glass"
+        case .firstSteal: return "Pickpocket"
+        case .threeSteals: return "Lockdown"
+        case .fiveSteals: return "No Entry"
+        case .onFire: return "Heating Up"
+        case .buzzer: return "Ice Cold"
+        case .firstWin: return "First Crown"
+        }
+    }
+    public var target: Int {
+        switch self {
+        case .scoringTen,.tenAssists,.tenRebounds: return 10
+        case .scoringTwenty: return 20
+        case .scoringFifty: return 50
+        case .threeThrees,.threeDunks,.threeSteals,.onFire: return 3
+        case .fiveThrees,.fiveAssists,.fiveRebounds,.fiveSteals: return 5
+        case .twoLobs: return 2
+        default: return 1
+        }
+    }
+    public var metric: String {
+        switch self {
+        case .firstBucket: return "Field goals"
+        case .scoringTen,.scoringTwenty,.scoringFifty: return "Points"
+        case .firstThree,.threeThrees,.fiveThrees: return "Three-pointers"
+        case .firstDunk,.threeDunks: return "Dunks"
+        case .firstLob,.twoLobs: return "Alley-oops"
+        case .firstAssist,.fiveAssists,.tenAssists: return "Assists"
+        case .firstRebound,.fiveRebounds,.tenRebounds: return "Rebounds"
+        case .firstSteal,.threeSteals,.fiveSteals: return "Steals"
+        case .onFire: return "Consecutive made shots"
+        case .buzzer: return "Buzzer beaters"
+        case .firstWin: return "Match victory"
+        }
+    }
+    public func value(_ s:MatchAchievementSnapshot) -> Int {
+        switch self {
+        case .firstBucket: return s.stats.makes
+        case .scoringTen,.scoringTwenty,.scoringFifty: return s.stats.points
+        case .firstThree,.threeThrees,.fiveThrees: return max(0,s.stats.points-2*s.stats.makes-s.stats.freeThrowsMade)
+        case .firstDunk,.threeDunks: return s.dunks
+        case .firstLob,.twoLobs: return s.lobs
+        case .firstAssist,.fiveAssists,.tenAssists: return s.stats.assists
+        case .firstRebound,.fiveRebounds,.tenRebounds: return s.stats.rebounds
+        case .firstSteal,.threeSteals,.fiveSteals: return s.stats.steals
+        case .onFire: return s.heat
+        case .buzzer: return s.buzzers
+        case .firstWin: return s.victory ? 1 : 0
+        }
+    }
+}
+public struct GameplayAchievementBook: Codable, Equatable {
+    public private(set) var best: [String:Int] = [:]
+    public init() {}
+    public func progress(_ a:GameplayAchievement) -> Int { min(a.target,max(0,best[a.id] ?? 0)) }
+    public var unlockedCount: Int { GameplayAchievement.allCases.filter { progress($0) >= $0.target }.count }
+    /// Return only newly reached milestones or first half-way progress; no repeats across matches.
+    @discardableResult public mutating func observe(_ snapshot:MatchAchievementSnapshot) -> [String] {
+        var unlocks:[String] = [], progressMessages:[String] = []
+        for a in GameplayAchievement.allCases {
+            let old = progress(a), next = min(a.target,max(old,a.value(snapshot)))
+            guard next > old else { continue }
+            best[a.id] = next
+            if next == a.target { unlocks.append(a.title) }
+            else if a.target >= 3 && old < (a.target+1)/2 && next >= (a.target+1)/2 {
+                progressMessages.append("\(a.title) \(next)/\(a.target)")
+            }
+        }
+        return unlocks.isEmpty ? progressMessages.map { "Progress • " + $0 } : unlocks.map { "Unlocked • " + $0 }
     }
 }

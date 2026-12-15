@@ -28,6 +28,7 @@ struct LeagueMenu: View {
     @State private var dynastyMode = false
     @State private var careerMode = false
     @State private var arcadeMode = false
+    @State private var showingAchievements = false
     @State private var rosterSide = 0
     @State private var profileSchool: School?
     private var home: School { league.school(settings.homeID) ?? league.schools[0] }
@@ -70,6 +71,7 @@ struct LeagueMenu: View {
                                 Button { dynastyMode = true } label: { Label("DYNASTY MODE",systemImage:"graduationcap.fill").font(.headline.bold()).frame(maxWidth:.infinity).padding(5) }.buttonStyle(.borderedProminent).tint(.green)
                                 Button { careerMode = true } label: { Label("PLAYER CAREER",systemImage:"person.fill").font(.headline.bold()).frame(maxWidth:.infinity).padding(5) }.buttonStyle(.borderedProminent).tint(.purple)
                                 Button { arcadeMode = true } label: { Label("ARCADE CHALLENGES",systemImage:"bolt.fill").font(.headline.bold()).frame(maxWidth:.infinity).padding(5) }.buttonStyle(.borderedProminent).tint(.pink)
+                                Button { showingAchievements = true } label: { Label("ACHIEVEMENTS",systemImage:"medal.fill").font(.headline.bold()).frame(maxWidth:.infinity).padding(5) }.buttonStyle(.borderedProminent).tint(.orange)
                                 Button { editing = true } label: { Label("CUSTOMIZE & SETTINGS",systemImage:"slider.horizontal.3").font(.headline.bold()).frame(maxWidth:.infinity).padding(5) }.buttonStyle(.bordered)
                                 Text("1.2 development • Testing build").font(.caption2).foregroundStyle(.secondary)
                             }.padding(.vertical,8)
@@ -94,6 +96,7 @@ struct LeagueMenu: View {
                 }.background(Color(red:0.045,green:0.065,blue:0.10))
             }
         }.preferredColorScheme(.dark)
+        .sheet(isPresented:$showingAchievements) { GameplayAchievementGallery() }
         .sheet(item:$profileSchool) { school in
             SchoolProfileView(school:school,rival:league.featuredRival(for:school.id),
                 conferenceStyle:league.conferenceStyle(school.conference))
@@ -496,5 +499,40 @@ private struct ArcadeChallengeMenu: View {
                 }
             }
         }.background(Color(red:0.045,green:0.065,blue:0.10)).preferredColorScheme(.dark)
+    }
+}
+
+
+private struct GameplayAchievementGallery: View {
+    @AppStorage("gameplay.achievements.v1") private var stored = Data()
+    @Environment(\.dismiss) private var dismiss
+    private var book: GameplayAchievementBook {
+        (try? JSONDecoder().decode(GameplayAchievementBook.self,from:stored)) ?? GameplayAchievementBook()
+    }
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(alignment:.leading,spacing:10) {
+                    Text("\(book.unlockedCount)/\(GameplayAchievement.allCases.count) unlocked").font(.title2.bold()).foregroundStyle(.yellow)
+                    ProgressView(value:Double(book.unlockedCount),total:Double(GameplayAchievement.allCases.count)).tint(.yellow)
+                    Text("Best single-match team performances across played game modes. Scenario starting points and simulated games do not count.").font(.caption).foregroundStyle(.secondary)
+                    ForEach(GameplayAchievement.allCases) { a in
+                        let progress = book.progress(a)
+                        HStack(spacing:12) {
+                            Image(systemName:progress == a.target ? "medal.fill" : "lock.fill")
+                                .font(.title2).foregroundStyle(progress == a.target ? Color.yellow : Color.gray)
+                            VStack(alignment:.leading,spacing:4) {
+                                Text(a.title).font(.headline)
+                                Text("\(a.metric) • \(progress)/\(a.target)").font(.caption)
+                                ProgressView(value:Double(progress),total:Double(a.target)).tint(.orange)
+                            }
+                        }.padding(10).frame(maxWidth:.infinity,alignment:.leading)
+                            .background(Color.white.opacity(0.07),in:RoundedRectangle(cornerRadius:10))
+                    }
+                }.padding(16).frame(maxWidth:620).frame(maxWidth:.infinity)
+            }.navigationTitle("Achievements").toolbar {
+                ToolbarItem(placement:.confirmationAction) { Button("Done") { dismiss() } }
+            }
+        }.preferredColorScheme(.dark)
     }
 }

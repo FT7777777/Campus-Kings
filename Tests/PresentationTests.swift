@@ -192,4 +192,26 @@ final class PresentationTests: XCTestCase {
         XCTAssertTrue(ArcadeChallenge.scoringMachine.completed(home:12,away:4,box:box))
         XCTAssertFalse(ArcadeChallenge.cleanGame.completed(home:4,away:8,box:box))
     }
+
+    func testGameplayAchievementsPersistAndDoNotRepeat() throws {
+        var book = GameplayAchievementBook()
+        var stats = PlayerBox(); stats.points = 6; stats.makes = 2
+        let snapshot = MatchAchievementSnapshot(stats:stats)
+        let notices = book.observe(snapshot)
+        XCTAssertTrue(notices.contains("Unlocked • First Bucket"))
+        XCTAssertTrue(notices.contains("Unlocked • Downtown"))
+        XCTAssertEqual(book.progress(.scoringTen),6)
+        XCTAssertTrue(book.observe(snapshot).isEmpty)
+        XCTAssertTrue(book.observe(MatchAchievementSnapshot()).isEmpty)
+        XCTAssertEqual(book.progress(.scoringTen),6)
+        XCTAssertEqual(try JSONDecoder().decode(GameplayAchievementBook.self,from:JSONEncoder().encode(book)),book)
+        XCTAssertEqual(GameplayAchievement.allCases.count,23)
+    }
+    func testScenarioStartingPointsNotCountedForAchievements() {
+        let game = Game(scenario:.comeback)
+        var book = GameplayAchievementBook()
+        XCTAssertTrue(book.observe(game.achievementSnapshot).isEmpty)
+        XCTAssertEqual(book.unlockedCount,0)
+        XCTAssertEqual(book.progress(.scoringFifty),0)
+    }
 }
