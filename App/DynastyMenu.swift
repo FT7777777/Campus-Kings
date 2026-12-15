@@ -15,6 +15,9 @@ struct DynastyMenu: View {
     @State private var enableInjuries = true
     @State private var active: SeasonGame?
     @State private var tab = 0
+    @State private var phonePage = 0
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+    private var managementActions: AnyLayout { horizontalSizeClass == .compact ? AnyLayout(VStackLayout(alignment:.leading,spacing:5)) : AnyLayout(HStackLayout(spacing:6)) }
     @State private var position = "All"
     @State private var targetsOnly = false
     @State private var recruitQuery = ""
@@ -43,7 +46,7 @@ struct DynastyMenu: View {
         .alert("Accept coaching job?",isPresented:Binding(get:{proposedJob != nil},set:{if !$0 { proposedJob = nil }})) {
             Button("Cancel",role:.cancel) { proposedJob = nil }
             Button("Accept job") {
-                if let offer = proposedJob { change { _ = $0.acceptCoachingOffer(offer.id) }; tab = 7 }
+                if let offer = proposedJob { change { _ = $0.acceptCoachingOffer(offer.id) }; tab = 7; phonePage = 1 }
                 proposedJob = nil
             }
         } message: { Text("Your career history and league rosters carry over. Regional recruiting pipelines and assistant hires do not carry over to your new program.") }
@@ -64,7 +67,7 @@ struct DynastyMenu: View {
         }.frame(maxWidth:480,alignment:.leading).padding(20).frame(maxWidth:.infinity) }
     }
     private func dashboard(_ d:Dynasty) -> some View {
-        GeometryReader { geo in HStack(alignment:.top,spacing:12) {
+        CampaignSplit(page:$phonePage,overviewTitle:"Coach hub",detailTitle:"Management",sidebarFraction:0.31) {
             ScrollView { VStack(alignment:.leading,spacing:8) {
                 Button("Main menu",action:onExit).buttonStyle(.bordered)
                 Text(d.school.name).font(.title2.bold()).lineLimit(1).minimumScaleFactor(0.6)
@@ -74,7 +77,7 @@ struct DynastyMenu: View {
                 Text("Career \(d.careerWins)–\(d.careerLosses)").font(.caption)
                 Text("Job security: \(d.jobStanding.rawValue)").font(.caption.bold()).foregroundStyle(d.jobStanding == .secure ? Color.green : Color.orange)
                 if !d.availableCoachingOffers.isEmpty {
-                    Button("\(d.availableCoachingOffers.count) coaching job offers") { tab = 7 }.buttonStyle(.borderedProminent).tint(.purple)
+                    Button("\(d.availableCoachingOffers.count) coaching job offers") { tab = 7; phonePage = 1 }.buttonStyle(.borderedProminent).tint(.purple)
                 }
                 if let g = d.season.next {
                     Text("\(g.home == d.school.id ? "vs" : "at") \(d.season.league.school(g.home == d.school.id ? g.away:g.home)?.name ?? "Opponent")").font(.subheadline.bold())
@@ -86,16 +89,17 @@ struct DynastyMenu: View {
                 } else {
                     Text("Champion: \(d.season.league.school(d.season.champion ?? "")?.name ?? "—")").font(.caption.bold()).foregroundStyle(.orange)
                     if d.market?.opened != true {
-                        Button("Open transfer portal") { change { _ = $0.openPortal() }; tab = 5 }.buttonStyle(.borderedProminent).tint(.orange)
+                        Button("Open transfer portal") { change { _ = $0.openPortal() }; tab = 5; phonePage = 1 }.buttonStyle(.borderedProminent).tint(.orange)
                     } else {
-                        Button("Sign class & next year") { change { _ = $0.advanceYear() }; tab = 7 }.buttonStyle(.borderedProminent).tint(.green)
+                        Button("Sign class & next year") { change { _ = $0.advanceYear() }; tab = 7; phonePage = 1 }.buttonStyle(.borderedProminent).tint(.green)
                     }
                     Text("Review retention, portal and scholarships before advancing.").font(.caption2).foregroundStyle(.secondary)
                 }
                 Picker("Half length",selection:$minutes) { ForEach([2,5,10,20],id:\.self) { Text("\($0)m").tag($0) } }.pickerStyle(.menu)
                 Text("Progress auto-saves after each action.").font(.caption2).foregroundStyle(.secondary)
                 Button("Delete dynasty",role:.destructive) { reset = true }.font(.caption)
-            }.frame(maxWidth:.infinity,alignment:.leading).padding(.vertical,8) }.frame(width:geo.size.width*0.31)
+            }.frame(maxWidth:.infinity,alignment:.leading).padding(.vertical,8) }
+        } detail: {
             VStack(alignment:.leading,spacing:6) {
                 Picker("Section",selection:$tab) { Text("Schedule").tag(0); Text("Recruit").tag(1); Text("Roster").tag(2); Text("History").tag(3); Text("Top 25").tag(4); Text("Portal / NIL").tag(5); Text("Signing classes").tag(6); Text("Coach career").tag(7); Text("Coaching staff").tag(8); Text("Injuries").tag(9); Text("Awards").tag(10); Text("Played stats").tag(11); Text("Record book").tag(12); Text("Legacy").tag(13); Text("School grades").tag(14); Text("League center").tag(15); Text("Recruiting wire").tag(16) }.pickerStyle(.menu)
                 if tab == 1 { recruitingHeader(d) }
@@ -141,7 +145,8 @@ struct DynastyMenu: View {
                     else { ForEach(Array(d.season.rankings().prefix(25).enumerated()),id:\.offset) { pair in HStack { Text("\(pair.offset+1)."); Text(d.season.league.school(pair.element.id)?.name ?? pair.element.id); Spacer(); Text("\(pair.element.wins)–\(pair.element.losses)") }.font(.caption).padding(6) } }
                 } }
             }.padding(.vertical,8).frame(maxWidth:.infinity)
-        }.padding(.horizontal,12) }
+        }.padding(.horizontal,12)
+        .onChange(of:tab) { _, _ in phonePage = 1 }
     }
     private func staffDashboard(_ d:Dynasty) -> some View {
         VStack(alignment:.leading,spacing:8) {
@@ -383,7 +388,7 @@ struct DynastyMenu: View {
             }
             if p.year != .senior {
                 Text("Happiness \(d.happiness(p))% • " + (d.atRisk(p) ? "Transfer risk" : "Likely staying") + (d.school.starters.contains(where:{$0.id == p.id}) ? " • Projected starter" : " • Projected reserve")).font(.caption).foregroundStyle(d.atRisk(p) ? Color.orange : Color.green)
-                HStack { nilControls(p.id,d); Button("Meet (10 pts)") { change { _ = $0.meetPlayer(p.id) } }.disabled(d.points < 10 || d.market?.meetings.contains(p.id) == true).font(.caption2).buttonStyle(.bordered) }
+                managementActions { nilControls(p.id,d); Button("Meet (10 pts)") { change { _ = $0.meetPlayer(p.id) } }.disabled(d.points < 10 || d.market?.meetings.contains(p.id) == true).font(.caption2).buttonStyle(.bordered) }
             } else { Text("Graduating").font(.caption2).foregroundStyle(.secondary) }
         }.padding(6).background(.white.opacity(0.06),in:RoundedRectangle(cornerRadius:6))
     }
@@ -402,7 +407,7 @@ struct DynastyMenu: View {
             HStack { Text(p.player.name).font(.subheadline.bold()); Spacer(); Text("OVR \(p.player.overall)").font(.caption) }
             Text("\(p.player.position.rawValue) • \(p.player.year.rawValue) • From \(d.season.league.school(p.source)?.name ?? p.source)").font(.caption2)
             Text("Interest \(d.portalInterest(p))% / Target \(p.targetInterest)%").font(.caption).foregroundStyle(d.portalInterest(p) >= p.targetInterest ? Color.green : Color.orange)
-            HStack { nilControls(p.id,d); Button(offered ? "Withdraw" : "Offer") { change { if offered { $0.withdrawTransfer(p.id) } else { _ = $0.offerTransfer(p.id) } } }.disabled(!offered && d.availableOffers == 0).font(.caption2).buttonStyle(.bordered) }
+            managementActions { nilControls(p.id,d); Button(offered ? "Withdraw" : "Offer") { change { if offered { $0.withdrawTransfer(p.id) } else { _ = $0.offerTransfer(p.id) } } }.disabled(!offered && d.availableOffers == 0).font(.caption2).buttonStyle(.bordered) }
         }.padding(6).background(.white.opacity(0.06),in:RoundedRectangle(cornerRadius:6))
     }
     private func legacyDashboard(_ d:Dynasty) -> some View {

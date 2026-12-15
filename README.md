@@ -80,7 +80,7 @@ Requirements: a Mac with Xcode and an iOS 17 or later simulator runtime.
 3. Select the **CampusKings** scheme and an iPhone or iPad simulator.
 4. Build and run with **Cmd+R**.
 
-The project declares portrait-only on iPhone and landscape on iPad. The iPhone match layout groups movement and actions on the selected hand's side, with joystick-edge sprinting; iPad retains separate movement and action controls. Device usability and remaining campaign menu layouts require validation. For physical-device signing, TestFlight and distribution, follow the [iOS readiness checklist](docs/IOS-TESTFLIGHT.md).
+The project declares portrait-only on iPhone and landscape on iPad. The iPhone match layout groups movement and actions on the selected hand's side, with joystick-edge sprinting; iPad retains separate movement and action controls. Season, Dynasty and Player Career use full-width tabbed campaign panels on narrow screens while preserving two-pane layouts on iPad. Device usability and all layouts still require native validation. For physical-device signing, TestFlight and distribution, follow the [iOS readiness checklist](docs/IOS-TESTFLIGHT.md).
 
 ## Developer guide
 

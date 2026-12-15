@@ -14,6 +14,7 @@ struct SeasonMenu: View {
     @State private var enableInjuries = true
     @State private var active: SeasonGame?
     @State private var tab = 0
+    @State private var phonePage = 0
     @State private var conference = "Atlantic"
     @State private var reset = false
     @State private var saveError = false
@@ -51,7 +52,7 @@ struct SeasonMenu: View {
         }.frame(maxWidth:500,alignment:.leading).padding(20).frame(maxWidth:.infinity) }
     }
     private func dashboard(_ s:Season) -> some View {
-        GeometryReader { geo in HStack(alignment:.top,spacing:12) {
+        CampaignSplit(page:$phonePage,overviewTitle:"Season hub",detailTitle:"League & games",sidebarFraction:0.33) {
             ScrollView { VStack(alignment:.leading,spacing:8) {
                 Button("Exhibition",action:onExit).buttonStyle(.bordered)
                 Text(name(s.user,s)).font(.title2.bold()).lineLimit(1).minimumScaleFactor(0.6)
@@ -69,7 +70,8 @@ struct SeasonMenu: View {
                 Picker("Half length",selection:$minutes) { ForEach([2,5,10,20],id:\.self) { Text("\($0)m").tag($0) } }.pickerStyle(.menu)
                 Text("Results auto-save locally. Abandoned games are not recorded.").font(.caption2).foregroundStyle(.secondary)
                 Button("New season",role:.destructive) { reset = true }.font(.caption)
-            }.frame(maxWidth:.infinity,alignment:.leading).padding(.vertical,8) }.frame(width:geo.size.width*0.33)
+            }.frame(maxWidth:.infinity,alignment:.leading).padding(.vertical,8) }
+        } detail: {
             VStack(alignment:.leading,spacing:6) {
                 Picker("View",selection:$tab) { Text("Schedule").tag(0); Text("Standings").tag(1); Text("Top 25").tag(2); Text("Brackets").tag(3); Text("Injuries").tag(4); Text("Awards").tag(5); Text("Played stats").tag(6); Text("League center").tag(7) }.pickerStyle(.menu)
                 if tab == 1 { Picker("Conference",selection:$conference) { ForEach(s.league.conferences,id:\.self) { Text($0).tag($0) } }.pickerStyle(.menu) }
@@ -92,7 +94,8 @@ struct SeasonMenu: View {
                     }
                 } }
             }.padding(.vertical,8).frame(maxWidth:.infinity)
-        }.padding(.horizontal,12) }
+        }.padding(.horizontal,12)
+        .onChange(of:tab) { _, _ in phonePage = 1 }
     }
     private func gameRow(_ g:SeasonGame,_ s:Season) -> some View {
         HStack(spacing:6) {
@@ -384,5 +387,47 @@ private struct SchoolArchivePanel: View {
                 }
             }.font(.subheadline.bold())
         }.frame(maxWidth:.infinity,alignment:.leading)
+    }
+}
+
+
+/// A narrow phone gets one full-width scrollable panel at a time.
+/// Wider iPad layouts retain both independently scrollable panes.
+struct CampaignSplit<Overview:View,Detail:View>: View {
+    @Binding var page:Int
+    let overviewTitle:String, detailTitle:String
+    let sidebarFraction:CGFloat
+    private let overview:Overview
+    private let detail:Detail
+    init(page:Binding<Int>,overviewTitle:String,detailTitle:String,sidebarFraction:CGFloat,
+         @ViewBuilder overview:() -> Overview,@ViewBuilder detail:() -> Detail) {
+        _page = page
+        self.overviewTitle = overviewTitle
+        self.detailTitle = detailTitle
+        self.sidebarFraction = sidebarFraction
+        self.overview = overview()
+        self.detail = detail()
+    }
+    var body: some View {
+        GeometryReader { geo in
+            if geo.size.width < 600 {
+                VStack(spacing:6) {
+                    Picker("Campaign navigation",selection:$page) {
+                        Text(overviewTitle).tag(0)
+                        Text(detailTitle).tag(1)
+                    }.pickerStyle(.segmented).padding(.vertical,4)
+                    if page == 0 {
+                        overview.frame(maxWidth:.infinity,maxHeight:.infinity)
+                    } else {
+                        detail.frame(maxWidth:.infinity,maxHeight:.infinity)
+                    }
+                }
+            } else {
+                HStack(alignment:.top,spacing:12) {
+                    overview.frame(width:geo.size.width*sidebarFraction)
+                    detail.frame(maxWidth:.infinity)
+                }
+            }
+        }
     }
 }

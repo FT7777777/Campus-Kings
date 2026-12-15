@@ -21,6 +21,7 @@ struct CareerMenu: View {
     @State private var saveError = false
     @State private var resultError = false
     @State private var showingLeagueCenter = false
+    @State private var phonePage = 1
     private func matchSettings(_ career: PlayerCareer) -> ExhibitionSettings {
         career.matchSettings(inheriting:gameSettings)
     }
@@ -38,7 +39,7 @@ struct CareerMenu: View {
                 VStack(alignment:.leading,spacing:8) {
                     HStack {
                         Button("Back",action:onExit).buttonStyle(.bordered)
-                        Text("PLAYER CAREER").font(.title2.bold()).foregroundStyle(.purple)
+                        Text("PLAYER CAREER").font(.headline.bold()).foregroundStyle(.purple).lineLimit(1).minimumScaleFactor(0.65)
                         Spacer()
                         if career != nil { Button("New career",role:.destructive) { showReset = true }.buttonStyle(.bordered) }
                     }
@@ -83,7 +84,7 @@ struct CareerMenu: View {
         }.frame(maxWidth:.infinity)
     }
     private func hub(_ c:PlayerCareer) -> some View {
-        HStack(alignment:.top,spacing:14) {
+        CampaignSplit(page:$phonePage,overviewTitle:"My player",detailTitle:"Games & offers",sidebarFraction:0.48) {
             ScrollView {
                 VStack(alignment:.leading,spacing:8) {
                     Text(c.name).font(.title2.bold()); Text("\(c.position.rawValue) • \(c.height/12)'\(c.height%12)\" • \(c.overall) OVR").foregroundStyle(.orange)
@@ -122,7 +123,7 @@ struct CareerMenu: View {
                     ForEach(c.achievements,id:\.self) { Label($0,systemImage:"trophy.fill").font(.caption).foregroundStyle(.yellow) }
                 }.frame(maxWidth:.infinity,alignment:.leading)
             }.frame(maxWidth:.infinity)
-            Divider()
+        } detail: {
             ScrollView {
                 VStack(alignment:.leading,spacing:8) {
                     if c.schoolID == nil {
