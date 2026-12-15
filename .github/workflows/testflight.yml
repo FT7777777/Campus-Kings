@@ -1,0 +1,94 @@
+name: Upload private TestFlight build
+on:
+  workflow_dispatch:
+    inputs:
+      validated:
+        description: Confirm this exact main revision passed unsigned native, simulator and core checks
+        required: true
+        type: boolean
+        default: false
+permissions:
+  contents: read
+
+concurrency:
+  group: campus-kings-testflight
+  cancel-in-progress: false
+
+jobs:
+  upload:
+    if: github.ref == 'refs/heads/main' && inputs.validated
+    runs-on: macos-15-intel
+    timeout-minutes: 45
+    environment: testflight
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Select current App Store-compatible Xcode
+        shell: bash
+        run: |
+          set -euo pipefail
+          developer="$(python3 - <<'PY'
+          import glob, os, re
+          choices = []
+          for path in glob.glob('/Applications/Xcode_*.app'):
+              m = re.fullmatch(r'Xcode_(\d+(?:\.\d+)*)\.app', os.path.basename(path))
+              if m and int(m.group(1).split('.')[0]) >= 26 and os.path.isdir(path + '/Contents/Developer'):
+                  choices.append((tuple(map(int, m.group(1).split('.'))), path + '/Contents/Developer'))
+          if not choices:
+              raise SystemExit('No supported Xcode 26+ installation found')
+          print(max(choices)[1])
+          PY
+          )"
+          echo "DEVELOPER_DIR=$developer" >> "$GITHUB_ENV"
+          export DEVELOPER_DIR="$developer"
+          xcodebuild -version
+          sdk="$(xcrun --sdk iphoneos --show-sdk-version)"
+          test "${sdk%%.*}" -ge 26
+      - name: Verify core regression suite
+        run: swift test --jobs 4
+      - name: Archive and upload to App Store Connect using automatic signing
+        shell: bash
+        env:
+          APPLE_TEAM_ID: ${{ vars.APPLE_TEAM_ID }}
+          APP_BUNDLE_ID: ${{ vars.APP_BUNDLE_ID }}
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_PRIVATE_KEY: ${{ secrets.ASC_PRIVATE_KEY }}
+        run: |
+          set -euo pipefail
+          for name in APPLE_TEAM_ID APP_BUNDLE_ID ASC_KEY_ID ASC_ISSUER_ID ASC_PRIVATE_KEY; do
+            if [[ -z "${!name}" ]]; then
+              echo "::error::Configure $name in the testflight environment first."
+              exit 1
+            fi
+          done
+          if [[ "$APP_BUNDLE_ID" == com.example.* ]]; then
+            echo "::error::Register a unique bundle ID first."
+            exit 1
+          fi
+          umask 077
+          work="$(mktemp -d "$RUNNER_TEMP/campus-testflight.XXXXXX")"
+          trap 'rm -rf "$work"' EXIT
+          key="$work/AuthKey.p8"
+          printf '%s\n' "$ASC_PRIVATE_KEY" > "$key"
+          unset ASC_PRIVATE_KEY
+          build="$((GITHUB_RUN_NUMBER * 100 + GITHUB_RUN_ATTEMPT))"
+          archive="$work/CampusKings.xcarchive"
+          auth=(-allowProvisioningUpdates -authenticationKeyPath "$key" -authenticationKeyID "$ASC_KEY_ID" -authenticationKeyIssuerID "$ASC_ISSUER_ID")
+          xcodebuild -project CampusKings.xcodeproj -scheme CampusKings -configuration Release -destination 'generic/platform=iOS' -archivePath "$archive" DEVELOPMENT_TEAM="$APPLE_TEAM_ID" PRODUCT_BUNDLE_IDENTIFIER="$APP_BUNDLE_ID" CURRENT_PROJECT_VERSION="$build" CODE_SIGN_STYLE=Automatic "${auth[@]}" archive
+          python3 - "$work/ExportOptions.plist" "$APPLE_TEAM_ID" <<'PY'
+          import plistlib, sys
+          with open(sys.argv[1], 'wb') as f:
+              plistlib.dump({
+                  'method': 'app-store-connect',
+                  'destination': 'upload',
+                  'signingStyle': 'automatic',
+                  'teamID': sys.argv[2],
+                  'manageAppVersionAndBuildNumber': True,
+                  'uploadSymbols': True,
+                  'testFlightInternalTestingOnly': True,
+              }, f)
+          PY
+          xcodebuild -exportArchive -archivePath "$archive" -exportPath "$work/export" -exportOptionsPlist "$work/ExportOptions.plist" "${auth[@]}"
+          echo "App Store Connect upload command completed. Verify processing and internal TestFlight availability in App Store Connect." >> "$GITHUB_STEP_SUMMARY"

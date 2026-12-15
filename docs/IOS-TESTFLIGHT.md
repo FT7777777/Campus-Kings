@@ -6,20 +6,24 @@
 - The **Unsigned iPhone and iPad device build (Release)** step must succeed for the same revision.
 - A simulator build should also compile. The CI launch smoke test boots an available iPhone simulator, installs and launches the app, checks that its process survives startup for 10 seconds, and captures an actual startup screenshot in the diagnostic artifact. This is a launch check, not a gameplay or physical-device test. Syntax parsing on Linux is not a substitute for either native build.
 - Review Xcode logs for blocking errors. Download the diagnostic artifact from the matching GitHub Actions run if a step fails.
-- A queued or canceled macOS job is not evidence of a passing or failing compilation. After repeated cancellations before runner allocation on macos-15, the default CI image is macos-26. Manual workflow dispatch offers either standard macOS image. This is an alternate build environment, not a guarantee that GitHub can allocate a runner.
+- A queued or canceled macOS job is not evidence of a passing or failing compilation. After repeated Apple Silicon queue cancellations, the separate iPhone compilation workflow uses macos-15-intel, which successfully compiled revision b0ffa27de3beaa279eb9608733827806f16cae7b. Its simulator launch extension still needs validation.
 
 No signing certificates, Apple account credentials or paid membership are required to run these unsigned build checks. An unsigned device build cannot be installed on an iPhone.
 
-## Gate B: Private wireless beta
+## Gate B: Private wireless beta — GitHub only
 
-1. Enroll in the Apple Developer Program if not already enrolled.
-2. Download the validated source revision and open CampusKings.xcodeproj on a Mac with Xcode.
-3. Sign in with the developer Apple Account. Select the appropriate team in Signing & Capabilities and choose a unique bundle identifier. Keep automatic signing enabled.
-4. Create the matching app record in App Store Connect. The example project identifier is a placeholder; do not assume it is registered or available.
-5. Select the generic iOS device destination, then Product > Archive. In Organizer, distribute the archive to TestFlight through App Store Connect.
-6. Wait for processing and resolve any export-compliance questions using the app's actual characteristics. Create an internal testing group and add your account.
-7. Install Apple's TestFlight app on iPhone and accept the internal testing invitation. No cable or physical iPhone connection to the Mac is needed.
-8. Run the smoke tests below. Increase the build number for each subsequent upload.
+The manual **Upload private TestFlight build** workflow prepares an App Store Connect upload using Xcode automatic signing and Apple's cloud-managed signing support. It has not been tested against an Apple developer account yet. No developer credentials are required for normal unsigned CI.
+
+### One-time account setup (repository owner)
+
+1. Enroll in the Apple Developer Program after the native and simulator readiness checks pass. Accept Apple's current agreements.
+2. In [Certificates, Identifiers & Profiles](https://developer.apple.com/account/resources/identifiers/list), register an explicit App ID using an available unique bundle identifier (suggestion: `com.ft7777777.campuskings`, subject to availability). Create the matching iOS app record in [App Store Connect](https://appstoreconnect.apple.com/apps). Do not use the project's example bundle identifier.
+3. In App Store Connect **Users and Access → Integrations**, request API access if necessary. Create a dedicated team API key with the minimum privileges sufficient for automatic provisioning and cloud signing (Admin may be required). Save its Key ID, Issuer ID and one-time downloaded .p8 file securely. Find your Team ID in your Apple developer membership details.
+4. In [GitHub repository environments](https://github.com/FT7777777/Campus-Kings/settings/environments), create a `testflight` environment and restrict deployments to the main branch. Set these environment variables: `APPLE_TEAM_ID` and `APP_BUNDLE_ID`. Set these encrypted environment secrets: `ASC_KEY_ID`, `ASC_ISSUER_ID`, `ASC_PRIVATE_KEY` (the complete .p8 contents, including PEM header and footer). Never paste private keys into chat, commit them, or attach them to releases. Review repository write access and workflow changes before authorizing deployment; a team API key can have broad permissions. Revoke it if compromised.
+5. Run the [Upload private TestFlight build](https://github.com/FT7777777/Campus-Kings/actions/workflows/testflight.yml) workflow from main. Confirm the candidate's core tests, native compilation and simulator smoke test have passed before proceeding. The workflow selects an Xcode 26+ SDK, archives and attempts cloud signing and upload, using a unique run-number-based build number. If automatic provisioning cannot create the archive, manual signing assets may be required; do not assume cloud signing is guaranteed.
+6. In App Store Connect, resolve export-compliance questions based on the app's actual characteristics, create an internal TestFlight group and add your account. Enable automatic distribution for that group if desired. Install TestFlight on iPhone and accept the invitation.
+
+Subsequent uploads can be initiated from GitHub Actions without opening Xcode once signing is working. Uploading a build does not publish it to the public App Store. Public App Review submission is intentionally not automated.
 
 ## Gate C: Public release
 
