@@ -890,3 +890,51 @@ extension Dynasty {
         return value
     }
 }
+
+
+public struct ProspectRanking: Identifiable, Equatable {
+    public let recruit:Recruit
+    public let nationalRank:Int, positionRank:Int, regionalRank:Int
+    public var id:String { recruit.id }
+}
+extension Dynasty {
+    /// Public scouting-board rankings. Exact ratings still require scouting.
+    public func prospectRankings() -> [ProspectRanking] {
+        var positions:[Position:Int] = [:], regions:[String:Int] = [:]
+        let ranked = recruits.sorted {
+            if $0.stars != $1.stars { return $0.stars > $1.stars }
+            if $0.player.overall != $1.player.overall { return $0.player.overall > $1.player.overall }
+            return $0.id < $1.id
+        }
+        return ranked.enumerated().map { entry in
+            let r = entry.element
+            positions[r.player.position,default:0] += 1
+            regions[r.region,default:0] += 1
+            return ProspectRanking(recruit:r,nationalRank:entry.offset+1,positionRank:positions[r.player.position]!,regionalRank:regions[r.region]!)
+        }
+    }
+    public func recruitingWire() -> [LeagueNewsStory] {
+        var stories:[LeagueNewsStory] = []
+        let rankings = prospectRankings()
+        for entry in rankings {
+            let r = entry.recruit
+            if let week = board[r.id]?.committedRound {
+                stories.append(LeagueNewsStory(id:"commit-"+r.id,round:week,category:"Commitment",
+                    headline:"\(school.name) lands \(r.player.name)",
+                    detail:"National No. \(entry.nationalRank) • \(r.stars)-star \(r.player.position.rawValue) • \(r.region)"))
+            }
+        }
+        if let classes = lastSigningClasses, let winner = classes.first {
+            let name = season.league.school(winner.id)?.name ?? winner.id
+            stories.append(LeagueNewsStory(id:"class-winner-\(year-1)",round:0,category:"Signing day",
+                headline:"\(name) signs the nation's top recruiting class",
+                detail:"Previous offseason • \(winner.signings) recruits • \(winner.fiveStars) five-stars"))
+            if let rank = lastRecruitingRank, let row = classes.first(where:{$0.id == season.user}) {
+                stories.append(LeagueNewsStory(id:"class-user-\(year-1)",round:0,category:"Signing day",
+                    headline:"\(school.name) finishes No. \(rank) in signing-class rankings",
+                    detail:"Previous offseason • \(row.signings) recruits • \(row.fiveStars) five-stars"))
+            }
+        }
+        return stories.sorted { $0.round == $1.round ? $0.id < $1.id : $0.round > $1.round }
+    }
+}

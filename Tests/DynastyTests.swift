@@ -660,4 +660,18 @@ final class DynastyTests: XCTestCase {
         XCTAssertEqual(improved.grade(.academics),d.school.grade(.academics))
         XCTAssertGreaterThanOrEqual(improved.grade(.facilities).score,d.school.grade(.facilities).score)
     }
+
+    func testPublicProspectRankingsAndRecruitingWire() {
+        let d = Dynasty(league:league,user:"NBR",seed:17)
+        let rows = d.prospectRankings()
+        XCTAssertEqual(rows.count,d.recruits.count)
+        XCTAssertEqual(rows.map(\.nationalRank),Array(1...rows.count))
+        XCTAssertEqual(Set(rows.map(\.id)).count,rows.count)
+        for position in Position.allCases {
+            let group = rows.filter { $0.recruit.player.position == position }
+            XCTAssertEqual(group.map(\.positionRank),Array(1..<(group.count+1)))
+        }
+        XCTAssertEqual(rows,d.prospectRankings())
+        XCTAssertTrue(d.recruitingWire().isEmpty)
+    }
 }

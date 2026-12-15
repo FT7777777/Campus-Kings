@@ -97,7 +97,7 @@ struct DynastyMenu: View {
                 Button("Delete dynasty",role:.destructive) { reset = true }.font(.caption)
             }.frame(maxWidth:.infinity,alignment:.leading).padding(.vertical,8) }.frame(width:geo.size.width*0.31)
             VStack(alignment:.leading,spacing:6) {
-                Picker("Section",selection:$tab) { Text("Schedule").tag(0); Text("Recruit").tag(1); Text("Roster").tag(2); Text("History").tag(3); Text("Top 25").tag(4); Text("Portal / NIL").tag(5); Text("Signing classes").tag(6); Text("Coach career").tag(7); Text("Coaching staff").tag(8); Text("Injuries").tag(9); Text("Awards").tag(10); Text("Played stats").tag(11); Text("Record book").tag(12); Text("Legacy").tag(13); Text("School grades").tag(14); Text("League center").tag(15) }.pickerStyle(.menu)
+                Picker("Section",selection:$tab) { Text("Schedule").tag(0); Text("Recruit").tag(1); Text("Roster").tag(2); Text("History").tag(3); Text("Top 25").tag(4); Text("Portal / NIL").tag(5); Text("Signing classes").tag(6); Text("Coach career").tag(7); Text("Coaching staff").tag(8); Text("Injuries").tag(9); Text("Awards").tag(10); Text("Played stats").tag(11); Text("Record book").tag(12); Text("Legacy").tag(13); Text("School grades").tag(14); Text("League center").tag(15); Text("Recruiting wire").tag(16) }.pickerStyle(.menu)
                 if tab == 1 { recruitingHeader(d) }
                 if tab == 5 { portalHeader(d) }
                 ScrollView { LazyVStack(alignment:.leading,spacing:5) {
@@ -120,13 +120,9 @@ struct DynastyMenu: View {
                     else if tab == 12 { DynastyRecordBook(dynasty:d) }
                     else if tab == 13 { legacyDashboard(d) }
                     else if tab == 14 { SchoolReportCard(school:d.school) }
+                    else if tab == 16 { RecruitingWireView(dynasty:d) }
                     else if tab == 15 {
-                        LeagueCenterView(season:d.season,recruitingNews:d.recruits.compactMap { recruit in
-                            guard let round = d.board[recruit.id]?.committedRound else { return nil }
-                            return LeagueNewsStory(id:"recruit-"+recruit.id,round:round,category:"Recruiting",
-                                headline:"\(recruit.player.name) commits to \(d.school.name)",
-                                detail:"\(recruit.stars)-star prospect • \(recruit.player.position.rawValue)")
-                        }.sorted { a,b in a.round == b.round ? a.id < b.id : a.round > b.round }.prefix(12).map { $0 },dynastyHistory:d.history)
+                        LeagueCenterView(season:d.season,recruitingNews:d.recruitingWire(),dynastyHistory:d.history)
                     }
                     else if tab == 10 {
                         if d.season.phase == .complete { CampaignHonorsView(honors:d.season.seasonHonors(),league:d.season.league) }
@@ -490,5 +486,63 @@ private struct DynastyRecordBook: View {
                 }.padding(6).background(.white.opacity(0.06),in:RoundedRectangle(cornerRadius:6))
             }
         }.padding(6)
+    }
+}
+
+
+private struct RecruitingWireView: View {
+    let dynasty:Dynasty
+    @State private var position = "All"
+    @State private var region = "All"
+    @State private var commitmentsOnly = false
+    var body: some View {
+        VStack(alignment:.leading,spacing:10) {
+            Text("RECRUITING WIRE").font(.headline.bold()).foregroundStyle(.orange)
+            Text("\(dynasty.year) class • \(dynasty.recruits.count) prospects • \(dynasty.earlyCommitmentCount) commitments to your school").font(.caption)
+            ForEach(dynasty.recruitingWire()) { story in
+                VStack(alignment:.leading,spacing:4) {
+                    Text(story.category.uppercased()).font(.caption2.bold()).foregroundStyle(.mint)
+                    Text(story.headline).font(.subheadline.bold())
+                    Text(story.detail).font(.caption2).foregroundStyle(.secondary)
+                }.padding(9).frame(maxWidth:.infinity,alignment:.leading)
+                    .background(Color.white.opacity(0.07),in:RoundedRectangle(cornerRadius:8))
+            }
+            Text("NATIONAL PROSPECT RANKINGS").font(.caption.bold()).foregroundStyle(.orange)
+            HStack {
+                Picker("Position",selection:$position) {
+                    Text("All positions").tag("All")
+                    ForEach(Position.allCases,id:\.rawValue) { Text($0.rawValue).tag($0.rawValue) }
+                }.pickerStyle(.menu)
+                Picker("Region",selection:$region) {
+                    Text("All regions").tag("All")
+                    ForEach(dynasty.season.league.conferences,id:\.self) { Text($0).tag($0) }
+                }.pickerStyle(.menu)
+            }
+            Toggle("Your commitments only",isOn:$commitmentsOnly).font(.caption)
+            let rows = dynasty.prospectRankings().filter { row in
+                (position == "All" || row.recruit.player.position.rawValue == position) &&
+                (region == "All" || row.recruit.region == region) &&
+                (!commitmentsOnly || dynasty.board[row.id]?.committedRound != nil)
+            }
+            Text("Showing top \(min(100,rows.count)) of \(rows.count) matching recruits. National rank stays unchanged by filters.").font(.caption2).foregroundStyle(.secondary)
+            if rows.isEmpty { Text("No matching recruits.").font(.caption) }
+            ForEach(Array(rows.prefix(100))) { row in
+                VStack(alignment:.leading,spacing:4) {
+                    HStack {
+                        Text("#\(row.nationalRank)").font(.caption.monospacedDigit()).foregroundStyle(.orange)
+                        Text(row.recruit.player.name).font(.subheadline.bold())
+                        Spacer()
+                        Text(String(repeating:"★",count:row.recruit.stars)).font(.caption).foregroundStyle(.yellow)
+                    }
+                    Text("\(row.recruit.player.position.rawValue) #\(row.positionRank) • \(row.recruit.region) #\(row.regionalRank)").font(.caption2)
+                    if let week = dynasty.board[row.id]?.committedRound {
+                        Label("Committed • Week \(week)",systemImage:"checkmark.seal.fill").font(.caption2.bold()).foregroundStyle(.green)
+                    } else {
+                        Text("Uncommitted to your program • Interest \(dynasty.interest(row.recruit))%").font(.caption2).foregroundStyle(.secondary)
+                    }
+                }.padding(8).frame(maxWidth:.infinity,alignment:.leading)
+                    .background(Color.white.opacity(0.06),in:RoundedRectangle(cornerRadius:7))
+            }
+        }
     }
 }
