@@ -197,16 +197,16 @@ struct LeagueCenterView: View {
         VStack(alignment:.leading,spacing:9) {
             Text("LEAGUE CENTER").font(.headline.bold()).foregroundStyle(.orange)
             Picker("League section",selection:$section) {
-                Text("News").tag(0); Text("Standings").tag(1); Text("Teams").tag(2); Text("Players").tag(3)
-            }.pickerStyle(.segmented)
-            if section != 0 {
+                Text("News").tag(0); Text("Standings").tag(1); Text("Teams").tag(2); Text("Players").tag(3); Text("Poll & bracket").tag(4); Text("Award races").tag(5)
+            }.pickerStyle(.menu)
+            if (1...3).contains(section) {
                 Picker("Conference",selection:$conference) {
                     Text("All conferences").tag("All")
                     ForEach(season.league.conferences,id:\.self) { Text($0).tag($0) }
                 }.pickerStyle(.menu)
             }
             if section == 0 {
-                let stories = recruitingNews + season.leagueNews()
+                let stories = (recruitingNews + season.leagueNews()).sorted { a,b in a.round == b.round ? a.id < b.id : a.round > b.round }
                 Text("Campus Wire • Generated from your fictional league results").font(.caption).foregroundStyle(.secondary)
                 if stories.isEmpty { Text("The season is about to tip off. Results and headlines will appear here.").font(.caption).foregroundStyle(.secondary) }
                 ForEach(stories) { story in
@@ -246,6 +246,39 @@ struct LeagueCenterView: View {
                         Text("\(team.record.count) games • \(team.record.points) scored • \(team.record.allowed) allowed").font(.caption2).foregroundStyle(.secondary)
                     }.padding(8).frame(maxWidth:.infinity,alignment:.leading).background(Color.white.opacity(0.07),in:RoundedRectangle(cornerRadius:7))
                 }
+            } else if section == 4 {
+                Text("TOP 25 • Movement since previous round").font(.caption.bold()).foregroundStyle(.orange)
+                ForEach(season.rankingMovement()) { row in
+                    HStack {
+                        Text("\(row.rank). \(name(row.id))").font(.caption.bold())
+                        Spacer()
+                        Text(row.change == 0 ? "—" : row.change > 0 ? "▲ \(row.change)" : "▼ \(abs(row.change))")
+                            .font(.caption.bold()).foregroundStyle(row.change == 0 ? Color.secondary : row.change > 0 ? Color.green : Color.red)
+                    }.padding(6).background(Color.white.opacity(0.06),in:RoundedRectangle(cornerRadius:6))
+                }
+                Text(season.nationalSeeds.isEmpty ? "BRACKET WATCH • PROJECTED FIELD" : "OFFICIAL IN-GAME FIELD").font(.caption.bold()).foregroundStyle(.orange)
+                Text("Projections use current conference leaders and rankings, not guaranteed bids.").font(.caption2).foregroundStyle(.secondary)
+                ForEach(season.tournamentProjection()) { row in
+                    HStack {
+                        Text("\(row.rank). \(name(row.id))").font(.caption.bold())
+                        Spacer()
+                        Text(row.status).font(.caption2).foregroundStyle(row.status.hasPrefix("Bubble") ? Color.orange : Color.secondary)
+                    }.padding(6)
+                }
+            } else if section == 5 {
+                Text("NATIONAL SCORING RACE").font(.caption.bold()).foregroundStyle(.orange)
+                Text("Includes simulation estimates. Scoring race is not a finalized award vote.").font(.caption2).foregroundStyle(.secondary)
+                let race = season.scoringRace()
+                if race.isEmpty { Text("No results yet.").font(.caption) }
+                ForEach(Array(race.enumerated()),id:\.element.id) { row in
+                    HStack {
+                        Text("\(row.offset+1). \(row.element.name)").font(.caption.bold())
+                        Spacer()
+                        Text(name(row.element.schoolID)).font(.caption2)
+                        Text(String(format:"%.1f PPG",row.element.ppg)).font(.caption.monospacedDigit())
+                    }.padding(8).background(Color.white.opacity(0.06),in:RoundedRectangle(cornerRadius:6))
+                }
+                if season.phase == .complete { CampaignHonorsView(honors:season.seasonHonors(),league:season.league) }
             } else {
                 Picker("Statistic",selection:$metric) { ForEach(LeagueStatCategory.allCases,id:\.self) { Text($0.rawValue).tag($0) } }.pickerStyle(.menu)
                 Text("Recorded box scores only • \(season.recordedBoxCount) games").font(.caption).foregroundStyle(.secondary)

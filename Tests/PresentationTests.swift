@@ -294,4 +294,20 @@ final class PresentationTests: XCTestCase {
         XCTAssertTrue(season.leagueNews(limit:0).isEmpty)
         XCTAssertTrue(season.recordedLeaders(.scoring).isEmpty)
     }
+
+    func testRankingMovementAndBracketProjection() {
+        for league in [League.generate(),League.generateExpanded()] {
+            var season = Season(league:league,user:league.schools[0].id)
+            let fieldSize = season.isExpanded ? 68 : 16
+            let projections = season.tournamentProjection()
+            XCTAssertEqual(projections.count,fieldSize+4)
+            XCTAssertEqual(Set(projections.map(\.id)).count,projections.count)
+            XCTAssertEqual(projections.filter { $0.status == "Projected automatic bid" }.count,league.conferences.count)
+            XCTAssertTrue(season.rankingMovement().allSatisfy { $0.change == 0 })
+            season.simulateRound()
+            XCTAssertEqual(season.rankingMovement().count,25)
+            XCTAssertEqual(season.records(throughRound:0).values.reduce(0) { $0+$1.count },0)
+            XCTAssertFalse(season.scoringRace().isEmpty)
+        }
+    }
 }

@@ -400,10 +400,10 @@ public struct Season: Codable, Equatable {
         }
         return SeasonHonors(champion:champion,runnerUp:runnerUp,awards:awards,scoringLeaders:Array(lines.prefix(25)))
     }
-    public func records(regularOnly: Bool = false) -> [String:TeamRecord] {
+    public func records(regularOnly: Bool = false, throughRound:Int? = nil) -> [String:TeamRecord] {
         var rec = Dictionary(uniqueKeysWithValues:league.schools.map { ($0.id,TeamRecord(id:$0.id)) })
         let conferencesByID = Dictionary(uniqueKeysWithValues:league.schools.map { ($0.id,$0.conference) })
-        for g in games where !regularOnly || g.phase == .regular {
+        for g in games where (!regularOnly || g.phase == .regular) && (throughRound.map { g.round <= $0 } ?? true) {
             guard let h = g.homeScore, let a = g.awayScore, var hr = rec[g.home], var ar = rec[g.away] else { continue }
             let conf = g.phase == .regular && conferencesByID[g.home] == conferencesByID[g.away]
             if h > a { hr.wins += 1; ar.losses += 1; if conf { hr.confWins += 1; ar.confLosses += 1 } }
@@ -419,9 +419,9 @@ public struct Season: Codable, Equatable {
             if $0.confWins != $1.confWins { return $0.confWins > $1.confWins }; if $0.pct != $1.pct { return $0.pct > $1.pct }; return $0.id < $1.id
         }
     }
-    public func rankings() -> [TeamRecord] {
-        let rec = records(); var opp: [String:[Double]] = [:], ratings: [String:Double] = [:]
-        for g in games where g.winner != nil { opp[g.home,default:[]].append(rec[g.away]!.pct); opp[g.away,default:[]].append(rec[g.home]!.pct) }
+    public func rankings(throughRound:Int? = nil) -> [TeamRecord] {
+        let rec = records(throughRound:throughRound); var opp: [String:[Double]] = [:], ratings: [String:Double] = [:]
+        for g in games where g.winner != nil && (throughRound.map { g.round <= $0 } ?? true) { opp[g.home,default:[]].append(rec[g.away]!.pct); opp[g.away,default:[]].append(rec[g.home]!.pct) }
         for s in league.schools { let r = rec[s.id]!, o = opp[s.id] ?? [], w = min(1,Double(r.count)/8); let sos = o.isEmpty ? 0.5 : o.reduce(0,+)/Double(o.count); ratings[s.id] = w*(0.78*r.pct+0.22*sos)+(1-w)*Double(s.overall)/100 }
         return rec.values.sorted { let a = ratings[$0.id]!, b = ratings[$1.id]!; return a == b ? $0.id < $1.id : a > b }
     }
@@ -981,6 +981,9 @@ extension Season {
         let names = Dictionary(uniqueKeysWithValues:league.schools.map { ($0.id,$0.name) })
         let completed = games.filter { $0.winner != nil }
         var stories:[LeagueNewsStory] = []
+        let latest = completed.map(\.round).max() ?? 0
+        let priorRanks = Dictionary(uniqueKeysWithValues:rankings(throughRound:latest-1).enumerated().map { ($0.element.id,$0.offset+1) })
+        let rivals = Dictionary(uniqueKeysWithValues:league.schools.compactMap { school in league.featuredRival(for:school.id).map { (school.id,$0.id) } })
         for game in completed {
             guard let h = game.homeScore, let a = game.awayScore, let winner = game.winner else { continue }
             let loser = winner == game.home ? game.away : game.home
@@ -990,7 +993,11 @@ extension Season {
             let category: String
             if stage == .nationalFinal { headline = "\(w) claims the national crown"; category = "Championship" }
             else if stage == .conferenceFinal { headline = "\(w) wins the \(game.bracket) championship"; category = "Championship" }
+            else if game.round == latest, let wr = priorRanks[winner], let lr = priorRanks[loser], lr <= 25, wr-lr >= 10 {
+                headline = "\(w) shocks No. \(lr) \(l)"; category = "Upset alert"
+            }
             else if game.phase == .national { headline = "\(w) advances past \(l)"; category = "National tournament" }
+            else if rivals[winner] == loser || rivals[loser] == winner { headline = "\(w) takes rivalry bragging rights over \(l)"; category = "Rivalry" }
             else if margin <= 3 { headline = "\(w) edges \(l) in a thriller"; category = "Close finish" }
             else if margin >= 20 { headline = "\(w) dominates \(l)"; category = "Statement win" }
             else if game.involves(user) { headline = "\(w) defeats \(l)"; category = "Your program" }
@@ -1007,11 +1014,70 @@ extension Season {
             let player = league.school(injury.schoolID)?.roster.first { $0.id == injury.playerID }?.name ?? injury.playerID
             stories.append(LeagueNewsStory(id:"injury-"+injury.id,round:injury.injuredRound,category:"Injury report",headline:"\(player) suffers \(injury.type.rawValue.lowercased())",detail:names[injury.schoolID] ?? injury.schoolID))
         }
+        if latest > 0 {
+            for movement in rankingMovement().filter({ $0.change >= 5 }).prefix(3) {
+                stories.append(LeagueNewsStory(id:"poll-\(latest)-\(movement.id)",round:latest,category:"Poll watch",
+                    headline:"\(names[movement.id] ?? movement.id) climbs to No. \(movement.rank)",detail:"Up \(movement.change) spots from the previous round"))
+            }
+        }
         return Array(stories.sorted { a,b in
             if a.round != b.round { return a.round > b.round }
-            let ap = a.category == "Championship" ? 0 : a.category == "Selection" ? 1 : a.category == "Your program" ? 2 : 3
-            let bp = b.category == "Championship" ? 0 : b.category == "Selection" ? 1 : b.category == "Your program" ? 2 : 3
+            let priority = ["Championship":0,"Selection":1,"Upset alert":2,"Poll watch":3,"Rivalry":4,"Your program":5]
+            let ap = priority[a.category] ?? 6, bp = priority[b.category] ?? 6
             return ap == bp ? a.id < b.id : ap < bp
         }.prefix(limit))
+    }
+}
+
+
+public struct LeagueRankingMovement: Identifiable, Equatable {
+    public let id:String, rank:Int, previousRank:Int
+    public var change:Int { previousRank-rank }
+}
+public struct TournamentProjection: Identifiable, Equatable {
+    public let id:String, rank:Int, status:String
+}
+extension Season {
+    public func rankingMovement() -> [LeagueRankingMovement] {
+        let latest = games.filter { $0.winner != nil }.map(\.round).max() ?? 0
+        let prior = Dictionary(uniqueKeysWithValues:rankings(throughRound:latest-1).enumerated().map { ($0.element.id,$0.offset+1) })
+        return rankings().prefix(25).enumerated().map {
+            LeagueRankingMovement(id:$0.element.id,rank:$0.offset+1,previousRank:prior[$0.element.id] ?? $0.offset+1)
+        }
+    }
+    /// Uses the game's field sizes and automatic-bid rules. Before selection,
+    /// current conference leaders stand in for unknown tournament champions.
+    public func tournamentProjection() -> [TournamentProjection] {
+        let ranked = rankings().map(\.id)
+        let fieldSize = isExpanded ? 68 : 16
+        if !nationalSeeds.isEmpty {
+            return nationalSeeds.enumerated().map { TournamentProjection(id:$0.element,rank:$0.offset+1,status:"Selected") }
+        }
+        let records = records(regularOnly:true)
+        let groups = Dictionary(grouping:league.schools,by:\.conference)
+        let auto = Set(league.conferences.compactMap { conf -> String? in
+            if let champion = conferenceChampions[conf] { return champion }
+            return groups[conf]?.compactMap { records[$0.id] }.sorted {
+                if $0.confWins != $1.confWins { return $0.confWins > $1.confWins }
+                if $0.pct != $1.pct { return $0.pct > $1.pct }
+                return $0.id < $1.id
+            }.first?.id
+        })
+        let atLarge = ranked.filter { !auto.contains($0) }
+        let field = auto.union(atLarge.prefix(max(0,fieldSize-auto.count)))
+        let projected = ranked.filter { field.contains($0) }
+        var result = projected.enumerated().map {
+            TournamentProjection(id:$0.element,rank:$0.offset+1,status:auto.contains($0.element) ? "Projected automatic bid" : "Projected at-large")
+        }
+        result += atLarge.filter { !field.contains($0) }.prefix(4).enumerated().map {
+            TournamentProjection(id:$0.element,rank:fieldSize+$0.offset+1,status:"Bubble • first teams out")
+        }
+        return result
+    }
+    /// Scoring race, not an official player-of-the-year prediction.
+    public func scoringRace() -> [SeasonScoringLine] {
+        Array(estimatedScoring().filter { $0.games > 0 }.sorted {
+            $0.ppg == $1.ppg ? $0.id < $1.id : $0.ppg > $1.ppg
+        }.prefix(10))
     }
 }
