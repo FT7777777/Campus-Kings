@@ -8,6 +8,7 @@ on:
       - 'Core/**'
       - 'CampusKings.xcodeproj/**'
       - 'Package.swift'
+      - 'scripts/simulator-smoke.sh'
   workflow_dispatch:
     inputs:
       runner:
@@ -28,7 +29,7 @@ jobs:
     # Separate from the main validation concurrency group. Do not evict a queued
     # Apple Silicon job; this checks the same game source using the Intel pool.
     runs-on: ${{ inputs.runner || 'macos-15-intel' }}
-    timeout-minutes: 30
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
         with:
@@ -62,6 +63,16 @@ jobs:
           PY
           ditto -c -k --keepParent "$app" iphone-validation/CampusKings-unsigned-device.zip
           echo "Unsigned arm64 iPhone build passed. This artifact is not signed or installable on a normal iPhone." >> "$GITHUB_STEP_SUMMARY"
+      - name: Build iPhone simulator app
+        shell: bash
+        run: |
+          set -euo pipefail
+          xcodebuild -project CampusKings.xcodeproj -scheme CampusKings -configuration Debug -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -derivedDataPath iphone-validation/simulator -resultBundlePath iphone-validation/simulator.xcresult CODE_SIGNING_ALLOWED=NO build 2>&1 | tee iphone-validation/simulator.log
+          test -d iphone-validation/simulator/Build/Products/Debug-iphonesimulator/CampusKings.app
+      - name: Launch iPhone simulator and capture actual screenshot
+        shell: bash
+        timeout-minutes: 12
+        run: bash scripts/simulator-smoke.sh iphone-validation/simulator/Build/Products/Debug-iphonesimulator/CampusKings.app iphone-validation
       - name: Upload native build and diagnostics
         if: always()
         uses: actions/upload-artifact@v4
@@ -71,5 +82,7 @@ jobs:
             iphone-validation/*.log
             iphone-validation/*.xcresult
             iphone-validation/*.zip
+            iphone-validation/*.png
+            iphone-validation/simulator-devices.json
           retention-days: 7
           if-no-files-found: ignore
