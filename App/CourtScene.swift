@@ -140,6 +140,11 @@ final class CourtScene: SKScene {
             arcadePlate.position = CGPoint(x:745,y:250)
         }
         previousPositions = game.players.map { $0.position }; render()
+        #if targetEnvironment(simulator)
+        if ProcessInfo.processInfo.arguments.contains("--ci-gameplay-smoke"), pausedMatch {
+            togglePause()
+        }
+        #endif
         if !pausedMatch { audio.startCrowd() }
     }
     override func willMove(from view: SKView) { audio.stop() }
@@ -455,6 +460,9 @@ final class CourtScene: SKScene {
         let mascot = SKLabelNode(fontNamed:"AvenirNext-DemiBold"); mascot.text = home.abbreviation; mascot.fontSize = 12
         mascot.fontColor = .white; mascot.position = CGPoint(x:470,y:227); mascot.zPosition = 0.8; addChild(mascot)
     }
+    #if targetEnvironment(simulator)
+    private var ciGameplayReported = false
+    #endif
     override func update(_ currentTime:TimeInterval) {
         defer { lastTime = currentTime }
         guard lastTime > 0, !pausedMatch, !game.finished else { return }
@@ -473,6 +481,14 @@ final class CourtScene: SKScene {
         }
         motionPhase += CGFloat(min(0.15,max(0,currentTime-lastTime)))*16
         render()
+        #if targetEnvironment(simulator)
+        if !ciGameplayReported, ProcessInfo.processInfo.arguments.contains("--ci-gameplay-smoke"), game.gameClock < 118 {
+            ciGameplayReported = true
+            // The simulator harness reads this marker from the app data container.
+            let marker = FileManager.default.temporaryDirectory.appendingPathComponent("ci-gameplay-running")
+            try? Data("game clock advanced".utf8).write(to:marker,options:.atomic)
+        }
+        #endif
     }
     private func render() {
         refreshRosterLabels()

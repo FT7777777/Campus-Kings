@@ -44,3 +44,25 @@ kill -0 "$pid"
 xcrun simctl io "$udid" screenshot "$out/iphone-launch.png"
 kill -0 "$pid"
 echo "Initial simulator launch survived 10 seconds." | tee -a "$out/simulator-launch.log"
+
+# Launch a new process in a simulator-only exhibition mode, and prove the game
+# clock advances rather than merely checking that the app process exists.
+xcrun simctl terminate "$udid" "$bundle"
+data_dir="$(xcrun simctl get_app_container "$udid" "$bundle" data)"
+marker="$data_dir/tmp/ci-gameplay-running"
+rm -f "$marker"
+launch="$(xcrun simctl launch --terminate-running-process "$udid" "$bundle" --ci-gameplay-smoke)"
+printf '%s\n' "$launch" | tee -a "$out/simulator-launch.log"
+pid="$(printf '%s\n' "$launch" | awk -F ': ' 'END {print $NF}')"
+[[ "$pid" =~ ^[0-9]+$ ]]
+for attempt in {1..30}; do
+    kill -0 "$pid"
+    if [[ -f "$marker" ]]; then break; fi
+    sleep 1
+done
+test -f "$marker"
+cat "$marker" | tee -a "$out/simulator-launch.log"
+echo
+xcrun simctl io "$udid" screenshot "$out/iphone-gameplay.png"
+kill -0 "$pid"
+echo "Exhibition game clock advanced and gameplay screenshot captured." | tee -a "$out/simulator-launch.log"

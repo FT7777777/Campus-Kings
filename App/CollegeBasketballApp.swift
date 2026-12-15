@@ -3,7 +3,20 @@ import SwiftUI
 import SpriteKit
 
 @main struct CampusKingsApp: App {
-    var body: some Scene { WindowGroup { LeagueMenu() } }
+    var body: some Scene { WindowGroup { root } }
+    @ViewBuilder private var root: some View {
+        #if targetEnvironment(simulator)
+        if ProcessInfo.processInfo.arguments.contains("--ci-gameplay-smoke") {
+            let league = League.generate()
+            GameView(home:league.schools[0],away:league.schools[16],settings:ExhibitionSettings(),halfLength:120) {}
+                .preferredColorScheme(.dark)
+        } else {
+            LeagueMenu()
+        }
+        #else
+        LeagueMenu()
+        #endif
+    }
 }
 
 final class MatchController: ObservableObject {
