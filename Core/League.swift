@@ -154,6 +154,16 @@ private struct LeagueRNG {
     mutating func next() -> UInt64 { state &+= 0x9E3779B97F4A7C15; var z = state; z = (z ^ (z >> 30)) &* 0xBF58476D1CE4E5B9; z = (z ^ (z >> 27)) &* 0x94D049BB133111EB; return z ^ (z >> 31) }
     mutating func int(_ range: ClosedRange<Int>) -> Int { range.lowerBound + Int(next() % UInt64(range.count)) }
 }
+public enum ThumbSensitivity: String, Codable, CaseIterable {
+    case precision = "Precision", balanced = "Balanced", responsive = "Responsive"
+    public var travelMultiplier: Double {
+        switch self {
+        case .precision: return 1.25
+        case .balanced: return 1
+        case .responsive: return 0.80
+        }
+    }
+}
 public struct ExhibitionSettings: Codable, Equatable {
     public var homeID = "NBR", awayID = "RWS"
     public var depthCharts: [String:[String:String]] = [:]
@@ -167,6 +177,9 @@ public struct ExhibitionSettings: Codable, Equatable {
     public var crowdAudio: Bool? = nil
     public var haptics: Bool? = nil
     public var leftHanded: Bool? = nil
+    public var thumbSensitivity: ThumbSensitivity? = nil
+    public var strongerControlContrast: Bool? = nil
+    public var quickTapShooting: Bool? = nil
     public var reducedMotion: Bool? = nil
     public var effectiveMinutes: Int { [2,5,10,20].contains(exhibitionMinutes ?? 2) ? exhibitionMinutes ?? 2 : 2 }
     public init() {}

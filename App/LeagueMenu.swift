@@ -385,6 +385,15 @@ private struct LeagueEditor: View {
             Toggle("Crowd ambience",isOn:Binding(get:{settings.crowdAudio ?? true},set:{settings.crowdAudio = $0}))
             Toggle("Haptic feedback",isOn:Binding(get:{settings.haptics ?? true},set:{settings.haptics = $0}))
             Toggle("Left-handed controls",isOn:Binding(get:{settings.leftHanded ?? false},set:{settings.leftHanded = $0}))
+            if UIDevice.current.userInterfaceIdiom == .phone {
+                Text("ONE-HANDED CONTROLS").font(.caption.bold()).foregroundStyle(.secondary)
+                Picker("Thumb sensitivity",selection:Binding(get:{settings.thumbSensitivity ?? .balanced},set:{settings.thumbSensitivity = $0})) {
+                    ForEach(ThumbSensitivity.allCases,id:\.self) { Text($0.rawValue).tag($0) }
+                }.pickerStyle(.segmented)
+                Text("Precision requires more thumb travel; Responsive needs less.").font(.caption).foregroundStyle(.secondary)
+                Toggle("Tap for quick shots",isOn:Binding(get:{settings.quickTapShooting ?? true},set:{settings.quickTapShooting = $0}))
+                Toggle("Higher contrast controls",isOn:Binding(get:{settings.strongerControlContrast ?? false},set:{settings.strongerControlContrast = $0}))
+            }
             Toggle("Reduce match animation",isOn:Binding(get:{settings.reducedMotion ?? false},set:{settings.reducedMotion = $0}))
             Divider()
             Button("Import league JSON") { importing = true }.buttonStyle(.bordered)

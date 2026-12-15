@@ -28,10 +28,22 @@ final class PresentationTests: XCTestCase {
         let old = Data("{\"homeID\":\"NBR\",\"awayID\":\"RWS\",\"depthCharts\":{}}".utf8)
         let settings = try JSONDecoder().decode(ExhibitionSettings.self, from: old)
         XCTAssertNil(settings.soundEffects); XCTAssertNil(settings.leftHanded); XCTAssertNil(settings.reducedMotion)
+        XCTAssertNil(settings.thumbSensitivity); XCTAssertNil(settings.strongerControlContrast); XCTAssertNil(settings.quickTapShooting)
     }
     func testPresentationSettingsRoundTrip() throws {
         var s = ExhibitionSettings(); s.soundEffects = false; s.crowdAudio = false; s.haptics = false; s.leftHanded = true; s.reducedMotion = true
         XCTAssertEqual(try JSONDecoder().decode(ExhibitionSettings.self, from: JSONEncoder().encode(s)), s)
+    }
+    func testCustomThumbSettingsPersistAndScaleTravel() throws {
+        var s = ExhibitionSettings()
+        s.thumbSensitivity = .responsive; s.strongerControlContrast = true; s.quickTapShooting = false
+        XCTAssertEqual(try JSONDecoder().decode(ExhibitionSettings.self,from:JSONEncoder().encode(s)),s)
+        let drag = Vec(20,0)
+        let precise = ThumbControl.movement(drag,radius:32*ThumbSensitivity.precision.travelMultiplier,wasSprinting:false)
+        let balanced = ThumbControl.movement(drag,radius:32*ThumbSensitivity.balanced.travelMultiplier,wasSprinting:false)
+        let responsive = ThumbControl.movement(drag,radius:32*ThumbSensitivity.responsive.travelMultiplier,wasSprinting:false)
+        XCTAssertLessThan(precise.input.length,balanced.input.length)
+        XCTAssertLessThan(balanced.input.length,responsive.input.length)
     }
     func testBroadcastTotalsIncludeEveryRosterRow() {
         let league = League.generate()

@@ -26,7 +26,11 @@ final class MatchController: ObservableObject {
     let court: CourtScene
     let home: School, away: School
     let leftHanded: Bool
-    init(home: School, away: School, settings: ExhibitionSettings, halfLength: Double = 120, lockedPlayer: Int? = nil, stage: MatchStage = .exhibition, visitorVenue: Bool = false, scenario: ArcadeScenario? = nil) { self.home = home; self.away = away; leftHanded = settings.leftHanded ?? false; court = CourtScene(size: CGSize(width: 940,height: 500), home: home, away: away, homeLineup: settings.depthCharts[home.id] ?? [:], awayLineup: settings.depthCharts[away.id] ?? [:], halfLength: halfLength, lockedPlayer:lockedPlayer, difficulty:settings.difficulty ?? .standard, courtStyle:settings.courtStyle ?? .classic, settings:settings, stage:stage, visitorVenue:visitorVenue, scenario:scenario); hud.seconds = Int(scenario?.seconds ?? halfLength); if let scenario { hud.home = scenario.homeScore; hud.away = scenario.awayScore; hud.half = 2; hud.shot = min(30,Int(scenario.seconds)) }; hud.status = "\(home.name) ball"; court.scaleMode = UIDevice.current.userInterfaceIdiom == .phone ? .resizeFill : .aspectFit; court.onHUD = { [weak self] value in self?.receive(value) } }
+    let thumbSensitivity: ThumbSensitivity
+    let strongerControlContrast: Bool
+    let quickTapShooting: Bool
+    let hapticControls: Bool
+    init(home: School, away: School, settings: ExhibitionSettings, halfLength: Double = 120, lockedPlayer: Int? = nil, stage: MatchStage = .exhibition, visitorVenue: Bool = false, scenario: ArcadeScenario? = nil) { self.home = home; self.away = away; leftHanded = settings.leftHanded ?? false; thumbSensitivity = settings.thumbSensitivity ?? .balanced; strongerControlContrast = settings.strongerControlContrast ?? false; quickTapShooting = settings.quickTapShooting ?? true; hapticControls = settings.haptics ?? true; court = CourtScene(size: CGSize(width: 940,height: 500), home: home, away: away, homeLineup: settings.depthCharts[home.id] ?? [:], awayLineup: settings.depthCharts[away.id] ?? [:], halfLength: halfLength, lockedPlayer:lockedPlayer, difficulty:settings.difficulty ?? .standard, courtStyle:settings.courtStyle ?? .classic, settings:settings, stage:stage, visitorVenue:visitorVenue, scenario:scenario); hud.seconds = Int(scenario?.seconds ?? halfLength); if let scenario { hud.home = scenario.homeScore; hud.away = scenario.awayScore; hud.half = 2; hud.shot = min(30,Int(scenario.seconds)) }; hud.status = "\(home.name) ball"; court.scaleMode = UIDevice.current.userInterfaceIdiom == .phone ? .resizeFill : .aspectFit; court.onHUD = { [weak self] value in self?.receive(value) } }
     private func receive(_ value: HUD) {
         if value.achievement != hud.achievement {
             let old = achievementBook
@@ -44,7 +48,12 @@ final class MatchController: ObservableObject {
             lifetime.record(value.achievement,home:value.home,away:value.away)
             if let data = try? JSONEncoder().encode(lifetime) { UserDefaults.standard.set(data,forKey:key) }
         }
-        hud = value
+        if hapticControls, !value.paused, !value.finished, UIDevice.current.userInterfaceIdiom == .phone {
+            let wasInWindow = hud.meter.map { abs($0-0.68) <= 0.045 } ?? false
+            let inWindow = value.meter.map { abs($0-0.68) <= 0.045 } ?? false
+            if inWindow && !wasInWindow { UISelectionFeedbackGenerator().selectionChanged() }
+        }
+        if hud != value { hud = value }
     }
     func reset() { court.resetMatch() }
 }
@@ -198,7 +207,7 @@ struct GameView: View {
                                 if UIDevice.current.userInterfaceIdiom == .phone {
                                     VStack(alignment:.leading,spacing:4) {
                                         Label("Drag to move • drag farther to sprint",systemImage:"move.3d")
-                                        Label("Tap shoot • hold for timing • swipe down to cancel",systemImage:"basketball")
+                                        Label(model.quickTapShooting ? "Tap shoot • hold for timing • swipe down to cancel" : "Tap to fake • hold to shoot • swipe down to cancel",systemImage:"basketball")
                                         Label("Swipe pass or switch to aim",systemImage:"hand.draw")
                                         Label("Hold guard • steal when green",systemImage:"shield")
                                     }.font(.caption2).foregroundStyle(.secondary).frame(maxWidth:.infinity,alignment:.leading)
@@ -287,9 +296,9 @@ struct GameView: View {
     private func controlSurface(_ tint:Color,enabled:Bool) -> some View {
         let phone = UIDevice.current.userInterfaceIdiom == .phone
         return RoundedRectangle(cornerRadius:12)
-            .fill(tint.opacity(enabled ? (phone ? 0.14 : 0.85) : 0.06))
+            .fill(tint.opacity(enabled ? (phone ? (model.strongerControlContrast ? 0.42 : 0.14) : 0.85) : 0.06))
             .overlay(RoundedRectangle(cornerRadius:12)
-                .strokeBorder(tint.opacity(enabled ? 0.85 : 0.20),lineWidth:1.5))
+                .strokeBorder(tint.opacity(enabled ? 0.85 : 0.20),lineWidth:model.strongerControlContrast && phone ? 2.5 : 1.5))
     }
     private func matchStatus(compact:Bool,portrait:Bool) -> some View {
         VStack(alignment:.leading,spacing:4) {
@@ -483,13 +492,13 @@ struct GameView: View {
                 if shooting {
                     shooting = false
                     if shotCancel { model.court.cancelShotInput() }
-                    else { model.court.releaseShot(quickTap:phone) }
+                    else { model.court.releaseShot(quickTap:phone && model.quickTapShooting) }
                 }
                 shotCancel = false
             })
             .onChange(of:shotHeld) { _, held in if !held && shooting { shooting = false; shotCancel = false; model.court.cancelShotInput() } }
             .onDisappear { if shooting { shooting = false; shotCancel = false; model.court.cancelShotInput() } }
-            .accessibilityLabel(phone ? "Tap to shoot, hold for timing, swipe down to cancel" : "Tap to fake, hold and release to shoot")
+            .accessibilityLabel(phone && model.quickTapShooting ? "Tap to shoot, hold for timing, swipe down to cancel" : "Tap to fake, hold and release to shoot")
             .accessibilityAddTraits(.isButton)
             .accessibilityAction { model.court.shoot() }
     }
@@ -645,7 +654,7 @@ struct GameView: View {
                 guard !model.hud.paused, !model.hud.finished else { return }
                 let radius = size*0.32
                 if autoSprint {
-                    let result = ThumbControl.movement(Vec(Double(v.translation.width),Double(-v.translation.height)),radius:Double(radius),wasSprinting:sprinting)
+                    let result = ThumbControl.movement(Vec(Double(v.translation.width),Double(-v.translation.height)),radius:Double(radius)*model.thumbSensitivity.travelMultiplier,wasSprinting:sprinting)
                     stick = CGSize(width:CGFloat(result.input.x)*radius,height:-CGFloat(result.input.y)*radius)
                     model.court.setInput(result.input)
                     sprinting = result.sprint; model.court.setSprint(sprinting)

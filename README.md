@@ -151,3 +151,7 @@ The original detailed development notes are preserved in [repository history](ht
 Campus Kings is a fictional simulation, not affiliated with any real school, conference or athletic organization. Arena and mascot art are original procedural/vector designs, with shared mascot-family artwork recolored for schools; regular-season court branding follows the scheduled host in the current source; postseason rounds use five fictional neutral-site venue profiles, with distinct colors and shared tournament branding. These new venue and matchday screens require native verification. Simulated and played statistics have different distributions. Saves are local, not cloud-synced; there is no mid-match save. App Store readiness, signing, real-device layout and performance have not been established.
 
 See [development and testing notes](docs/DEVELOPMENT.md) for additional details.
+
+### One-handed control preferences
+
+Choose Precision, Balanced or Responsive thumb travel, enable stronger control contrast, and choose whether tapping SHOOT attempts a quick shot or pump fakes. Optional haptic feedback signals the timed-release window. Existing settings keep their defaults; physical-device comfort and haptics still need verification.
