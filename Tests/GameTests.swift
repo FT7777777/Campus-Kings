@@ -471,4 +471,33 @@ final class GameTests: XCTestCase {
         XCTAssertTrue(cabinet.progressNotices(previous:AchievementTotals(),current:live).contains { $0.contains("Thirty Ball") })
         XCTAssertTrue(cabinet.progressNotices(previous:live,current:live).isEmpty)
     }
+
+    func testCrossoverBurstAndCooldown() {
+        var game = Game(arcade:true)
+        XCTAssertTrue(game.canCrossover)
+        let start = game.players[0].position
+        let energy = game.players[0].stamina
+        XCTAssertTrue(game.crossover())
+        XCTAssertTrue(game.crossingOver)
+        XCTAssertLessThan(game.players[0].stamina,energy)
+        XCTAssertFalse(game.crossover())
+        for _ in 0..<5 { game.step(0.05) }
+        XCTAssertGreaterThan(game.players[0].position.x,start.x+30)
+        XCTAssertGreaterThan(abs(game.players[0].position.y-start.y),10)
+        for _ in 0..<30 { game.step(0.05) }
+        XCTAssertFalse(game.crossingOver)
+        XCTAssertEqual(game.crossoverCooldown,0,accuracy:0.001)
+        XCTAssertFalse(Game().canCrossover)
+    }
+    func testCrossoverCancelsOnPassAndShot() {
+        var game = Game(arcade:true)
+        XCTAssertTrue(game.crossover())
+        game.pass()
+        XCTAssertFalse(game.crossingOver)
+        var shooter = Game(arcade:true)
+        XCTAssertTrue(shooter.crossover())
+        shooter.shoot(timing:1)
+        XCTAssertFalse(shooter.crossingOver)
+        XCTAssertEqual(shooter.attempts,1)
+    }
 }

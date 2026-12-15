@@ -201,7 +201,7 @@ final class CourtScene: SKScene {
         previousHomeScore = game.homeScore; previousAwayScore = game.awayScore
         if homeScored || awayScored {
             arenaMessage.removeAction(forKey:"message")
-            arenaMessage.text = homeScored && game.status.hasPrefix("SLAM DUNK") ? "SLAM DUNK!" : (homeScored ? "\(home.abbreviation) SCORES!" : "\(away.abbreviation) SCORES!")
+            arenaMessage.text = homeScored && game.status.hasPrefix("SLAM DUNK") ? "SLAM DUNK!" : (homeScored && game.onFire ? "ON FIRE!" : (homeScored ? "\(home.abbreviation) SCORES!" : "\(away.abbreviation) SCORES!"))
             arenaMessage.run(.sequence([.wait(forDuration:1.4),.run { [weak self] in
                 if self?.game.finished == false { self?.arenaMessage.text = "CAMPUS KINGS" }
             }]),withKey:"message")
@@ -367,7 +367,7 @@ final class CourtScene: SKScene {
         lastPresentation = presentation
         if game.finished { audio.stopCrowd() }
         let offense = game.possession.map { game.players[$0].team == .home } ?? lastHUD.offense
-        let hud = HUD(home:game.homeScore,away:game.awayScore,half:game.half,seconds:Int(ceil(game.gameClock)),shot:Int(ceil(game.shotClock)),makes:game.makes,attempts:game.attempts,turnovers:game.turnovers,status:game.status + (p.name.isEmpty ? "" : " • " + p.name),offense:offense,finished:game.finished,paused:pausedMatch, stamina:Int(p.stamina*100),homeFouls:game.homeFouls,awayFouls:game.awayFouls,freeThrows:game.freeThrowsRemaining,ftMade:game.freeThrowsMade,ftAttempts:game.freeThrowsAttempted,steals:game.steals,meter:game.shotMeter,feedback:game.lastShotFeedback,canShoot:game.canShoot,canPass:game.canPass,canDefend:game.freeThrowsRemaining == 0 && game.possession.map {game.players[$0].team == .away} == true, careerStats:careerStats, requestPass:game.isPlayerLocked && game.possession != game.selected, canCallScreen:game.canCallScreen, canRollPass:game.canRollPass, screenPhase:game.screenPhase, homeTimeouts:game.homeTimeoutsRemaining, timeoutActive:game.timeoutActive, canCallTimeout:game.canCallTimeout, broadcastBreak:broadcastBreak)
+        let hud = HUD(home:game.homeScore,away:game.awayScore,half:game.half,seconds:Int(ceil(game.gameClock)),shot:Int(ceil(game.shotClock)),makes:game.makes,attempts:game.attempts,turnovers:game.turnovers,status:game.status + (p.name.isEmpty ? "" : " • " + p.name),offense:offense,finished:game.finished,paused:pausedMatch, stamina:Int(p.stamina*100),homeFouls:game.homeFouls,awayFouls:game.awayFouls,freeThrows:game.freeThrowsRemaining,ftMade:game.freeThrowsMade,ftAttempts:game.freeThrowsAttempted,steals:game.steals,meter:game.shotMeter,feedback:game.lastShotFeedback,canShoot:game.canShoot,canPass:game.canPass,canDefend:game.freeThrowsRemaining == 0 && game.possession.map {game.players[$0].team == .away} == true, careerStats:careerStats, requestPass:game.isPlayerLocked && game.possession != game.selected, canCallScreen:game.canCallScreen, canRollPass:game.canRollPass, screenPhase:game.screenPhase, homeTimeouts:game.homeTimeoutsRemaining, timeoutActive:game.timeoutActive, canCallTimeout:game.canCallTimeout, broadcastBreak:broadcastBreak, canCrossover:game.canCrossover, onFire:game.onFire)
         if hud != lastHUD { lastHUD = hud; onHUD?(hud) }
     }
     func setInput(_ value:Vec) {
@@ -383,6 +383,7 @@ final class CourtScene: SKScene {
         else if game.possession.map({ game.players[$0].team == .away }) == true { game.defend() }
         render()
     }
+    func crossover() { if !pausedMatch { _ = game.crossover(); render() } }
     func pass() { if !pausedMatch {game.pass(); render()} }
     func callScreen() { if !pausedMatch { _ = game.callScreen(); render() } }
     func passToRoller() { if !pausedMatch { _ = game.passToRoller(); render() } }
@@ -417,7 +418,7 @@ final class CourtScene: SKScene {
         lastTime = 0
         render()
     }
-    func togglePause() { guard !game.finished else {return}; if pausedMatch && game.timeoutActive { _ = game.endTimeout() }; pausedMatch.toggle(); if !pausedMatch { broadcastBreak = nil }; if pausedMatch { audio.stop() } else { audio.startCrowd() }; game.input = .zero; game.sprinting = false; game.cancelShot(); lastTime = 0; render() }
+    func togglePause() { guard !game.finished else {return}; if pausedMatch && game.timeoutActive { _ = game.endTimeout() }; pausedMatch.toggle(); if !pausedMatch { broadcastBreak = nil }; if pausedMatch { audio.stop() } else { audio.startCrowd() }; game.input = .zero; game.sprinting = false; game.cancelShot(); game.cancelCrossover(); lastTime = 0; render() }
     func playerOfGame() -> Game.BoxScoreRow? { game.playerOfGame() }
     func teamTotals(for team:Team) -> PlayerBox { game.teamTotals(for:team) }
     func boxScore(for team:Team) -> [Game.BoxScoreRow] { game.boxScore(for:team) }

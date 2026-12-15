@@ -486,6 +486,38 @@ public struct Game {
     private func teamName(_ team: Team) -> String { team == .home ? homeName : awayName }
     private var rng: UInt64
     private var aiTimer = 0.0, stealCooldown = 0.0
+    public private(set) var crossoverCooldown = 0.0
+    private var crossoverTime = 0.0, crossoverDirection = Vec.zero
+    private var crossoverDefender: Int? = nil
+    public private(set) var homeHotStreak = 0
+    public var onFire: Bool { arcade && homeHotStreak >= 3 }
+    public var crossingOver: Bool { crossoverTime > 0 && possession == selected }
+    public var canCrossover: Bool {
+        arcade && canPass && possession == selected && crossoverCooldown <= 0 &&
+            players[selected].stamina >= 0.30 && gameClock > 0 && shotClock > 0
+    }
+    /// A short directional burst that also works when the thumb is not on the stick.
+    @discardableResult public mutating func crossover() -> Bool {
+        guard canCrossover else { return false }
+        let origin = players[selected].position
+        let nearest = nearestOpponent(to:selected)
+        let side: Double
+        if abs(input.y) > 0.2 { side = input.y > 0 ? 1 : -1 }
+        else if origin.y < 85 { side = 1 }
+        else if origin.y > 415 { side = -1 }
+        else if let nearest { side = players[nearest].position.y >= origin.y ? -1 : 1 }
+        else { side = origin.y < 250 ? 1 : -1 }
+        crossoverDirection = Vec(0.85,side*0.85).unit
+        crossoverTime = 0.32; crossoverCooldown = 1.6
+        crossoverDefender = nearest.flatMap { players[$0].position.distance(origin) < 90 ? $0 : nil }
+        players[selected].stamina = max(0.15,players[selected].stamina-0.055)
+        substitutionWindow = false
+        status = crossoverDefender == nil ? "CROSSOVER BURST!" : "ANKLE BREAKER!"
+        return true
+    }
+    public mutating func cancelCrossover() {
+        crossoverTime = 0; crossoverDefender = nil; crossoverDirection = .zero
+    }
     /// Cosmetic height only; does not change collisions or shot outcomes.
     public var ballHeight: Double {
         guard let flight else { return 0 }
@@ -640,7 +672,7 @@ public struct Game {
         return (mark+towardHoop*spacing).bounded()
     }
     private mutating func restartPossession(_ team: Team) {
-        screen = nil; trapTimer = 0
+        cancelCrossover(); screen = nil; trapTimer = 0
         let start = team.rawValue*5
         for t in Team.allCases { let f = formation(t,attacking:t == team); for i in 0..<5 { players[t.rawValue*5+i].position = f[i] } }
         if team == .away && homeDefense == .fullCourtPress {
@@ -657,7 +689,7 @@ public struct Game {
         status = "\(teamName(team)) ball"
     }
     private mutating func changePossession(_ id: Int, message: String) {
-        screen = nil
+        cancelCrossover(); screen = nil
         substitutionWindow = false
         let oldTeam = offenseTeam
         trapTimer = 0
@@ -688,6 +720,7 @@ public struct Game {
         startPass(p,target.id)
     }
     private mutating func startPass(_ from:Int,_ to:Int) {
+        cancelCrossover()
         if screen?.phase != .rolling || screen?.screener != to { screen = nil }
         substitutionWindow = false
         pendingPasser = from; lastPasser = nil; assistReceiver = nil; assistTime = 0
@@ -727,11 +760,14 @@ public struct Game {
         substitutionWindow = false
         let player = players[p], hoop = player.team.hoop, distance = player.position.distance(hoop)
         let contest = pressure(p)
+        let moveBonus = crossingOver && player.team == .home ? 0.06 : 0.0
+        cancelCrossover()
         let three = distance >= 213 || (abs(player.position.y-250) >= 205 && abs(player.position.x-hoop.x) <= 58)
         let base = player.shooting + 0.28 - distance/530 - contest*0.38 + (timing-0.65)*0.35 - (1-player.stamina)*0.20
         let boost = arcade && distance < 310 ? 0.07 + (timing >= 0.99 ? 0.07 : 0) : 0
         let dunk = arcade && player.team == .home && Self.dunkEligible(distance:distance,stamina:player.stamina,contest:contest,sprinting:sprinting)
-        let chance = dunk ? min(0.98,0.97-contest*0.20) : min(0.97,max(0.02,base+boost))
+        let heatBonus = onFire && player.team == .home && distance < 310 ? 0.08 : 0.0
+        let chance = dunk ? min(0.98,0.97-contest*0.20) : min(0.97,max(0.02,base+boost+moveBonus+heatBonus))
         lastShotFeedback = timing > 0.88 ? "Excellent release" : timing > 0.55 ? "Good release" : "Poor release"
         if dunk { lastShotFeedback = "Rim attack!" }
         if contest > 0.55 { lastShotFeedback += " • contested" }
@@ -747,7 +783,7 @@ public struct Game {
         players.filter {$0.team != players[id].team}.min { $0.position.distance(players[id].position) < $1.position.distance(players[id].position) }?.id
     }
     mutating func registerFoul(defender:Int,shooter:Int,shots:Int) {
-        screen = nil
+        cancelCrossover(); screen = nil
         substitutionWindow = false
         players[defender].fouls += 1; playerStats[defender].fouls += 1
         if players[defender].team == .home { homeFouls += 1 } else { awayFouls += 1 }
@@ -790,6 +826,9 @@ public struct Game {
     public mutating func step(_ raw:Double) {
         guard !finished, !timeoutActive, raw.isFinite, raw > 0 else { return }
         let dt = min(0.05,raw)
+        crossoverCooldown = max(0,crossoverCooldown-dt)
+        crossoverTime = max(0,crossoverTime-dt)
+        if crossoverTime <= 0 { cancelCrossover() }
         substitutionWindow = false
         if let meter = shotMeter { shotMeter = min(1,meter + dt/shotMeterDuration) }
         if freeThrowShooter != nil {
@@ -809,10 +848,10 @@ public struct Game {
         shotClock = max(0,shotClock-dt)
         if shotClock <= 0 && flight == nil { if offense == .home {turnovers += 1}; if let p = possession { playerStats[p].turnovers += 1 }; restartPossession(offense.other); status = "Shot clock violation"; return }
         advanceScreen(dt)
-        let direction = input.length > 1 ? input.unit : input
+        let direction = crossingOver ? crossoverDirection : (input.length > 1 ? input.unit : input)
         let running = sprinting && direction.length > 0.2 && players[selected].stamina > 0.25
         let movementBoost = arcade ? 1.12 : 1.0
-        let sprintBoost = running ? (arcade ? 1.52 : 1.32) : 1
+        let sprintBoost = crossingOver ? 1.85 : (running ? (arcade ? 1.52 : 1.32) : 1)
         players[selected].position = (players[selected].position+direction*players[selected].speed*dt*movementBoost*(0.72+0.28*players[selected].stamina)*sprintBoost).bounded()
         for i in players.indices {
             let drain = i == selected && running ? (arcade ? 0.068 : 0.095) : (i == selected && direction.length > 0.2 ? 0.009 : (arcade ? -0.024 : -0.014))
@@ -847,6 +886,7 @@ public struct Game {
                        players[id].position.distance(players[action.screener].position) < 65 {
                         scale *= 0.35
                     }
+                    if crossingOver && id == crossoverDefender { scale *= 0.25 }
                     move(id,toward:target,dt:dt,scale:scale)
                 }
             }
@@ -886,9 +926,10 @@ public struct Game {
                     if made {
                         playerStats[shooter].points += points; playerStats[shooter].makes += 1
                         if assistTime > 0, assistReceiver == shooter, let passer = lastPasser, passer != shooter { playerStats[passer].assists += 1 }
-                        if team == .home {homeScore += points; makes += 1; if f.isDunk { homeDunks += 1 }} else {awayScore += points}
-                        restartPossession(team.other); status = f.isDunk ? "SLAM DUNK! +2" : "\(teamName(team)) +\(points)"
+                        if team == .home {homeScore += points; makes += 1; if f.isDunk { homeDunks += 1 }; if arcade { homeHotStreak += 1 }} else {awayScore += points}
+                        restartPossession(team.other); status = f.isDunk ? "SLAM DUNK! +2" : (team == .home && onFire ? "ON FIRE! +\(points)" : "\(teamName(team)) +\(points)")
                     } else {
+                        if team == .home { homeHotStreak = 0 }
                         let landing = (team.hoop+Vec(team == .home ? -65 : 65,(random()-0.5)*100)).bounded()
                         flight = Flight(start:ball,end:landing,elapsed:0,duration:0.3,kind:.rebound(team)); status = "Missed shot"
                     }
@@ -916,7 +957,7 @@ public struct Game {
                         (a.shooting-pressure(a.id)*0.65-a.position.distance(team.hoop)/650) < (b.shooting-pressure(b.id)*0.65-b.position.distance(team.hoop)/650)
                     }) { passCooldown = 4; startPass(p,target.id) }
                 }
-            } else if aiTimer > 1.0 && players.filter({$0.team == .away}).contains(where:{$0.position.distance(players[p].position) < 24}) {
+            } else if !crossingOver && aiTimer > 1.0 && players.filter({$0.team == .away}).contains(where:{$0.position.distance(players[p].position) < 24}) {
                 aiTimer = 0
                 if random() < 0.12, let nearest = players.filter({$0.team == .away}).min(by:{$0.position.distance(players[p].position) < $1.position.distance(players[p].position)}) { turnovers += 1; playerStats[p].turnovers += 1; playerStats[nearest.id].steals += 1; changePossession(nearest.id,message:"Turnover") }
             }

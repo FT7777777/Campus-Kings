@@ -40,6 +40,7 @@ struct HUD: Equatable {
     var screenPhase: ScreenPhase? = nil
     var homeTimeouts = 4, timeoutActive = false, canCallTimeout = true
     var broadcastBreak: String? = "STARTING LINEUPS"
+    var canCrossover = false, onFire = false
     var clock: String { String(format: "%d:%02d",seconds/60,seconds%60) }
     var period: String { half <= 2 ? "H\(half)" : "OT\(half-2)" }
 }
@@ -182,7 +183,11 @@ struct GameView: View {
                                     } else {
                                         action("SWITCH",color:.gray,enabled:model.hud.canDefend && lockedPlayer == nil) { model.court.switchPlayer() }
                                     }
-                                    action("STEAL",color:.red,enabled:model.hud.canDefend) { model.court.defend() }
+                                    if model.hud.offense {
+                                        action("CROSS",color:.teal,enabled:model.hud.canCrossover) { model.court.crossover() }
+                                    } else {
+                                        action("STEAL",color:.red,enabled:model.hud.canDefend) { model.court.defend() }
+                                    }
                                 }
                                 joystick(size:120)
                                 Text("DRAG TO MOVE • TAP TO ACT").font(.system(size:9,weight:.bold)).foregroundStyle(.secondary)
@@ -218,6 +223,7 @@ struct GameView: View {
     private func matchDetails(compact:Bool) -> some View {
         VStack(alignment:.leading,spacing:4) {
                         Text(model.hud.status).font(.caption.bold()).lineLimit(2)
+                        if model.hud.onFire { Label("ON FIRE • Scoring boost",systemImage:"flame.fill").font(.caption.bold()).foregroundStyle(.orange) }
                         if let phase = model.hud.screenPhase { Text(phase.rawValue).font(.caption2.bold()).foregroundStyle(.purple) }
                         if lockedPlayer != nil { Text("PTS \(model.hud.careerStats.points)  REB \(model.hud.careerStats.rebounds)  AST \(model.hud.careerStats.assists)  STL \(model.hud.careerStats.steals)").font(.system(size:10,design:.monospaced)).foregroundStyle(.orange) }; Text("FG \(model.hud.makes)/\(model.hud.attempts)  FT \(model.hud.ftMade)/\(model.hud.ftAttempts)  TO \(model.hud.turnovers)").font(.system(size:10,design:.monospaced)).foregroundStyle(.secondary)
                         Text("FOULS \(model.hud.homeFouls)–\(model.hud.awayFouls)   ENERGY \(model.hud.stamina)%").font(.system(size:10,design:.monospaced)).foregroundStyle(.secondary)
@@ -232,7 +238,7 @@ struct GameView: View {
                                 }
                             }.frame(height:7).accessibilityLabel("Shot timing meter")
                         } else if !model.hud.feedback.isEmpty { Text(model.hud.feedback).font(.caption2).foregroundStyle(.orange).lineLimit(1) }
-                        if !compact { Text(model.portrait ? "One thumb • Auto sprint • Tap SHOOT near rim to dunk" : "Tap or hold SHOOT • Green = perfect • Sprint + SHOOT near rim = dunk").font(.caption2).foregroundStyle(.secondary) }
+                        if !compact { Text(model.portrait ? "One thumb • Auto sprint • CROSS to burst past defenders" : "Tap or hold SHOOT • Green = perfect • Sprint + SHOOT near rim = dunk").font(.caption2).foregroundStyle(.secondary) }
                     }.frame(maxWidth:.infinity,alignment:.leading)
     }
     private var actionControls: some View {
@@ -250,7 +256,11 @@ struct GameView: View {
                             } else {
                                 action("SWITCH",color:.gray,enabled:model.hud.canDefend && lockedPlayer == nil) { model.court.switchPlayer() }
                             }
-                            action("STEAL",color:.red,enabled:model.hud.canDefend) { model.court.defend() }
+                            if model.hud.offense {
+                                        action("CROSS",color:.teal,enabled:model.hud.canCrossover) { model.court.crossover() }
+                                    } else {
+                                        action("STEAL",color:.red,enabled:model.hud.canDefend) { model.court.defend() }
+                                    }
                         }
                     }
     }
