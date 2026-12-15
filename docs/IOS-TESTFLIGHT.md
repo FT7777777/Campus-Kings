@@ -4,7 +4,7 @@
 
 - A current candidate must pass the Linux core tests.
 - The **Unsigned iPhone and iPad device build (Release)** step must succeed for the same revision.
-- A simulator build should also compile. Syntax parsing on Linux is not a substitute for either native build.
+- A simulator build should also compile. The CI launch smoke test boots an available iPhone simulator, installs and launches the app, checks that its process survives startup for 10 seconds, and captures an actual startup screenshot in the diagnostic artifact. This is a launch check, not a gameplay or physical-device test. Syntax parsing on Linux is not a substitute for either native build.
 - Review Xcode logs for blocking errors. Download the diagnostic artifact from the matching GitHub Actions run if a step fails.
 - A queued or canceled macOS job is not evidence of a passing or failing compilation.
 
@@ -23,7 +23,7 @@ No signing certificates, Apple account credentials or paid membership are requir
 
 ## Gate C: Public release
 
-- Test on iPhone and iPad; verify landscape layout, touch controls, audio, accessibility and performance.
+- Inspect the real simulator startup screenshot and then test on physical iPhone and iPad; verify landscape layout, touch controls, audio, accessibility and performance. The startup image alone does not prove that the UI is correct.
 - Play an exhibition, season, dynasty and career match from start to finish, including halftime, timeout, substitution, final score, return to hub and resume after relaunch.
 - Verify old save upgrades and new save round trips. Test malformed data only in disposable saves.
 - Check tournament title recognition and career progression; compare expected stats with recorded results.

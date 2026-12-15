@@ -57,6 +57,10 @@ jobs:
           set -o pipefail
           xcodebuild -project CampusKings.xcodeproj -scheme CampusKings -configuration Debug -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -derivedDataPath build-validation/simulator -resultBundlePath build-validation/simulator.xcresult CODE_SIGNING_ALLOWED=NO build 2>&1 | tee build-validation/simulator.log
           test -d build-validation/simulator/Build/Products/Debug-iphonesimulator/CampusKings.app
+      - name: Launch iPhone simulator and capture startup screenshot
+        shell: bash
+        timeout-minutes: 12
+        run: bash scripts/simulator-smoke.sh build-validation/simulator/Build/Products/Debug-iphonesimulator/CampusKings.app build-validation
       - name: Swift core tests on macOS
         run: swift test --jobs 4
       - name: Preserve Xcode diagnostics
@@ -67,5 +71,7 @@ jobs:
           path: |
             build-validation/*.log
             build-validation/*.xcresult
+            build-validation/*.png
+            build-validation/simulator-devices.json
           if-no-files-found: ignore
           retention-days: 14
