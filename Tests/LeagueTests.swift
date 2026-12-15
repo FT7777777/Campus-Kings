@@ -108,6 +108,25 @@ final class LeagueTests: XCTestCase {
         XCTAssertThrowsError(try expanded.validateCampaignRoster())
     }
 
+    func testCourtDesignCoverageAndStableSchoolBranding() {
+        let league = League.generateExpanded()
+        XCTAssertEqual(Set(league.schools.map { $0.identity.courtPattern }),Set(0...3))
+        XCTAssertEqual(Set(league.schools.map { $0.identity.arena }).count,league.schools.count)
+        for original in league.schools {
+            let identity = original.identity
+            XCTAssertTrue((2400...21600).contains(identity.capacity))
+            XCTAssertFalse(identity.tradition.isEmpty)
+            XCTAssertFalse(identity.mascotSymbol.isEmpty)
+            XCTAssertTrue(identity.arena.hasPrefix(original.name))
+            XCTAssertLessThanOrEqual(original.primary,0xFFFFFF)
+            XCTAssertLessThanOrEqual(original.secondary,0xFFFFFF)
+            var evolved = original
+            evolved.roster.reverse()
+            evolved.prestige += 1
+            XCTAssertEqual(evolved.identity,identity,"Roster and prestige changes must not change arena identity")
+        }
+    }
+
     func testSchoolIdentityAndConferenceRivals() throws {
         let league = League.generateExpanded()
         let restored = try JSONDecoder().decode(League.self,from:JSONEncoder().encode(league))
