@@ -302,6 +302,83 @@ final class CourtScene: SKScene {
         arenaMessage.position = CGPoint(x:470,y:509); arenaMessage.verticalAlignmentMode = .center
         arenaMessage.zPosition = 2; arenaMessage.text = home.abbreviation + " ARENA"; addChild(arenaMessage)
     }
+    // Original team marks are drawn once at scene creation, using school colors.
+    private func schoolMark(_ school: School, scale: CGFloat) -> SKNode {
+        let mark = SKNode()
+        let primary = teamColor(school.primary)
+        let light = shade(teamColor(school.secondary),toward:.white,amount:0.28)
+        let dark = shade(primary,toward:.black,amount:0.72)
+        let mid = shade(primary,toward:.white,amount:0.35)
+        func shape(_ coordinates: [(CGFloat,CGFloat)], _ fill: SKColor, stroke: SKColor = .clear, width: CGFloat = 0) {
+            guard let first = coordinates.first else { return }
+            let path = CGMutablePath()
+            path.move(to:CGPoint(x:first.0,y:first.1))
+            for point in coordinates.dropFirst() { path.addLine(to:CGPoint(x:point.0,y:point.1)) }
+            path.closeSubpath()
+            let node = SKShapeNode(path:path)
+            node.fillColor = fill; node.strokeColor = stroke; node.lineWidth = width
+            node.lineJoin = .round; mark.addChild(node)
+        }
+        func disc(_ x: CGFloat,_ y: CGFloat,_ rx: CGFloat,_ ry: CGFloat,_ color: SKColor) {
+            let node = SKShapeNode(ellipseOf:CGSize(width:rx*2,height:ry*2))
+            node.position = CGPoint(x:x,y:y); node.fillColor = color; node.strokeColor = .clear
+            mark.addChild(node)
+        }
+        let name = school.mascot.lowercased()
+        let birds = ["falcons","hawks","eagles","ospreys","herons","condors","roadrunners","ravens"]
+        let cats = ["panthers","cougars","bobcats","jaguars"]
+        let canines = ["foxes","wolves","timberwolves","coyotes"]
+        if birds.contains(name) {
+            shape([(-36,22),(-11,35),(19,28),(36,13),(25,4),(38,-2),(17,-17),(-9,-30),(-22,-17),(-35,-3)],light,stroke:dark,width:3)
+            shape([(-36,22),(-10,35),(21,28),(9,14),(-14,5),(-27,-11)],mid)
+            shape([(9,14),(29,12),(38,-2),(19,-7),(12,-1)],.systemYellow,stroke:dark,width:2)
+            shape([(-6,12),(18,15),(9,6),(-1,5)],dark)
+            disc(8,10,2,2,.white)
+            shape([(-23,0),(-10,-4),(-18,-12),(-4,-12),(-9,-30)],dark)
+        } else if name == "owls" {
+            shape([(-32,31),(-15,21),(0,27),(15,21),(32,31),(29,-12),(16,-30),(0,-35),(-16,-30),(-29,-12)],mid,stroke:dark,width:3)
+            disc(-15,7,14,14,light); disc(15,7,14,14,light)
+            disc(-14,7,7,8,dark); disc(14,7,7,8,dark)
+            disc(-12,9,2.5,2.5,.white); disc(16,9,2.5,2.5,.white)
+            shape([(-6,-4),(6,-4),(0,-17)],.systemYellow,stroke:dark,width:1)
+        } else if canines.contains(name) || cats.contains(name) || ["bears","otters"].contains(name) {
+            if canines.contains(name) {
+                shape([(-33,34),(-9,22),(9,22),(33,34),(28,3),(34,-9),(15,-29),(0,-35),(-15,-29),(-34,-9),(-28,3)],mid,stroke:dark,width:3)
+            } else {
+                disc(-24,22,13,13,dark); disc(24,22,13,13,dark)
+                disc(-24,22,8,8,mid); disc(24,22,8,8,mid)
+                shape([(-29,21),(0,30),(29,21),(34,-5),(17,-27),(0,-34),(-17,-27),(-34,-5)],mid,stroke:dark,width:3)
+            }
+            shape([(-28,7),(-9,15),(0,1),(9,15),(28,7),(17,-15),(0,-30),(-17,-15)],light)
+            shape([(-22,11),(-4,7),(-9,0),(-21,3)],dark)
+            shape([(22,11),(4,7),(9,0),(21,3)],dark)
+            shape([(-8,-9),(8,-9),(0,-17)],dark)
+            disc(0,-23,8,3,dark)
+        } else if ["bison","mustangs","stallions","rams","elk"].contains(name) {
+            shape([(-33,20),(-19,34),(-11,16),(11,16),(19,34),(33,20),(23,3),(18,-20),(0,-34),(-18,-20),(-23,3)],mid,stroke:dark,width:3)
+            if ["bison","rams","elk"].contains(name) {
+                shape([(-18,20),(-34,36),(-39,16),(-25,7),(-13,13)],light,stroke:dark,width:2)
+                shape([(18,20),(34,36),(39,16),(25,7),(13,13)],light,stroke:dark,width:2)
+            } else { shape([(-14,25),(3,37),(14,23),(2,13)],dark) }
+            shape([(-19,0),(-8,6),(8,6),(19,0),(14,-25),(-14,-25)],light)
+            disc(-12,6,4,3,dark); disc(12,6,4,3,dark)
+            disc(-7,-17,3,3,dark); disc(7,-17,3,3,dark)
+        } else if ["orcas","sharks","gators","breakers"].contains(name) {
+            shape([(-39,-13),(-19,5),(-6,12),(2,34),(12,14),(32,9),(40,-6),(22,-22),(-7,-24),(-24,-17),(-39,-29)],mid,stroke:dark,width:3)
+            shape([(-19,-10),(3,-2),(34,-6),(22,-19),(-7,-20)],light)
+            disc(20,4,4,4,dark)
+            shape([(15,-7),(34,-9),(23,-13)],dark)
+        } else {
+            shape([(-35,32),(35,32),(31,-13),(0,-39),(-31,-13)],dark,stroke:light,width:4)
+            shape([(-28,25),(28,25),(24,-10),(0,-30),(-24,-10)],mid)
+            let letter = SKLabelNode(fontNamed:"AvenirNext-Heavy")
+            letter.text = String(school.abbreviation.prefix(2)); letter.fontSize = 30
+            letter.fontColor = light; letter.verticalAlignmentMode = .center
+            mark.addChild(letter)
+        }
+        mark.setScale(scale)
+        return mark
+    }
     private func makeMascot(_ school: School) -> SKNode {
         let mascot = SKNode()
         let body = SKShapeNode(rectOf:CGSize(width:30,height:22),cornerRadius:8)
@@ -312,9 +389,8 @@ final class CourtScene: SKScene {
             arm.fillColor = teamColor(school.secondary); arm.strokeColor = .darkGray
             arm.position = CGPoint(x:CGFloat(side)*17,y:1); mascot.addChild(arm)
         }
-        let head = SKLabelNode(fontNamed:"AppleColorEmoji")
-        head.text = school.identity.mascotSymbol; head.fontSize = 27
-        head.verticalAlignmentMode = .center; head.position.y = 15; head.zPosition = 1
+        let head = schoolMark(school,scale:0.47)
+        head.position.y = 19; head.zPosition = 1
         mascot.addChild(head)
         let name = SKLabelNode(fontNamed:"AvenirNext-Heavy")
         name.text = school.abbreviation; name.fontSize = 9
@@ -537,10 +613,13 @@ final class CourtScene: SKScene {
         let medallion = SKShapeNode(circleOfRadius:55)
         medallion.fillColor = teamColor(home.primary).withAlphaComponent(0.90); medallion.strokeColor = teamColor(home.secondary)
         medallion.lineWidth = 4; medallion.position = CGPoint(x:470,y:250); medallion.zPosition = 0.7; addChild(medallion)
-        let logo = SKLabelNode(fontNamed:"AvenirNext-Heavy"); logo.text = home.identity.mascotSymbol; logo.fontName = "AppleColorEmoji"; logo.fontSize = 36
-        logo.fontColor = .white; logo.position = CGPoint(x:470,y:255); logo.verticalAlignmentMode = .center; logo.zPosition = 0.8; addChild(logo)
-        let mascot = SKLabelNode(fontNamed:"AvenirNext-DemiBold"); mascot.text = home.abbreviation; mascot.fontSize = 12
-        mascot.fontColor = .white; mascot.position = CGPoint(x:470,y:227); mascot.zPosition = 0.8; addChild(mascot)
+        let crest = SKNode(); crest.position = CGPoint(x:470,y:250); crest.zPosition = 0.8
+        crest.zRotation = portraitCourt ? -.pi/2 : 0
+        let logo = schoolMark(home,scale:0.94)
+        logo.position.y = 7; crest.addChild(logo)
+        let mascot = SKLabelNode(fontNamed:"AvenirNext-Heavy"); mascot.text = home.abbreviation; mascot.fontSize = 14
+        mascot.fontColor = .white; mascot.position.y = -39; mascot.verticalAlignmentMode = .center
+        crest.addChild(mascot); addChild(crest)
     }
     #if targetEnvironment(simulator)
     private var ciGameplayReported = false
