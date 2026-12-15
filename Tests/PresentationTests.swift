@@ -330,4 +330,14 @@ final class PresentationTests: XCTestCase {
         XCTAssertEqual(season.schoolPollHistory(season.user).map(\.round),[0,game.round])
         XCTAssertEqual(season.schoolSeasonArchives().count,league.schools.count)
     }
+
+    func testPortraitCourtInputMatchesScreenDirections() {
+        XCTAssertEqual(CourtOrientation.worldInput(Vec(0,1),portrait:true),Vec(1,0))
+        XCTAssertEqual(CourtOrientation.worldInput(Vec(1,0),portrait:true),Vec(0,-1))
+        XCTAssertEqual(CourtOrientation.worldInput(Vec(-1,0),portrait:true),Vec(0,1))
+        XCTAssertEqual(CourtOrientation.worldInput(Vec(0,-1),portrait:true),Vec(-1,0))
+        let diagonal = Vec(0.6,0.8)
+        XCTAssertEqual(CourtOrientation.worldInput(diagonal,portrait:false),diagonal)
+        XCTAssertEqual(CourtOrientation.worldInput(diagonal,portrait:true).length,diagonal.length,accuracy:0.000001)
+    }
 }

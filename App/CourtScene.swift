@@ -5,6 +5,7 @@ import AVFoundation
 
 final class CourtScene: SKScene {
     private var game: Game
+    private let portraitCourt = UIDevice.current.userInterfaceIdiom == .phone
     private let home: School, away: School
     private let halfLength: Double
     private let lockedPlayer: Int?
@@ -125,6 +126,19 @@ final class CourtScene: SKScene {
         ballNode.fillColor = ballReward.map { teamColor($0.color) } ?? .orange; ballNode.strokeColor = ballReward == .midnightBall ? .white : .black; ballNode.lineWidth = 1.5; ballNode.zPosition = 8; addChild(ballNode)
         selectedName.fontSize = 10; selectedName.fontColor = .white; selectedName.zPosition = 9
         selectedName.verticalAlignmentMode = .center; addChild(selectedName)
+        if portraitCourt {
+            // The world is still 940 x 500; a rotated camera displays the long axis vertically.
+            size = CGSize(width:624,height:1004)
+            anchorPoint = CGPoint(x:0.5,y:0.5)
+            let verticalCamera = SKCameraNode()
+            verticalCamera.position = CGPoint(x:470,y:250)
+            verticalCamera.zRotation = -.pi/2
+            addChild(verticalCamera)
+            camera = verticalCamera
+            selectedName.zRotation = -.pi/2
+            arcadePlate.zRotation = -.pi/2
+            arcadePlate.position = CGPoint(x:745,y:250)
+        }
         previousPositions = game.players.map { $0.position }; render()
         if !pausedMatch { audio.startCrowd() }
     }
@@ -468,7 +482,8 @@ final class CourtScene: SKScene {
             let lift = dunking ? game.dunkLift : 0
             node.position = CGPoint(x:dunking ? game.ball.x : p.position.x,y:(dunking ? game.ball.y : p.position.y)+lift)
             node.setScale(dunking ? 1.10 : 1)
-            node.zRotation = !reducedMotion && p.id == game.selected && game.spinning ? CGFloat(1-game.crossoverTime/0.40)*2*CGFloat.pi : 0
+            let spin:CGFloat = !reducedMotion && p.id == game.selected && game.spinning ? CGFloat(1-game.crossoverTime/0.40)*2*CGFloat.pi : 0
+            node.zRotation = (portraitCourt ? -.pi/2 : 0) + spin
             let moving = previousPositions.indices.contains(p.id) && p.position.distance(previousPositions[p.id]) > 0.4
             let stride = moving && !reducedMotion ? sin(motionPhase+CGFloat(p.id))*3 : 0
             leftShoes[p.id].position.y = -23+stride
@@ -482,7 +497,7 @@ final class CourtScene: SKScene {
             displayedSelection = game.selected
             selectedName.text = p.name.isEmpty ? "#\(p.number)" : "#\(p.number) \(p.name.split(separator:" ").last.map(String.init) ?? p.name)"
         }
-        selectedName.position = CGPoint(x:min(875,max(65,p.position.x)),y:min(483,max(17,p.position.y+32)))
+        selectedName.position = portraitCourt ? CGPoint(x:min(905,p.position.x+32),y:min(435,max(65,p.position.y))) : CGPoint(x:min(875,max(65,p.position.x)),y:min(483,max(17,p.position.y+32)))
         selectedName.isHidden = pausedMatch || game.finished
         ballShadow.position = CGPoint(x:game.ball.x,y:game.ball.y)
         let height = reducedMotion ? 0 : game.ballHeight
@@ -500,7 +515,7 @@ final class CourtScene: SKScene {
         let hud = HUD(home:game.homeScore,away:game.awayScore,half:game.half,seconds:Int(ceil(game.gameClock)),shot:Int(ceil(game.shotClock)),makes:game.makes,attempts:game.attempts,turnovers:game.turnovers,status:game.status + (p.name.isEmpty ? "" : " • " + p.name),offense:offense,finished:game.finished,paused:pausedMatch, stamina:Int(p.stamina*100),homeFouls:game.homeFouls,awayFouls:game.awayFouls,freeThrows:game.freeThrowsRemaining,ftMade:game.freeThrowsMade,ftAttempts:game.freeThrowsAttempted,steals:game.steals,meter:game.shotMeter,feedback:game.lastShotFeedback,canShoot:game.canShoot,canPass:game.canPass,canDefend:game.freeThrowsRemaining == 0 && game.possession.map {game.players[$0].team == .away} == true, careerStats:careerStats, requestPass:game.isPlayerLocked && game.possession != game.selected, canCallScreen:game.canCallScreen, canRollPass:game.canRollPass, screenPhase:game.screenPhase, homeTimeouts:game.homeTimeoutsRemaining, timeoutActive:game.timeoutActive, canCallTimeout:game.canCallTimeout, broadcastBreak:broadcastBreak,canCrossover:game.canCrossover,closeRangeShot:game.closeRangeShot,canAlleyOop:game.canAlleyOop,prefersSpin:game.prefersSpin,heat:game.selectedHeat.streak,buzzerTeam:game.lastBuzzerPeriod == game.half ? game.lastBuzzerTeam : nil,achievement:game.achievementSnapshot)
         if hud != lastHUD { lastHUD = hud; onHUD?(hud) }
     }
-    func setInput(_ value:Vec) { if !pausedMatch && !game.finished {game.input = value} }
+    func setInput(_ value:Vec) { if !pausedMatch && !game.finished {game.input = CourtOrientation.worldInput(value,portrait:portraitCourt)} }
     func pass() { if !pausedMatch {game.pass(); render()} }
     func callScreen() { if !pausedMatch { _ = game.callScreen(); render() } }
     func passToRoller() { if !pausedMatch { _ = game.passToRoller(); render() } }

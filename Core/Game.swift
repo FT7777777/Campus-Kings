@@ -12,6 +12,12 @@ public struct Vec: Equatable {
     public func distance(_ b: Vec)->Double { (self-b).length }
     public func bounded()->Vec { Vec(min(920,max(20,x)),min(480,max(20,y))) }
 }
+/// Screen-relative movement for the vertical phone court; physics stays in world coordinates.
+public enum CourtOrientation {
+    public static func worldInput(_ screen:Vec,portrait:Bool) -> Vec {
+        portrait ? Vec(screen.y,-screen.x) : screen
+    }
+}
 public enum Team: Int, CaseIterable { case home, away
     public var other: Team { self == .home ? .away : .home }
     public var hoop: Vec { Vec(self == .home ? 888 : 52,250) }

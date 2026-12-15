@@ -13,7 +13,7 @@ final class PortalTests: XCTestCase {
         var d = fresh(); XCTAssertFalse(d.openPortal()); XCTAssertFalse(d.offerTransfer("unknown")); d.finishSeason(); XCTAssertTrue(d.openPortal()); XCTAssertFalse(d.openPortal())
         let candidates = d.market!.candidates; XCTAssertFalse(candidates.isEmpty); XCTAssertTrue(candidates.allSatisfy{$0.source != d.school.id && $0.player.year != .senior}); XCTAssertEqual(Set(candidates.map(\.id)).count,candidates.count)
         let count = d.availableOffers; XCTAssertTrue(d.offerTransfer(candidates[0].id)); XCTAssertEqual(d.availableOffers,count-1); XCTAssertFalse(d.offerTransfer(candidates[0].id))
-        for recruit in d.recruits.prefix(count-1) { XCTAssertTrue(d.offer(recruit.id)) }; XCTAssertEqual(d.availableOffers,0); XCTAssertFalse(d.offerTransfer(candidates[1].id)); d.withdrawTransfer(candidates[0].id); XCTAssertEqual(d.availableOffers,1)
+        for recruit in d.recruits.filter({ d.aiCommitment($0.id) == nil }).prefix(count-1) { XCTAssertTrue(d.offer(recruit.id)) }; XCTAssertEqual(d.availableOffers,0); XCTAssertFalse(d.offerTransfer(candidates[1].id)); d.withdrawTransfer(candidates[0].id); XCTAssertEqual(d.availableOffers,1)
     }
     func testRetentionAndTransferEligibility() {
         var d = fresh(); d.finishSeason(); XCTAssertTrue(d.openPortal()); let p = d.school.roster.first{d.atRisk($0)}!

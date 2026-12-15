@@ -41,3 +41,7 @@ The earlier detailed README is preserved at [this exact revision](https://github
 ## Current regression fixes
 
 The alley-oop cut now has a longer flight window and faster receiver movement; contested finishes remain probabilistic, and lob interceptions are still possible. News regression coverage checks the actual score and played status while allowing rivalry/upset headline priority. See [issue #2](https://github.com/FT7777777/Campus-Kings/issues/2) for the validation gate.
+
+## Portrait court rendering
+
+The phone camera rotates the existing court without changing game physics; screen-relative joystick input is converted back to world coordinates. Player sprites, selected-player labels and arcade reaction cards are counter-rotated for readability. The tablet retains horizontal presentation. Verify camera framing, court decoration, thumb reach, sprint and directional controls on real hardware. The scholarship regression now fills remaining slots with available recruits rather than rival commitments.

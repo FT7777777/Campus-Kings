@@ -155,15 +155,15 @@ struct GameView: View {
                             .frame(maxWidth:.infinity,alignment:.leading)
                         HStack(spacing:8) {
                             if !model.leftHanded { Spacer(minLength:0) }
-                            VStack(spacing:8) {
+                            HStack(spacing:8) {
+                                if model.leftHanded { joystick(size:96,autoSprint:true) }
                                 actionControls
-                                joystick(size:110,autoSprint:true)
-                                Text("Drag to move • outer ring to sprint").font(.caption2).foregroundStyle(.secondary)
+                                if !model.leftHanded { joystick(size:96,autoSprint:true) }
                             }.padding(8)
                                 .background(Color.white.opacity(0.06),in:RoundedRectangle(cornerRadius:14))
                             if model.leftHanded { Spacer(minLength:0) }
                         }
-                        Text("Release movement before tapping an action. Hold SHOOT, release at green.").font(.caption2).foregroundStyle(.secondary).multilineTextAlignment(.center)
+                        Text("Drag to move; outer ring to sprint. Hold SHOOT, release at green.").font(.caption2).foregroundStyle(.secondary).multilineTextAlignment(.center)
                     }.padding(.horizontal,12).padding(.bottom,8)
                 } else {
                     HStack(spacing:10) {
