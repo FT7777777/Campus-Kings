@@ -782,7 +782,7 @@ final class CourtScene: SKScene {
             if oldHalf == 1 && game.half == 2 {
                 broadcastBreak = "HALFTIME"
                 pausedMatch = true
-                game.input = .zero; game.sprinting = false
+                game.input = .zero; game.sprinting = false; game.setGuard(false)
                 audio.stopCrowd()
                 break
             }
@@ -886,6 +886,8 @@ final class CourtScene: SKScene {
     func cancelShotInput() { game.cancelShot(); render() }
     func pumpFake() { if !pausedMatch { game.cancelShot(); _ = game.pumpFake(); render() } }
     func setSprint(_ value:Bool) { game.sprinting = value && !pausedMatch && !game.finished }
+    func setGuard(_ value:Bool) { game.setGuard(value && !pausedMatch && !game.finished) }
+    var stealReady: Bool { game.canSteal }
     func shoot() { if !pausedMatch {game.shoot(); render()} }
     func defend() { if !pausedMatch {game.defend(); render()} }
     func crossover(aim:Vec? = nil) {
@@ -904,7 +906,7 @@ final class CourtScene: SKScene {
         lastTime = 0
         render()
     }
-    func togglePause() { guard !game.finished else {return}; if pausedMatch && game.timeoutActive { _ = game.endTimeout() }; pausedMatch.toggle(); if !pausedMatch { broadcastBreak = nil }; if pausedMatch { audio.stop() } else { audio.startCrowd() }; game.input = .zero; game.sprinting = false; game.cancelShot(); lastTime = 0; render() }
+    func togglePause() { guard !game.finished else {return}; if pausedMatch && game.timeoutActive { _ = game.endTimeout() }; pausedMatch.toggle(); if !pausedMatch { broadcastBreak = nil }; if pausedMatch { audio.stop() } else { audio.startCrowd() }; game.input = .zero; game.sprinting = false; game.setGuard(false); game.cancelShot(); lastTime = 0; render() }
     func playerOfGame() -> Game.BoxScoreRow? { game.playerOfGame() }
     func teamTotals(for team:Team) -> PlayerBox { game.teamTotals(for:team) }
     func boxScore(for team:Team) -> [Game.BoxScoreRow] { game.boxScore(for:team) }

@@ -36,6 +36,24 @@ final class GameTests: XCTestCase {
         XCTAssertTrue(g.lastShotFeedback.contains("Excellent"))
         var cancelled = Game(); cancelled.beginShot(); cancelled.cancelShot(); cancelled.releaseShot(); XCTAssertEqual(cancelled.attempts,0)
     }
+    func testGuardDirectionShadesBasketAndStopsAtTarget() {
+        let handler = Vec(200,250), hoop = Team.away.hoop
+        let direction = Game.guardDirection(defender:Vec(250,250),handler:handler,hoop:hoop)
+        XCTAssertLessThan(direction.x,0)
+        XCTAssertEqual(direction.y,0,accuracy:0.001)
+        XCTAssertLessThanOrEqual(direction.length,0.88)
+        XCTAssertEqual(Game.guardDirection(defender:Vec(162,250),handler:handler,hoop:hoop),.zero)
+    }
+    func testGuardUnavailableOnOffenseAndDuringFreeThrows() {
+        var game = Game()
+        XCTAssertFalse(game.canGuard)
+        game.setGuard(true)
+        XCTAssertFalse(game.guarding)
+        game.registerFoul(defender:0,shooter:5,shots:2)
+        game.setGuard(true)
+        XCTAssertFalse(game.guarding)
+        XCTAssertFalse(game.canSteal)
+    }
     func testThumbDeadZoneAndSprintHysteresis() {
         XCTAssertEqual(ThumbControl.movement(Vec(2,1),radius:32,wasSprinting:false).input,.zero)
         XCTAssertEqual(ThumbControl.movement(Vec(.nan,0),radius:32,wasSprinting:true).input,.zero)

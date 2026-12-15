@@ -104,7 +104,7 @@ public struct Game {
         homeTimeoutsRemaining -= 1
         timeoutActive = true
         screen = nil; trapTimer = 0
-        input = .zero; sprinting = false
+        input = .zero; sprinting = false; guarding = false
         for i in players.indices {
             players[i].stamina = min(1,players[i].stamina+0.22)
         }
@@ -337,6 +337,24 @@ public struct Game {
     public private(set) var attempts = 0, makes = 0, turnovers = 0
     public var input = Vec.zero
     public var sprinting = false
+    public private(set) var guarding = false
+    public var canGuard: Bool {
+        !finished && !timeoutActive && freeThrowShooter == nil && possession.map { players[$0].team == .away } == true
+    }
+    public var canSteal: Bool {
+        canGuard && stealCooldown <= 0 && possession.map { players[selected].position.distance(players[$0].position) < 48 } == true
+    }
+    public mutating func setGuard(_ enabled:Bool) {
+        guarding = enabled && canGuard
+    }
+    /// Help the player stay between the ball and the defending basket.
+    /// A manual joystick input always overrides this optional assistance.
+    public static func guardDirection(defender:Vec,handler:Vec,hoop:Vec) -> Vec {
+        let target = (handler+(hoop-handler).unit*38).bounded()
+        let delta = target-defender
+        guard delta.length.isFinite, delta.length > 5 else { return .zero }
+        return delta.unit*min(0.88,delta.length/42)
+    }
     public private(set) var crossoverTime = 0.0
     public private(set) var crossoverCooldown = 0.0
     private var crossoverDirection = Vec.zero
@@ -611,7 +629,7 @@ public struct Game {
                 players[i].position = (inbound[i]+Vec(-48,0)).bounded()
             }
         }
-        offenseTeam = team; shotMeter = nil; freeThrowShooter = nil; freeThrowsRemaining = 0; sprinting = false; passCooldown = 0; possession = start; ball = players[start].position; selected = lockedPlayer ?? 0; flight = nil; lastPasser = nil; assistReceiver = nil; pendingPasser = nil; assistTime = 0; shotClock = 30; aiTimer = 0; input = .zero
+        guarding = false; offenseTeam = team; shotMeter = nil; freeThrowShooter = nil; freeThrowsRemaining = 0; sprinting = false; passCooldown = 0; possession = start; ball = players[start].position; selected = lockedPlayer ?? 0; flight = nil; lastPasser = nil; assistReceiver = nil; pendingPasser = nil; assistTime = 0; shotClock = 30; aiTimer = 0; input = .zero
         substitutionWindow = true
         let manuallyChanged = applyQueuedSubstitutions()
         rotateAtStoppage(excluding:manuallyChanged)
@@ -623,6 +641,7 @@ public struct Game {
         let oldTeam = offenseTeam
         crossoverTime = 0; spinning = false; trapTimer = 0; lobReceiver = nil; clearFake()
         offenseTeam = players[id].team
+        if offenseTeam != .away { guarding = false }
         shotMeter = nil
         possession = id; ball = players[id].position; flight = nil
         if oldTeam != players[id].team { shotClock = 30 }
@@ -723,7 +742,7 @@ public struct Game {
         crossoverTime = 0; spinning = false; lobReceiver = nil; clearFake()
         players[defender].fouls += 1; playerStats[defender].fouls += 1
         if players[defender].team == .home { homeFouls += 1 } else { awayFouls += 1 }
-        shotMeter = nil; flight = nil; input = .zero
+        shotMeter = nil; flight = nil; input = .zero; guarding = false
         if shots > 0 {
             freeThrowShooter = shooter; freeThrowsRemaining = shots; freeThrowTimer = 0
             possession = shooter; offenseTeam = players[shooter].team
@@ -793,8 +812,10 @@ public struct Game {
         let bursting = crossoverTime > 0 && possession == selected
         crossoverTime = max(0,crossoverTime-dt)
         if crossoverTime == 0 { spinning = false }
-        let direction = bursting ? crossoverDirection : (input.length > 1 ? input.unit : input)
-        let running = sprinting && direction.length > 0.2 && players[selected].stamina > 0.25
+        let assisted = guarding && canGuard && input.length < 0.12
+        let manual = input.length > 1 ? input.unit : input
+        let direction = bursting ? crossoverDirection : assisted ? Self.guardDirection(defender:players[selected].position,handler:players[possession!].position,hoop:Team.away.hoop) : manual
+        let running = sprinting && !assisted && direction.length > 0.2 && players[selected].stamina > 0.25
         players[selected].position = (players[selected].position+direction*players[selected].speed*dt*(0.72+0.28*players[selected].stamina)*(bursting ? 1.75 : running ? 1.32 : 1)).bounded()
         for i in players.indices {
             let drain = i == selected && running ? 0.095 : (i == selected && direction.length > 0.2 ? 0.009 : -0.014)

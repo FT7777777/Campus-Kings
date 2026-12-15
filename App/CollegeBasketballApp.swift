@@ -84,6 +84,7 @@ struct GameView: View {
     init(home: School, away: School, settings: ExhibitionSettings, halfLength: Double = 120, stage: MatchStage = .exhibition, visitorVenue: Bool = false, onFinish: ((Int,Int) -> Void)? = nil, onBoxFinish: ((Int,Int,RecordedGameBox) -> Void)? = nil, lockedPlayer: Int? = nil, onCareerFinish: ((Int,Int,PlayerBox) -> Void)? = nil, challengeObjective: String? = nil, scenario: ArcadeScenario? = nil, arcadeChallenge: ArcadeChallenge? = nil, onExit: @escaping () -> Void) { _model = StateObject(wrappedValue: MatchController(home: home, away: away, settings: settings, halfLength: halfLength, lockedPlayer:lockedPlayer, stage:stage, visitorVenue:visitorVenue, scenario:scenario)); self.stage = stage; self.onExit = onExit; self.onFinish = onFinish; self.onBoxFinish = onBoxFinish; self.lockedPlayer = lockedPlayer; self.onCareerFinish = onCareerFinish; self.challengeObjective = challengeObjective; self.arcadeChallenge = arcadeChallenge; self.arcadeDifficulty = settings.difficulty ?? .standard }
     @State private var stick = CGSize.zero
     @GestureState private var thumbDragging = false
+    @GestureState private var guardHeld = false
     @State private var shooting = false
     @State private var shotCancel = false
     @State private var passAim = CGSize.zero
@@ -141,7 +142,7 @@ struct GameView: View {
             try? await Task.sleep(nanoseconds:3_000_000_000)
             if !Task.isCancelled { model.achievementNotice = nil }
         }
-        .onDisappear { model.court.setInput(.zero); model.court.setSprint(false); model.court.cancelShotInput(); model.court.stopAudio() }
+        .onDisappear { model.court.setInput(.zero); model.court.setSprint(false); model.court.setGuard(false); model.court.cancelShotInput(); model.court.stopAudio() }
         .onChange(of:model.hud.paused) { _, paused in if paused { stick = .zero; passAim = .zero; moveAim = .zero; shooting = false; shotCancel = false; sprinting = false } }
         .onChange(of:model.hud.finished) { _, finished in if finished { onFinish?(model.hud.home,model.hud.away); onBoxFinish?(model.hud.home,model.hud.away,RecordedGameBox(home:model.court.boxScore(for:.home),away:model.court.boxScore(for:.away))); onCareerFinish?(model.hud.home,model.hud.away,model.court.careerStats) } }
         .onReceive(NotificationCenter.default.publisher(for:UIApplication.willResignActiveNotification)) { _ in model.court.pauseIfActive(); stick = .zero; shooting = false; sprinting = false }
@@ -305,7 +306,7 @@ struct GameView: View {
                     phoneAux("LOB",icon:"arrow.up.right",enabled:lockedPlayer == nil && model.hud.canAlleyOop) { model.court.alleyOop() }
                 } else {
                     action("SWITCH",color:.blue,enabled:model.hud.canDefend && lockedPlayer == nil) { model.court.switchPlayer() }
-                    action("STEAL",color:.orange,enabled:model.hud.canDefend) { model.court.defend() }
+                    action(model.court.stealReady ? "STEAL!" : "STEAL",color:model.court.stealReady ? .green : .orange,enabled:model.hud.canDefend && model.court.stealReady) { model.court.defend() }
                     Color.clear.frame(width:44,height:44).allowsHitTesting(false)
                 }
             }
@@ -317,13 +318,26 @@ struct GameView: View {
                     phoneMoveControl
                     phoneAux("FAKE",icon:"arrow.uturn.up",enabled:model.hud.canShoot && model.hud.freeThrows == 0) { model.court.pumpFake() }
                 } else {
-                    // Retain the same thumb targets and joystick location on possession changes.
-                    Color.clear.frame(width:64,height:44).allowsHitTesting(false)
+                    // Hold to shade the ball; release or drag the joystick to take over.
+                    guardControl
                     Color.clear.frame(width:64,height:44).allowsHitTesting(false)
                     Color.clear.frame(width:44,height:44).allowsHitTesting(false)
                 }
             }
         }
+    }
+    private var guardControl: some View {
+        Text(guardHeld ? "GUARDING" : "GUARD").font(.system(size:10,weight:.heavy))
+            .frame(width:64,height:44)
+            .background(controlSurface(guardHeld ? .green : .cyan,enabled:model.hud.canDefend))
+            .contentShape(Rectangle())
+            .gesture(DragGesture(minimumDistance:0)
+                .updating($guardHeld) { _, active, _ in active = true }
+                .onChanged { _ in model.court.setGuard(model.hud.canDefend) }
+                .onEnded { _ in model.court.setGuard(false) })
+            .onChange(of:guardHeld) { _, held in if !held { model.court.setGuard(false) } }
+            .onDisappear { model.court.setGuard(false) }
+            .accessibilityLabel("Hold to guard ball handler")
     }
     private func phoneAux(_ title:String,icon:String,enabled:Bool,perform:@escaping () -> Void) -> some View {
         Button(action:perform) {
