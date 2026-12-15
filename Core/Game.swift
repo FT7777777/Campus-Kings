@@ -271,6 +271,25 @@ public struct Game {
     public private(set) var attempts = 0, makes = 0, turnovers = 0
     public var input = Vec.zero
     public var sprinting = false
+    /// The app uses arcade controls; the original engine remains available for
+    /// reproducible simulation and legacy test scenarios.
+    public let arcade: Bool
+    public let difficulty: Difficulty
+    public var shotMeterDuration: Double { arcade ? 0.68 : 0.85 }
+    public var greenWindow: Double {
+        guard arcade else { return 0.054 }
+        switch difficulty { case .rookie: return 0.18; case .standard: return 0.13; case .expert: return 0.085 }
+    }
+    public func releaseQuality(at meter:Double) -> Double {
+        guard meter.isFinite else { return 0 }
+        let m = min(1,max(0,meter))
+        if !arcade { return max(0,1-abs(m-0.68)/0.45) }
+        // Quick taps remain viable; deliberately timing the green zone pays off.
+        if m < 0.12 { return difficulty == .rookie ? 0.78 : difficulty == .expert ? 0.64 : 0.72 }
+        let error = abs(m-0.68)
+        if error <= greenWindow { return 1 }
+        return max(0.25,1-(error-greenWindow)/0.40)
+    }
     public private(set) var shotMeter: Double? = nil
     public private(set) var homeFouls = 0, awayFouls = 0, freeThrowsMade = 0, freeThrowsAttempted = 0, steals = 0
     public private(set) var lastShotFeedback = ""
@@ -299,7 +318,8 @@ public struct Game {
     private var flight: Flight?
     private struct Flight { var start: Vec, end: Vec, elapsed: Double, duration: Double; var kind: Kind }
     private enum Kind { case pass(Int), shot(Int, Int, Bool), rebound(Team) }
-    public init(seed: UInt64 = 42, halfLength: Double = 120, home: School? = nil, away: School? = nil, homeLineup: [String:String] = [:], awayLineup: [String:String] = [:], lockedPlayer: Int? = nil, difficulty: Difficulty = .standard) {
+    public init(seed: UInt64 = 42, halfLength: Double = 120, home: School? = nil, away: School? = nil, homeLineup: [String:String] = [:], awayLineup: [String:String] = [:], lockedPlayer: Int? = nil, difficulty: Difficulty = .standard, arcade: Bool = false) {
+        self.arcade = arcade; self.difficulty = difficulty
         self.lockedPlayer = lockedPlayer.flatMap { (0..<5).contains($0) ? $0 : nil }
         homeName = home?.name ?? Team.home.name; awayName = away?.name ?? Team.away.name
         self.rng = seed == 0 ? 42 : seed; self.halfLength = max(1,halfLength); self.gameClock = max(1,halfLength)
@@ -490,7 +510,7 @@ public struct Game {
         substitutionWindow = false
         pendingPasser = from; lastPasser = nil; assistReceiver = nil; assistTime = 0
         let a = players[from].position, b = players[to].position
-        flight = Flight(start:a,end:b,elapsed:0,duration:max(0.16,a.distance(b)/650),kind:.pass(to)); possession = nil; status = "Pass"
+        flight = Flight(start:a,end:b,elapsed:0,duration:max(arcade ? 0.11 : 0.16,a.distance(b)/(arcade ? 900 : 650)),kind:.pass(to)); possession = nil; status = "Pass"
     }
     public mutating func beginShot() {
         guard shotMeter == nil, canShoot else { return }
@@ -500,7 +520,7 @@ public struct Game {
     public mutating func cancelShot() { shotMeter = nil }
     public mutating func releaseShot() {
         guard let meter = shotMeter else { return }; shotMeter = nil
-        shoot(timing: max(0, 1 - abs(meter - 0.68) / 0.45))
+        shoot(timing:releaseQuality(at:meter))
     }
     public mutating func shoot(timing: Double = 0.65) {
         guard !finished else { return }
@@ -519,7 +539,9 @@ public struct Game {
         let player = players[p], hoop = player.team.hoop, distance = player.position.distance(hoop)
         let contest = pressure(p)
         let three = distance >= 213 || (abs(player.position.y-250) >= 205 && abs(player.position.x-hoop.x) <= 58)
-        let chance = min(0.97,max(0.02,player.shooting + 0.28 - distance/530 - contest*0.38 + (timing-0.65)*0.35 - (1-player.stamina)*0.20))
+        let base = player.shooting + 0.28 - distance/530 - contest*0.38 + (timing-0.65)*0.35 - (1-player.stamina)*0.20
+        let boost = arcade && distance < 310 ? 0.07 + (timing >= 0.99 ? 0.07 : 0) : 0
+        let chance = min(0.97,max(0.02,base+boost))
         lastShotFeedback = timing > 0.88 ? "Excellent release" : timing > 0.55 ? "Good release" : "Poor release"
         if contest > 0.55 { lastShotFeedback += " • contested" }
         if contest > 0.55 && random() < 0.075, let defender = nearestOpponent(to:p) {
@@ -528,7 +550,7 @@ public struct Game {
         let made = random() < chance
         if player.team == .home { attempts += 1 }; playerStats[p].attempts += 1
         players[p].stamina = max(0.15,player.stamina-0.025)
-        flight = Flight(start:player.position,end:hoop,elapsed:0,duration:max(0.42,min(1.05,distance/360)),kind:.shot(p,three ? 3 : 2,made)); possession = nil; status = three ? "Three-point attempt" : "Shot attempt"
+        flight = Flight(start:player.position,end:hoop,elapsed:0,duration:arcade ? max(0.29,min(0.78,distance/480)) : max(0.42,min(1.05,distance/360)),kind:.shot(p,three ? 3 : 2,made)); possession = nil; status = three ? "Three-point attempt" : "Shot attempt"
     }
     private func nearestOpponent(to id:Int)->Int? {
         players.filter {$0.team != players[id].team}.min { $0.position.distance(players[id].position) < $1.position.distance(players[id].position) }?.id
@@ -562,11 +584,11 @@ public struct Game {
     }
     public mutating func defend() {
         guard !finished, !timeoutActive, freeThrowShooter == nil, stealCooldown <= 0, let p = possession, players[p].team == .away else { return }
-        stealCooldown = 0.9
-        if players[selected].position.distance(players[p].position) < 48 {
+        stealCooldown = arcade ? 0.65 : 0.9
+        if players[selected].position.distance(players[p].position) < (arcade ? 55 : 48) {
             let roll = random()
-            if roll < 0.40 { steals += 1; playerStats[selected].steals += 1; playerStats[p].turnovers += 1; changePossession(selected,message:"Steal!") }
-            else if roll < 0.65 { registerFoul(defender:selected,shooter:p,shots:homeFouls >= 6 ? 2 : 0) }
+            if roll < (arcade ? 0.49 : 0.40) { steals += 1; playerStats[selected].steals += 1; playerStats[p].turnovers += 1; changePossession(selected,message:"Steal!") }
+            else if roll < (arcade ? 0.63 : 0.65) { registerFoul(defender:selected,shooter:p,shots:homeFouls >= 6 ? 2 : 0) }
             else { status = "Steal attempt" }
         } else { status = "Too far to steal" }
     }
@@ -578,7 +600,7 @@ public struct Game {
         guard !finished, !timeoutActive, raw.isFinite, raw > 0 else { return }
         let dt = min(0.05,raw)
         substitutionWindow = false
-        if let meter = shotMeter { shotMeter = min(1,meter + dt/0.85) }
+        if let meter = shotMeter { shotMeter = min(1,meter + dt/shotMeterDuration) }
         if freeThrowShooter != nil {
             freeThrowTimer += dt
             if !isHomeFreeThrow && freeThrowTimer >= 1.1 { takeFreeThrow(timing:0.65) }
@@ -598,9 +620,11 @@ public struct Game {
         advanceScreen(dt)
         let direction = input.length > 1 ? input.unit : input
         let running = sprinting && direction.length > 0.2 && players[selected].stamina > 0.25
-        players[selected].position = (players[selected].position+direction*players[selected].speed*dt*(0.72+0.28*players[selected].stamina)*(running ? 1.32 : 1)).bounded()
+        let movementBoost = arcade ? 1.12 : 1.0
+        let sprintBoost = running ? (arcade ? 1.52 : 1.32) : 1
+        players[selected].position = (players[selected].position+direction*players[selected].speed*dt*movementBoost*(0.72+0.28*players[selected].stamina)*sprintBoost).bounded()
         for i in players.indices {
-            let drain = i == selected && running ? 0.095 : (i == selected && direction.length > 0.2 ? 0.009 : -0.014)
+            let drain = i == selected && running ? (arcade ? 0.068 : 0.095) : (i == selected && direction.length > 0.2 ? 0.009 : (arcade ? -0.024 : -0.014))
             let pressureDrain = players[i].team == .home && offense == .away && pressureDefense ? (homeDefense == .fullCourtPress ? 0.052 : 0.032) : 0.0
             players[i].stamina = min(1,max(0.15,players[i].stamina-(drain+pressureDrain)*dt))
         }
@@ -694,7 +718,7 @@ public struct Game {
                     }
                 }
                 let backcourt = team == .away && homeDefense == .fullCourtPress && players[p].position.x > 470
-                if (!backcourt && ((distance < 180 && pressure(p) < 0.7 && aiTimer > 2.3) || aiTimer > 8)) || shotClock < 1.5 { startShot(p,timing:0.55+random()*0.35) }
+                if (!backcourt && ((distance < 180 && pressure(p) < 0.7 && aiTimer > (arcade ? 1.7 : 2.3)) || aiTimer > (arcade ? 5.5 : 8))) || shotClock < 1.5 { startShot(p,timing:0.55+random()*0.35) }
                 else if (aiTimer > 3.2 || (trapped && aiTimer > 0.8)) && passCooldown <= 0 {
                     let candidates = players.filter {$0.team == team && $0.id != p}
                     if let target = candidates.max(by: { a,b in

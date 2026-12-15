@@ -31,7 +31,7 @@ final class CourtScene: SKScene {
         self.difficulty = difficulty; self.courtStyle = courtStyle
         self.lockedPlayer = lockedPlayer
         self.halfLength = halfLength; self.home = home; self.away = away; self.homeLineup = homeLineup; self.awayLineup = awayLineup
-        game = Game(seed:UInt64.random(in:1...UInt64.max),halfLength:halfLength,home:home,away:away,homeLineup:homeLineup,awayLineup:awayLineup,lockedPlayer:lockedPlayer,difficulty:difficulty)
+        game = Game(seed:UInt64.random(in:1...UInt64.max),halfLength:halfLength,home:home,away:away,homeLineup:homeLineup,awayLineup:awayLineup,lockedPlayer:lockedPlayer,difficulty:difficulty,arcade:true)
         super.init(size:size)
         lastPresentation = MatchPresentation(game)
     }
@@ -372,6 +372,7 @@ final class CourtScene: SKScene {
     func pass() { if !pausedMatch {game.pass(); render()} }
     func callScreen() { if !pausedMatch { _ = game.callScreen(); render() } }
     func passToRoller() { if !pausedMatch { _ = game.passToRoller(); render() } }
+    var greenWindow: Double { game.greenWindow }
     func beginShot() { if !pausedMatch { game.beginShot(); render() } }
     func releaseShot() { if !pausedMatch { game.releaseShot(); render() } }
     func setSprint(_ value:Bool) { game.sprinting = value && !pausedMatch && !game.finished }
@@ -410,7 +411,7 @@ final class CourtScene: SKScene {
     func cancelSubstitution(slot:Int) { game.cancelSubstitution(slot:slot) }
     func stopAudio() { audio.stop() }
     func pauseIfActive() { if !pausedMatch && !game.finished {togglePause()} }
-    func resetMatch() { game = Game(seed:UInt64.random(in:1...UInt64.max),halfLength:halfLength,home:home,away:away,homeLineup:homeLineup,awayLineup:awayLineup,lockedPlayer:lockedPlayer,difficulty:difficulty); pausedMatch = true; broadcastBreak = "STARTING LINEUPS"; lastTime = 0; previousHomeScore = 0; previousAwayScore = 0; displayedSubstitutionCount = -1; displayedSelection = -1; arenaMessage.removeAction(forKey:"message"); arenaMessage.text = "CAMPUS KINGS"; for section in crowdSections { section.removeAllActions(); section.setScale(1) }; lastPresentation = MatchPresentation(game); previousPositions = game.players.map { $0.position }; audio.stop(); render() }
+    func resetMatch() { game = Game(seed:UInt64.random(in:1...UInt64.max),halfLength:halfLength,home:home,away:away,homeLineup:homeLineup,awayLineup:awayLineup,lockedPlayer:lockedPlayer,difficulty:difficulty,arcade:true); pausedMatch = true; broadcastBreak = "STARTING LINEUPS"; lastTime = 0; previousHomeScore = 0; previousAwayScore = 0; displayedSubstitutionCount = -1; displayedSelection = -1; arenaMessage.removeAction(forKey:"message"); arenaMessage.text = "CAMPUS KINGS"; for section in crowdSections { section.removeAllActions(); section.setScale(1) }; lastPresentation = MatchPresentation(game); previousPositions = game.players.map { $0.position }; audio.stop(); render() }
 }
 
 /// All sounds are bundled, original procedural samples. Ambient session respects silent mode.

@@ -103,11 +103,13 @@ struct GameView: View {
                                 ZStack(alignment:.leading) {
                                     Capsule().fill(.white.opacity(0.14))
                                     Capsule().fill(.orange).frame(width:g.size.width*CGFloat(meter))
-                                    Rectangle().fill(.green).frame(width:4).offset(x:g.size.width*0.68-2)
+                                    RoundedRectangle(cornerRadius:2).fill(.green.opacity(0.85))
+                                        .frame(width:g.size.width*CGFloat(model.court.greenWindow*2))
+                                        .offset(x:g.size.width*CGFloat(0.68-model.court.greenWindow))
                                 }
                             }.frame(height:7).accessibilityLabel("Shot timing meter")
                         } else if !model.hud.feedback.isEmpty { Text(model.hud.feedback).font(.caption2).foregroundStyle(.orange).lineLimit(1) }
-                        if !compact { Text("Hold SHOOT, release at green • Hold sprint to run").font(.caption2).foregroundStyle(.secondary) }
+                        if !compact { Text("Tap or hold SHOOT • Green = perfect timing • RUN to sprint").font(.caption2).foregroundStyle(.secondary) }
                     }.frame(maxWidth:.infinity,alignment:.leading)
                     if model.leftHanded { sprintControl; joystick(size:compact ? 76 : 106) } else { actionControls }
                 }.padding(.horizontal,12).padding(.bottom,compact ? 2 : 10)

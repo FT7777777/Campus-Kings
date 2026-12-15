@@ -390,4 +390,35 @@ final class GameTests: XCTestCase {
         XCTAssertTrue(g.endTimeout())
         XCTAssertEqual(g.homeTimeoutsRemaining,3)
     }
+
+    func testArcadeTimingIsMoreForgivingAndDifficultyAware() {
+        let original = Game()
+        let rookie = Game(difficulty:.rookie,arcade:true)
+        let standard = Game(arcade:true)
+        let expert = Game(difficulty:.expert,arcade:true)
+        XCTAssertGreaterThan(rookie.greenWindow,standard.greenWindow)
+        XCTAssertGreaterThan(standard.greenWindow,expert.greenWindow)
+        XCTAssertLessThan(standard.shotMeterDuration,original.shotMeterDuration)
+        XCTAssertGreaterThan(standard.releaseQuality(at:0),original.releaseQuality(at:0))
+        XCTAssertEqual(standard.releaseQuality(at:0.57),1)
+        XCTAssertLessThan(expert.releaseQuality(at:0.57),1)
+        XCTAssertEqual(standard.releaseQuality(at:Double.nan),0)
+        var g = standard
+        g.beginShot()
+        for _ in 0..<9 { g.step(0.05) }
+        XCTAssertEqual(g.shotMeter!,0.45/0.68,accuracy:0.001)
+        g.releaseShot()
+        XCTAssertEqual(g.attempts,1)
+        XCTAssertTrue(g.lastShotFeedback.contains("Excellent"))
+    }
+    func testArcadeSprintIsFasterAndConsumesLessEnergy() {
+        var classic = Game()
+        var arcade = Game(arcade:true)
+        let start = classic.players[0].position
+        classic.input = Vec(1,0); classic.sprinting = true
+        arcade.input = Vec(1,0); arcade.sprinting = true
+        for _ in 0..<10 { classic.step(0.05); arcade.step(0.05) }
+        XCTAssertGreaterThan(arcade.players[0].position.distance(start),classic.players[0].position.distance(start))
+        XCTAssertGreaterThan(arcade.players[0].stamina,classic.players[0].stamina)
+    }
 }
