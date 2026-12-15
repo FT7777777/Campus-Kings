@@ -1,5 +1,17 @@
 .build/
 DerivedData/
+build-validation/
+*.xcresult/
+*.xcarchive/
+*.ipa
 *.xcuserstate
 xcuserdata/
 .DS_Store
+
+# Local signing credentials and secrets — never commit.
+*.p12
+*.p8
+*.mobileprovision
+.env
+.env.*
+!.env.example

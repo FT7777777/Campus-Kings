@@ -12,6 +12,12 @@ on:
           - macos-15
         default: macos-26
 
+# Keep the active validation running; supersede older pending checks on the same ref.
+# The separate release workflow still publishes every main-branch snapshot.
+concurrency:
+  group: campus-kings-validation-${{ github.ref }}
+  cancel-in-progress: false
+
 permissions:
   contents: read
 
