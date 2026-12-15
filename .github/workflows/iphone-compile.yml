@@ -12,23 +12,29 @@ on:
   workflow_dispatch:
     inputs:
       runner:
-        description: Standard GitHub-hosted Mac runner
+        description: Both runner types (default), or one runner for troubleshooting
         type: choice
         options:
+          - both
           - macos-15-intel
           - macos-26-intel
           - macos-15
           - macos-26
-        default: macos-15
+        default: both
 
 permissions:
   contents: read
 
 jobs:
   compile-iphone:
-    # Prefer the Apple Silicon pool after repeated Intel queue cancellations.
-    # Manual dispatch retains all four standard runner choices.
-    runs-on: ${{ inputs.runner || 'macos-15' }}
+    # Run both architectures independently on every eligible push.
+    # A failed or canceled runner must not stop the other attempt.
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: ${{ fromJSON((github.event_name != 'workflow_dispatch' || inputs.runner == 'both') && '["macos-26-intel","macos-15"]' || format('["{0}"]', inputs.runner)) }}
+    name: Native iPhone (${{ matrix.runner }})
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 45
     permissions:
       contents: write
@@ -83,12 +89,17 @@ jobs:
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
+          BUILD_RUNNER: ${{ matrix.runner }}
         run: |
           set -euo pipefail
           tag="dev-$GITHUB_SHA"
+          # Distinct release asset names prevent simultaneous upload conflicts.
+          for shot in iphone-launch iphone-gameplay iphone-gameplay-later; do
+            cp "iphone-validation/$shot.png" "iphone-validation/$shot-$BUILD_RUNNER.png"
+          done
           for attempt in 1 2 3 4 5; do
             if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-              if gh release upload "$tag" iphone-validation/iphone-launch.png iphone-validation/iphone-gameplay.png iphone-validation/iphone-gameplay-later.png --repo "$GITHUB_REPOSITORY" --clobber; then
+              if gh release upload "$tag" "iphone-validation/iphone-launch-$BUILD_RUNNER.png" "iphone-validation/iphone-gameplay-$BUILD_RUNNER.png" "iphone-validation/iphone-gameplay-later-$BUILD_RUNNER.png" --repo "$GITHUB_REPOSITORY" --clobber; then
                 echo "Simulator screenshots: https://github.com/$GITHUB_REPOSITORY/releases/tag/$tag" >> "$GITHUB_STEP_SUMMARY"
                 exit 0
               fi
@@ -102,7 +113,7 @@ jobs:
         continue-on-error: true
         uses: actions/upload-artifact@v4
         with:
-          name: iphone-screenshots-${{ github.run_id }}-${{ github.run_attempt }}
+          name: iphone-screenshots-${{ matrix.runner }}-${{ github.run_id }}-${{ github.run_attempt }}
           path: iphone-validation/*.png
           retention-days: 14
           if-no-files-found: ignore
@@ -111,7 +122,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: iphone-native-${{ github.run_id }}-${{ github.run_attempt }}
+          name: iphone-native-${{ matrix.runner }}-${{ github.run_id }}-${{ github.run_attempt }}
           path: |
             iphone-validation/*.log
             iphone-validation/*.xcresult
