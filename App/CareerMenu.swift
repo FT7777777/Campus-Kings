@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 struct CareerMenu: View {
     let league: League
@@ -74,7 +75,9 @@ struct CareerMenu: View {
         }.frame(maxWidth:.infinity)
     }
     private func hub(_ c:PlayerCareer) -> some View {
-        HStack(alignment:.top,spacing:14) {
+        let portrait = UIDevice.current.userInterfaceIdiom == .phone
+        let layout = portrait ? AnyLayout(VStackLayout(alignment:.leading,spacing:10)) : AnyLayout(HStackLayout(alignment:.top,spacing:14))
+        return layout {
             ScrollView {
                 VStack(alignment:.leading,spacing:8) {
                     Text(c.name).font(.title2.bold()); Text("\(c.position.rawValue) • \(c.height/12)'\(c.height%12)\" • \(c.overall) OVR").foregroundStyle(.orange)

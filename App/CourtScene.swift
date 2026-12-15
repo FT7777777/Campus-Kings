@@ -21,6 +21,7 @@ final class CourtScene: SKScene {
     private var jerseyLabels: [SKLabelNode] = []
     private var leftShoes: [SKShapeNode] = [], rightShoes: [SKShapeNode] = []
     private var leftArms: [SKShapeNode] = [], rightArms: [SKShapeNode] = []
+    private let portrait = UIDevice.current.userInterfaceIdiom == .phone
     private let arenaMessage = SKLabelNode(fontNamed:"AvenirNext-Heavy")
     private var previousHomeScore = 0, previousAwayScore = 0
     private let ballShadow = SKShapeNode(ellipseOf:CGSize(width:16,height:9))
@@ -86,7 +87,7 @@ final class CourtScene: SKScene {
                 let stripe = SKShapeNode(rectOf:CGSize(width:3,height:17),cornerRadius:1)
                 stripe.fillColor = teamColor(trim); stripe.strokeColor = .clear; stripe.position.x = CGFloat(side)*10; node.addChild(stripe)
             }
-            let number = SKLabelNode(fontNamed:"AvenirNext-Bold"); number.name = "jerseyNumber"; number.text = "\(p.number)"; number.fontSize = 13; number.verticalAlignmentMode = .center; number.fontColor = ink; number.zPosition = 1; node.addChild(number)
+            let number = SKLabelNode(fontNamed:"AvenirNext-Bold"); number.name = "jerseyNumber"; number.zRotation = portrait ? -.pi/2 : 0; number.text = "\(p.number)"; number.fontSize = 13; number.verticalAlignmentMode = .center; number.fontColor = ink; number.zPosition = 1; node.addChild(number)
             addChild(node); playerNodes.append(node); jerseyLabels.append(number)
         }
         selection.strokeColor = .yellow; selection.lineWidth = 2.5; selection.fillColor = .yellow.withAlphaComponent(0.10); selection.zPosition = 4; addChild(selection)
@@ -96,6 +97,7 @@ final class CourtScene: SKScene {
         let seamNode = SKShapeNode(path:seams); seamNode.strokeColor = .black; seamNode.lineWidth = 1; seamNode.zPosition = 1; ballNode.addChild(seamNode)
         ballNode.fillColor = .orange; ballNode.strokeColor = .black; ballNode.lineWidth = 1.5; ballNode.zPosition = 8; addChild(ballNode)
         selectedName.fontSize = 10; selectedName.fontColor = .white; selectedName.zPosition = 9
+        selectedName.zRotation = portrait ? -.pi/2 : 0
         selectedName.verticalAlignmentMode = .center; addChild(selectedName)
         previousPositions = game.players.map { $0.position }; render()
         if !pausedMatch { audio.startCrowd() }

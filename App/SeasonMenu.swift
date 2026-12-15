@@ -49,7 +49,10 @@ struct SeasonMenu: View {
         }.frame(maxWidth:500,alignment:.leading).padding(20).frame(maxWidth:.infinity) }
     }
     private func dashboard(_ s:Season) -> some View {
-        GeometryReader { geo in HStack(alignment:.top,spacing:12) {
+        GeometryReader { geo in
+            let portrait = geo.size.height > geo.size.width
+            let layout = portrait ? AnyLayout(VStackLayout(alignment:.leading,spacing:10)) : AnyLayout(HStackLayout(alignment:.top,spacing:12))
+            layout {
             ScrollView { VStack(alignment:.leading,spacing:8) {
                 Button("Exhibition",action:onExit).buttonStyle(.bordered)
                 Text(name(s.user,s)).font(.title2.bold()).lineLimit(1).minimumScaleFactor(0.6)
@@ -67,7 +70,7 @@ struct SeasonMenu: View {
                 Picker("Half length",selection:$minutes) { ForEach([2,5,10,20],id:\.self) { Text("\($0)m").tag($0) } }.pickerStyle(.menu)
                 Text("Results auto-save locally. Abandoned games are not recorded.").font(.caption2).foregroundStyle(.secondary)
                 Button("New season",role:.destructive) { reset = true }.font(.caption)
-            }.frame(maxWidth:.infinity,alignment:.leading).padding(.vertical,8) }.frame(width:geo.size.width*0.33)
+            }.frame(maxWidth:.infinity,alignment:.leading).padding(.vertical,8) }.frame(width:portrait ? geo.size.width-24 : geo.size.width*0.33,height:portrait ? geo.size.height*0.40 : nil)
             VStack(alignment:.leading,spacing:6) {
                 Picker("View",selection:$tab) { Text("Schedule").tag(0); Text("Standings").tag(1); Text("Top 25").tag(2); Text("Brackets").tag(3); Text("Injuries").tag(4); Text("Awards").tag(5); Text("Played stats").tag(6) }.pickerStyle(.menu)
                 if tab == 1 { Picker("Conference",selection:$conference) { ForEach(s.league.conferences,id:\.self) { Text($0).tag($0) } }.pickerStyle(.menu) }

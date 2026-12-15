@@ -52,7 +52,9 @@ struct LeagueMenu: View {
                 GameView(home:home,away:away,settings:settings,halfLength:Double(settings.effectiveMinutes*60)) { playing = false }
             } else {
                 GeometryReader { geo in
-                    HStack(alignment:.top,spacing:16) {
+                    let portrait = geo.size.height > geo.size.width
+                    let layout = portrait ? AnyLayout(VStackLayout(alignment:.leading,spacing:12)) : AnyLayout(HStackLayout(alignment:.top,spacing:16))
+                    layout {
                         ScrollView {
                             VStack(alignment:.leading,spacing:12) {
                                 Text("CAMPUS KINGS").font(.system(size:22,weight:.black,design:.rounded))
@@ -74,7 +76,7 @@ struct LeagueMenu: View {
                                 }.buttonStyle(.bordered).tint(.yellow)
                                 Text("2.0 development • Testing build").font(.caption2).foregroundStyle(.secondary)
                             }.padding(.vertical,8)
-                        }.frame(width:geo.size.width*0.34)
+                        }.frame(width:portrait ? geo.size.width-28 : geo.size.width*0.34,height:portrait ? geo.size.height*0.56 : nil)
                         VStack(alignment:.leading,spacing:8) {
                             Picker("Roster",selection:$rosterSide) { Text("Your roster").tag(0); Text("Opponent roster").tag(1) }.pickerStyle(.segmented)
                             Text(rosterSchool.fullName).font(.title3.bold()).lineLimit(1)

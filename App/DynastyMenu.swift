@@ -62,7 +62,10 @@ struct DynastyMenu: View {
         }.frame(maxWidth:480,alignment:.leading).padding(20).frame(maxWidth:.infinity) }
     }
     private func dashboard(_ d:Dynasty) -> some View {
-        GeometryReader { geo in HStack(alignment:.top,spacing:12) {
+        GeometryReader { geo in
+            let portrait = geo.size.height > geo.size.width
+            let layout = portrait ? AnyLayout(VStackLayout(alignment:.leading,spacing:10)) : AnyLayout(HStackLayout(alignment:.top,spacing:12))
+            layout {
             ScrollView { VStack(alignment:.leading,spacing:8) {
                 Button("Main menu",action:onExit).buttonStyle(.bordered)
                 Text(d.school.name).font(.title2.bold()).lineLimit(1).minimumScaleFactor(0.6)
@@ -93,7 +96,7 @@ struct DynastyMenu: View {
                 Picker("Half length",selection:$minutes) { ForEach([2,5,10,20],id:\.self) { Text("\($0)m").tag($0) } }.pickerStyle(.menu)
                 Text("Progress auto-saves after each action.").font(.caption2).foregroundStyle(.secondary)
                 Button("Delete dynasty",role:.destructive) { reset = true }.font(.caption)
-            }.frame(maxWidth:.infinity,alignment:.leading).padding(.vertical,8) }.frame(width:geo.size.width*0.31)
+            }.frame(maxWidth:.infinity,alignment:.leading).padding(.vertical,8) }.frame(width:portrait ? geo.size.width-24 : geo.size.width*0.31,height:portrait ? geo.size.height*0.40 : nil)
             VStack(alignment:.leading,spacing:6) {
                 Picker("Section",selection:$tab) { Text("Schedule").tag(0); Text("Recruit").tag(1); Text("Roster").tag(2); Text("History").tag(3); Text("Top 25").tag(4); Text("Portal / NIL").tag(5); Text("Signing classes").tag(6); Text("Coach career").tag(7); Text("Coaching staff").tag(8); Text("Injuries").tag(9); Text("Awards").tag(10); Text("Played stats").tag(11); Text("Record book").tag(12); Text("Legacy").tag(13) }.pickerStyle(.menu)
                 if tab == 1 { recruitingHeader(d) }
