@@ -25,6 +25,12 @@ final class MatchController: ObservableObject {
                 achievementNotice = first + (notices.count > 1 ? " +\(notices.count-1) more" : "")
             }
         }
+        if value.finished && !hud.finished {
+            let key = "lifetime.matches.v1"
+            var lifetime = (try? JSONDecoder().decode(LifetimeMatchRecord.self,from:UserDefaults.standard.data(forKey:key) ?? Data())) ?? LifetimeMatchRecord()
+            lifetime.record(value.achievement,home:value.home,away:value.away)
+            if let data = try? JSONEncoder().encode(lifetime) { UserDefaults.standard.set(data,forKey:key) }
+        }
         hud = value
     }
     func reset() { court.resetMatch() }

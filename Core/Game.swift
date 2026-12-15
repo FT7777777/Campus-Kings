@@ -1068,3 +1068,21 @@ public struct GameplayAchievementBook: Codable, Equatable {
         return unlocks.isEmpty ? progressMessages.map { "Progress • " + $0 } : unlocks.map { "Unlocked • " + $0 }
     }
 }
+
+
+/// Completed, user-played matches only. Scenario starting points are not counted.
+public struct LifetimeMatchRecord: Codable, Equatable {
+    public private(set) var games = 0, wins = 0, losses = 0, ties = 0
+    public private(set) var stats = PlayerBox()
+    public private(set) var dunks = 0, lobs = 0, buzzers = 0, bestPoints = 0
+    public init() {}
+    public mutating func record(_ snapshot:MatchAchievementSnapshot, home:Int, away:Int) {
+        games += 1
+        if home > away { wins += 1 }
+        else if home < away { losses += 1 }
+        else { ties += 1 }
+        stats.add(snapshot.stats)
+        dunks += snapshot.dunks; lobs += snapshot.lobs; buzzers += snapshot.buzzers
+        bestPoints = max(bestPoints,snapshot.stats.points)
+    }
+}

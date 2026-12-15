@@ -64,6 +64,11 @@ Native offline single-player basketball for iPhone and iPad, using SwiftUI and S
 ## Rewards locker — development
 - Eight earnable cosmetics: three basketball colors, three wood-court themes and two alternate home uniform colorways. Unlocks derive from existing gameplay achievements, campaign titles, campaign achievement counts and arcade medals; no purchase or gameplay-stat effects. The locker previews swatches, displays requirements and equips unlocked rewards independently. Match initialization validates unlocks again, and default school appearance remains available. Settings fields are optional for older saves. Alternate uniforms use a dark visitor jersey with school trim for contrast. School court logos, markings and simulation geometry are preserved. Native appearance testing pending; added cosmetic gating and settings tests.
 
+## Hall of Champions — development
+- Local lifetime match record aggregates completed user-played matches on the final-result transition, excluding abandoned matches, simulations and historical scenario points. Starts tracking with this update; old matches are not reconstructed. Hall displays wins, losses, ties, actual statistics, best scoring match and nine lifetime/collection progress milestones.
+- Three additional cosmetic rewards for full collections: Champion Pearl basketball, Legend Purple uniform and Platinum Arena court. Existing optional settings and unlock checks apply.
+- Fixed the ambiguous empty RecordedGameBox initializer in two tests that blocked the prior Linux core build. New lifetime and completion-gating tests added. Validation and iOS/device testing still required.
+
 ## GitHub releases
 Every push to the main branch triggers a separate source-code development prerelease, tagged by the full commit SHA (`dev-<commit>`). Release notes include the change summary, exact revision and validation link. Prereleases do not require a successful macOS build and are not marked as stable or App Store-ready. GitHub provides ZIP and tar.gz source archives. Stable versioned releases are reserved for explicitly verified milestones; no signed iOS app is included.
 

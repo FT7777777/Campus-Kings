@@ -30,6 +30,7 @@ struct LeagueMenu: View {
     @State private var arcadeMode = false
     @State private var showingAchievements = false
     @State private var showingRewards = false
+    @State private var showingHall = false
     @State private var rosterSide = 0
     @State private var profileSchool: School?
     private var home: School { league.school(settings.homeID) ?? league.schools[0] }
@@ -74,6 +75,7 @@ struct LeagueMenu: View {
                                 Button { arcadeMode = true } label: { Label("ARCADE CHALLENGES",systemImage:"bolt.fill").font(.headline.bold()).frame(maxWidth:.infinity).padding(5) }.buttonStyle(.borderedProminent).tint(.pink)
                                 Button { showingAchievements = true } label: { Label("ACHIEVEMENTS",systemImage:"medal.fill").font(.headline.bold()).frame(maxWidth:.infinity).padding(5) }.buttonStyle(.borderedProminent).tint(.orange)
                                 Button { showingRewards = true } label: { Label("REWARDS LOCKER",systemImage:"gift.fill").font(.headline.bold()).frame(maxWidth:.infinity).padding(5) }.buttonStyle(.borderedProminent).tint(.teal)
+                                Button { showingHall = true } label: { Label("HALL OF CHAMPIONS",systemImage:"trophy.fill").font(.headline.bold()).frame(maxWidth:.infinity).padding(5) }.buttonStyle(.borderedProminent).tint(.indigo)
                                 Button { editing = true } label: { Label("CUSTOMIZE & SETTINGS",systemImage:"slider.horizontal.3").font(.headline.bold()).frame(maxWidth:.infinity).padding(5) }.buttonStyle(.bordered)
                                 Text("1.2 development • Testing build").font(.caption2).foregroundStyle(.secondary)
                             }.padding(.vertical,8)
@@ -100,6 +102,7 @@ struct LeagueMenu: View {
         }.preferredColorScheme(.dark)
         .sheet(isPresented:$showingAchievements) { GameplayAchievementGallery() }
         .sheet(isPresented:$showingRewards) { CosmeticLocker(settings:$settings) }
+        .sheet(isPresented:$showingHall) { HallOfChampionsView() }
         .sheet(item:$profileSchool) { school in
             SchoolProfileView(school:school,rival:league.featuredRival(for:school.id),
                 conferenceStyle:league.conferenceStyle(school.conference))
@@ -655,6 +658,65 @@ private struct CosmeticLocker: View {
                     }
                 }.padding(16).frame(maxWidth:620).frame(maxWidth:.infinity)
             }.navigationTitle("Rewards Locker").toolbar {
+                ToolbarItem(placement:.confirmationAction) { Button("Done") { dismiss() } }
+            }
+        }.preferredColorScheme(.dark)
+    }
+}
+
+
+private struct HallOfChampionsView: View {
+    @Environment(\.dismiss) private var dismiss
+    @AppStorage("lifetime.matches.v1") private var stored = Data()
+    private var record: LifetimeMatchRecord {
+        (try? JSONDecoder().decode(LifetimeMatchRecord.self,from:stored)) ?? LifetimeMatchRecord()
+    }
+    private let collection = CosmeticCollection.read()
+    private func stat(_ name:String,_ value:Int) -> some View {
+        VStack(alignment:.leading,spacing:5) {
+            Text(name).font(.caption).foregroundStyle(.secondary)
+            Text(value.formatted()).font(.title2.bold().monospacedDigit()).foregroundStyle(.white)
+        }.frame(maxWidth:.infinity,alignment:.leading).padding(12)
+            .background(Color.white.opacity(0.08),in:RoundedRectangle(cornerRadius:10))
+    }
+    private func milestone(_ name:String,_ value:Int,_ target:Int) -> some View {
+        VStack(alignment:.leading,spacing:5) {
+            HStack {
+                Label(name,systemImage:value >= target ? "trophy.fill" : "lock.fill")
+                    .font(.subheadline.bold()).foregroundStyle(value >= target ? Color.yellow : Color.primary)
+                Spacer()
+                Text("\(min(value,target))/\(target)").font(.caption.monospacedDigit())
+            }
+            ProgressView(value:Double(min(value,target)),total:Double(target)).tint(.yellow)
+        }.padding(10).background(Color.white.opacity(0.07),in:RoundedRectangle(cornerRadius:10))
+    }
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(alignment:.leading,spacing:14) {
+                    Label("HALL OF CHAMPIONS",systemImage:"trophy.fill").font(.title.bold()).foregroundStyle(.yellow)
+                    Text("Your completed, played matches from this update onward. Simulations, abandoned games and preloaded scenario points are excluded.").font(.caption).foregroundStyle(.secondary)
+                    LazyVGrid(columns:[GridItem(.flexible()),GridItem(.flexible())],spacing:8) {
+                        stat("Games",record.games); stat("Wins",record.wins)
+                        stat("Losses",record.losses); stat("Ties",record.ties)
+                        stat("Points",record.stats.points); stat("Best match points",record.bestPoints)
+                        stat("Assists",record.stats.assists); stat("Rebounds",record.stats.rebounds)
+                        stat("Steals",record.stats.steals); stat("Dunks",record.dunks)
+                        stat("Alley-oops",record.lobs); stat("Buzzer beaters",record.buzzers)
+                    }
+                    Text("LIFETIME MILESTONES").font(.headline)
+                    milestone("Seasoned Veteran",record.games,25)
+                    milestone("Century of Games",record.games,100)
+                    milestone("Winning Machine",record.wins,50)
+                    milestone("Scoring Legend",record.stats.points,1000)
+                    milestone("High Flyer",record.dunks,100)
+                    Text("COLLECTION COMPLETION").font(.headline)
+                    milestone("Gameplay Master",collection.gameplay.unlockedCount,GameplayAchievement.allCases.count)
+                    milestone("Campaign Legend",collection.campaign.unlockedCount,CampaignAchievement.allCases.count)
+                    milestone("Arcade Perfection",collection.medals.medalPoints,ArcadeChallenge.allCases.count*3)
+                    milestone("Complete Locker",CosmeticReward.allCases.filter { collection.unlocked($0) }.count,CosmeticReward.allCases.count)
+                }.padding(16).frame(maxWidth:620).frame(maxWidth:.infinity)
+            }.navigationTitle("Hall of Champions").toolbar {
                 ToolbarItem(placement:.confirmationAction) { Button("Done") { dismiss() } }
             }
         }.preferredColorScheme(.dark)

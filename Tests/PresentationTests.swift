@@ -164,13 +164,13 @@ final class PresentationTests: XCTestCase {
         XCTAssertTrue(game.finished)
         XCTAssertEqual(game.half,2)
         XCTAssertLessThan(game.homeScore,game.awayScore)
-        let empty = RecordedGameBox(home:[],away:[])
+        let empty = RecordedGameBox(home:[RecordedPlayerLine](),away:[])
         XCTAssertFalse(ArcadeChallenge.lastShot.completed(home:70,away:70,box:empty))
         XCTAssertTrue(ArcadeChallenge.lastShot.completed(home:71,away:70,box:empty))
     }
 
     func testMedalUpgradesAndLegacyMigration() throws {
-        let empty = RecordedGameBox(home:[],away:[])
+        let empty = RecordedGameBox(home:[RecordedPlayerLine](),away:[])
         var book = ArcadeMedalBook()
         book.importLegacy(["quickWin","unknown"])
         XCTAssertEqual(book.best["quickWin"],.bronze)
@@ -252,6 +252,29 @@ final class PresentationTests: XCTestCase {
         gameplay.observe(MatchAchievementSnapshot(stats:stats))
         XCTAssertTrue(CosmeticReward.iceBall.unlocked(gameplay:gameplay,campaign:campaign,medals:medals))
         XCTAssertEqual(try JSONDecoder().decode(ExhibitionSettings.self,from:JSONEncoder().encode(settings)),settings)
-        XCTAssertEqual(CosmeticReward.allCases.count,8)
+        XCTAssertEqual(CosmeticReward.allCases.count,11)
+    }
+
+    func testLifetimeMatchRecordCountsActualStatsOnly() throws {
+        var lifetime = LifetimeMatchRecord()
+        var stats = PlayerBox(); stats.points = 3; stats.makes = 1; stats.attempts = 1
+        lifetime.record(MatchAchievementSnapshot(stats:stats,buzzers:1,victory:true),home:71,away:70)
+        lifetime.record(MatchAchievementSnapshot(),home:52,away:60)
+        lifetime.record(MatchAchievementSnapshot(),home:70,away:70)
+        XCTAssertEqual(lifetime.games,3)
+        XCTAssertEqual(lifetime.wins,1)
+        XCTAssertEqual(lifetime.losses,1)
+        XCTAssertEqual(lifetime.ties,1)
+        XCTAssertEqual(lifetime.stats.points,3)
+        XCTAssertEqual(lifetime.bestPoints,3)
+        XCTAssertEqual(lifetime.buzzers,1)
+        XCTAssertEqual(try JSONDecoder().decode(LifetimeMatchRecord.self,from:JSONEncoder().encode(lifetime)),lifetime)
+    }
+    func testCompletionCosmeticsRequireFullCollections() {
+        var medals = ArcadeMedalBook()
+        let gameplay = GameplayAchievementBook(), campaign = CampaignAchievementBook()
+        XCTAssertFalse(CosmeticReward.platinumCourt.unlocked(gameplay:gameplay,campaign:campaign,medals:medals))
+        medals.importLegacy(Set(ArcadeChallenge.allCases.map(\.id)))
+        XCTAssertFalse(CosmeticReward.platinumCourt.unlocked(gameplay:gameplay,campaign:campaign,medals:medals))
     }
 }

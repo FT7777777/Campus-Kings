@@ -354,13 +354,13 @@ extension School {
 
 
 public enum CosmeticReward: String, Codable, CaseIterable, Identifiable {
-    case iceBall, goldBall, midnightBall, neonCourt, royalCourt, blackoutCourt, goldUniform, iceUniform
+    case iceBall, goldBall, midnightBall, neonCourt, royalCourt, blackoutCourt, goldUniform, iceUniform, championBall, legendUniform, platinumCourt
     public var id: String { rawValue }
     public var category: String {
         switch self {
-        case .iceBall,.goldBall,.midnightBall: return "Basketballs"
-        case .neonCourt,.royalCourt,.blackoutCourt: return "Court themes"
-        case .goldUniform,.iceUniform: return "Alternate uniforms"
+        case .iceBall,.goldBall,.midnightBall,.championBall: return "Basketballs"
+        case .neonCourt,.royalCourt,.blackoutCourt,.platinumCourt: return "Court themes"
+        case .goldUniform,.iceUniform,.legendUniform: return "Alternate uniforms"
         }
     }
     public var title: String {
@@ -373,6 +373,9 @@ public enum CosmeticReward: String, Codable, CaseIterable, Identifiable {
         case .blackoutCourt: return "Blackout"
         case .goldUniform: return "Gold Edition"
         case .iceUniform: return "Ice Edition"
+        case .championBall: return "Champion Pearl"
+        case .legendUniform: return "Legend Purple"
+        case .platinumCourt: return "Platinum Arena"
         }
     }
     public var color: UInt32 {
@@ -383,6 +386,9 @@ public enum CosmeticReward: String, Codable, CaseIterable, Identifiable {
         case .neonCourt: return 0x24516A
         case .royalCourt: return 0x513178
         case .blackoutCourt: return 0x282B35
+        case .championBall: return 0xF2F2F0
+        case .legendUniform: return 0xC5A5FF
+        case .platinumCourt: return 0x536473
         }
     }
     public var requirement: String {
@@ -395,6 +401,9 @@ public enum CosmeticReward: String, Codable, CaseIterable, Identifiable {
         case .blackoutCourt: return "Earn 18 arcade medal points"
         case .goldUniform: return "Unlock 15 campaign achievements"
         case .iceUniform: return "Unlock 15 gameplay achievements"
+        case .championBall: return "Complete all gameplay achievements"
+        case .legendUniform: return "Complete all campaign achievements"
+        case .platinumCourt: return "Earn gold in every arcade challenge"
         }
     }
     public func unlocked(gameplay:GameplayAchievementBook,campaign:CampaignAchievementBook,medals:ArcadeMedalBook) -> Bool {
@@ -407,6 +416,9 @@ public enum CosmeticReward: String, Codable, CaseIterable, Identifiable {
         case .blackoutCourt: return medals.medalPoints >= 18
         case .goldUniform: return campaign.unlockedCount >= 15
         case .iceUniform: return gameplay.unlockedCount >= 15
+        case .championBall: return gameplay.unlockedCount == GameplayAchievement.allCases.count
+        case .legendUniform: return campaign.unlockedCount == CampaignAchievement.allCases.count
+        case .platinumCourt: return medals.medalPoints == ArcadeChallenge.allCases.count * 3
         }
     }
 }
