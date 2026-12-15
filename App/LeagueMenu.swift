@@ -61,35 +61,52 @@ struct LeagueMenu: View {
                     HStack(alignment:.top,spacing:16) {
                         ScrollView {
                             VStack(alignment:.leading,spacing:12) {
-                                Text("CAMPUS KINGS").font(.system(size:22,weight:.black,design:.rounded))
-                                Text("COLLEGE HOOPS  /  \(league.schools.count) SCHOOLS").font(.caption.bold()).foregroundStyle(.orange)
+                                menuHero
+                                sectionTitle("PLAY", subtitle:"Choose your path to glory")
+                                Button { playing = true } label: {
+                                    HStack(spacing:12) {
+                                        Image(systemName:"basketball.fill").font(.system(size:30,weight:.bold))
+                                        VStack(alignment:.leading,spacing:4) {
+                                            Text("TIP OFF").font(.system(.title2,design:.rounded,weight:.black))
+                                            Text(home.abbreviation + " vs " + away.abbreviation).font(.subheadline.weight(.semibold))
+                                        }
+                                        Spacer(minLength:4)
+                                        Image(systemName:"arrow.right").font(.headline.bold())
+                                    }
+                                    .padding(16).frame(maxWidth:.infinity,minHeight:76,alignment:.leading)
+                                    .foregroundStyle(Color.black.opacity(0.9))
+                                    .background(LinearGradient(colors:[.yellow,.orange],startPoint:.topLeading,endPoint:.bottomTrailing),in:RoundedRectangle(cornerRadius:20))
+                                }.buttonStyle(.plain).disabled(home.id == away.id).opacity(home.id == away.id ? 0.5 : 1)
+                                LazyVGrid(columns:menuColumns,spacing:10) {
+                                    modeTile("Season","Chase the title",icon:"trophy.fill",color:.blue) { seasonMode = true }
+                                    modeTile("Dynasty","Build a legacy",icon:"graduationcap.fill",color:.green) { dynastyMode = true }
+                                    modeTile("Career","Become a star",icon:"person.fill",color:.purple) { careerMode = true }
+                                    modeTile("Arcade","Quick challenges",icon:"bolt.fill",color:.pink) { arcadeMode = true }
+                                }
+                                sectionTitle("MATCHUP",subtitle:"Set your teams and league")
                                 Picker("League",selection:Binding(get:{expandedSelected},set:{selectLeague($0)})) {
                                     Text("Classic 32").tag(false)
                                     Text("National 364").tag(true)
                                 }.pickerStyle(.segmented)
-                                Text("\(league.conferences.count) conferences • Separate campaign saves").font(.caption2).foregroundStyle(.secondary)
+                                Text("\(league.conferences.count) conferences • Separate campaign saves").font(.caption).foregroundStyle(.secondary)
                                 teamPanel(home, label:"YOUR TEAM", selection:$settings.homeID)
                                 teamPanel(away, label:"OPPONENT", selection:$settings.awayID)
-                                Button { playing = true } label: { Label("TIP OFF",systemImage:"basketball.fill").font(.headline.bold()).frame(maxWidth:.infinity).padding(5) }.buttonStyle(.borderedProminent).tint(.orange).disabled(home.id == away.id)
-                                Button { seasonMode = true } label: { Label("SEASON MODE",systemImage:"trophy.fill").font(.headline.bold()).frame(maxWidth:.infinity).padding(5) }.buttonStyle(.borderedProminent).tint(.blue)
-                                Button { dynastyMode = true } label: { Label("DYNASTY MODE",systemImage:"graduationcap.fill").font(.headline.bold()).frame(maxWidth:.infinity).padding(5) }.buttonStyle(.borderedProminent).tint(.green)
-                                Button { careerMode = true } label: { Label("PLAYER CAREER",systemImage:"person.fill").font(.headline.bold()).frame(maxWidth:.infinity).padding(5) }.buttonStyle(.borderedProminent).tint(.purple)
-                                Button { arcadeMode = true } label: { Label("ARCADE CHALLENGES",systemImage:"bolt.fill").font(.headline.bold()).frame(maxWidth:.infinity).padding(5) }.buttonStyle(.borderedProminent).tint(.pink)
-                                Button { showingAchievements = true } label: { Label("ACHIEVEMENTS",systemImage:"medal.fill").font(.headline.bold()).frame(maxWidth:.infinity).padding(5) }.buttonStyle(.borderedProminent).tint(.orange)
-                                Button { showingRewards = true } label: { Label("REWARDS LOCKER",systemImage:"gift.fill").font(.headline.bold()).frame(maxWidth:.infinity).padding(5) }.buttonStyle(.borderedProminent).tint(.teal)
-                                Button { showingHall = true } label: { Label("HALL OF CHAMPIONS",systemImage:"trophy.fill").font(.headline.bold()).frame(maxWidth:.infinity).padding(5) }.buttonStyle(.borderedProminent).tint(.indigo)
-                                Button { editing = true } label: { Label("CUSTOMIZE & SETTINGS",systemImage:"slider.horizontal.3").font(.headline.bold()).frame(maxWidth:.infinity).padding(5) }.buttonStyle(.bordered)
-                                if portrait {
-                                    Button { showingPhoneRoster = true } label: {
-                                        Label("TEAM ROSTERS",systemImage:"list.bullet").font(.headline.bold()).frame(maxWidth:.infinity).padding(5)
-                                    }.buttonStyle(.bordered)
+                                sectionTitle("YOUR CLUB",subtitle:"Collect, customize and compete")
+                                LazyVGrid(columns:menuColumns,spacing:10) {
+                                    modeTile("Achievements","Track milestones",icon:"medal.fill",color:.orange) { showingAchievements = true }
+                                    modeTile("Rewards","Unlock cosmetics",icon:"gift.fill",color:.teal) { showingRewards = true }
+                                    modeTile("Hall of Champions","Your records",icon:"trophy.fill",color:.indigo) { showingHall = true }
+                                    modeTile("Settings","League workshop",icon:"slider.horizontal.3",color:.gray) { editing = true }
+                                    if portrait {
+                                        modeTile("Team rosters","Manage your five",icon:"list.bullet",color:.cyan) { showingPhoneRoster = true }
+                                    }
                                 }
-                                Text("Development build").font(.caption2).foregroundStyle(.secondary)
+                                Text("CAMPUS KINGS  /  DEVELOPMENT BUILD").font(.caption2.weight(.semibold)).tracking(1).foregroundStyle(.secondary).padding(.vertical,8)
                             }.padding(.vertical,8)
                         }.frame(width:portrait ? nil : geo.size.width*0.34)
                         if !portrait { rosterPanel }
                     }.padding(.horizontal,14)
-                }.background(Color(red:0.045,green:0.065,blue:0.10))
+                }.background(LinearGradient(colors:[Color(red:0.07,green:0.11,blue:0.20),Color(red:0.025,green:0.035,blue:0.07)],startPoint:.topLeading,endPoint:.bottomTrailing).ignoresSafeArea())
             }
         }.preferredColorScheme(.dark)
         .sheet(isPresented:$showingAchievements) { GameplayAchievementGallery() }
@@ -108,6 +125,76 @@ struct LeagueMenu: View {
         }
         .alert("Custom league could not be loaded",isPresented:Binding(get:{loadError != nil},set:{if !$0 {loadError = nil}})) { Button("OK") {loadError = nil} } message: { Text(loadError ?? "") }
         .onChange(of:settings) { _, newValue in if let encoded = try? JSONEncoder().encode(newValue) { stored = encoded } }
+    }
+    private var menuColumns: [GridItem] {
+        [GridItem(.flexible(minimum:0),spacing:10),GridItem(.flexible(minimum:0),spacing:10)]
+    }
+    private var menuHero: some View {
+        ZStack(alignment:.leading) {
+            RoundedRectangle(cornerRadius:24)
+                .fill(LinearGradient(colors:[Color(red:0.28,green:0.13,blue:0.07),Color(red:0.10,green:0.12,blue:0.24),Color(red:0.06,green:0.08,blue:0.15)],startPoint:.topLeading,endPoint:.bottomTrailing))
+            Image(systemName:"basketball.fill")
+                .font(.system(size:132,weight:.black))
+                .foregroundStyle(.orange.opacity(0.18))
+                .rotationEffect(.degrees(-20))
+                .frame(maxWidth:.infinity,maxHeight:.infinity,alignment:.trailing)
+                .offset(x:22,y:12)
+                .accessibilityHidden(true)
+            VStack(alignment:.leading,spacing:8) {
+                Label("COLLEGE HOOPS",systemImage:"crown.fill")
+                    .font(.caption.weight(.heavy)).tracking(2).foregroundStyle(.orange)
+                Text("CAMPUS\nKINGS")
+                    .font(.system(size:38,weight:.black,design:.rounded))
+                    .tracking(-1.5).lineSpacing(-5).foregroundStyle(.white)
+                    .fixedSize(horizontal:false,vertical:true)
+                Text("Recruit. Compete. Conquer.")
+                    .font(.subheadline.weight(.semibold)).foregroundStyle(.white.opacity(0.86))
+                HStack(spacing:8) {
+                    heroPill("\(league.schools.count) SCHOOLS")
+                    heroPill("\(league.conferences.count) CONFERENCES")
+                }
+            }.padding(18)
+        }
+        .clipShape(RoundedRectangle(cornerRadius:24))
+        .overlay(RoundedRectangle(cornerRadius:24).strokeBorder(.orange.opacity(0.3),lineWidth:1))
+        .accessibilityElement(children:.combine)
+    }
+    private func heroPill(_ text:String) -> some View {
+        Text(text).font(.system(size:10,weight:.heavy,design:.rounded))
+            .lineLimit(1).minimumScaleFactor(0.75)
+            .padding(.horizontal,9).padding(.vertical,6)
+            .background(.white.opacity(0.09),in:Capsule())
+            .foregroundStyle(.white)
+    }
+    private func sectionTitle(_ title:String,subtitle:String) -> some View {
+        VStack(alignment:.leading,spacing:3) {
+            Text(title).font(.system(.headline,design:.rounded,weight:.black)).tracking(1.2)
+            Text(subtitle).font(.caption).foregroundStyle(.secondary)
+        }.padding(.top,6).accessibilityElement(children:.combine)
+    }
+    private func modeTile(_ title:String,_ subtitle:String,icon:String,color:Color,action:@escaping ()->Void) -> some View {
+        Button(action:action) {
+            VStack(alignment:.leading,spacing:7) {
+                HStack {
+                    Image(systemName:icon)
+                        .font(.system(size:22,weight:.bold))
+                        .foregroundStyle(color)
+                        .frame(width:42,height:42)
+                        .background(color.opacity(0.16),in:RoundedRectangle(cornerRadius:13))
+                    Spacer(minLength:0)
+                    Image(systemName:"arrow.up.right").font(.caption.weight(.bold)).foregroundStyle(.secondary)
+                }
+                Text(title).font(.system(.headline,design:.rounded,weight:.heavy))
+                    .lineLimit(2).minimumScaleFactor(0.8).foregroundStyle(.white)
+                Text(subtitle).font(.caption).foregroundStyle(.white.opacity(0.72))
+                    .lineLimit(2)
+                Spacer(minLength:0)
+            }
+            .padding(12).frame(maxWidth:.infinity,minHeight:128,alignment:.topLeading)
+            .background(LinearGradient(colors:[color.opacity(0.17),.white.opacity(0.045)],startPoint:.topLeading,endPoint:.bottomTrailing),in:RoundedRectangle(cornerRadius:18))
+            .overlay(RoundedRectangle(cornerRadius:18).strokeBorder(color.opacity(0.28),lineWidth:1))
+            .contentShape(RoundedRectangle(cornerRadius:18))
+        }.buttonStyle(.plain).accessibilityElement(children:.combine)
     }
     private var rosterPanel: some View {
         VStack(alignment:.leading,spacing:8) {
@@ -139,7 +226,9 @@ struct LeagueMenu: View {
                     .font(.caption.bold()).frame(maxWidth:.infinity,minHeight:44,alignment:.leading)
             }.buttonStyle(.plain)
             Text("Starting five OVR \(starters.map(\.overall).reduce(0,+)/5)").font(.caption.monospacedDigit()).foregroundStyle(.orange)
-        }.padding(8).background(.white.opacity(0.06),in:RoundedRectangle(cornerRadius:10))
+        }.padding(12)
+            .background(LinearGradient(colors:[Color(teamHex:school.primary).opacity(0.22),Color.white.opacity(0.045)],startPoint:.topLeading,endPoint:.bottomTrailing),in:RoundedRectangle(cornerRadius:16))
+            .overlay(RoundedRectangle(cornerRadius:16).strokeBorder(Color(teamHex:school.secondary).opacity(0.35),lineWidth:1))
     }
     private var rosterHeader: some View {
         HStack(spacing:4) {
