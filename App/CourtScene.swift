@@ -115,7 +115,7 @@ final class CourtScene: SKScene {
                 let stripe = SKShapeNode(rectOf:CGSize(width:3,height:17),cornerRadius:1)
                 stripe.fillColor = teamColor(trim); stripe.strokeColor = .clear; stripe.position.x = CGFloat(side)*10; node.addChild(stripe)
             }
-            let number = SKLabelNode(fontNamed:"AvenirNext-Bold"); number.name = "jerseyNumber"; number.text = "\(p.number)"; number.fontSize = 13; number.verticalAlignmentMode = .center; number.fontColor = ink; number.zPosition = 1; node.addChild(number)
+            let number = SKLabelNode(fontNamed:"AvenirNext-Bold"); number.name = "jerseyNumber"; number.text = "\(p.number)"; number.fontSize = portraitCourt ? 15 : 13; number.verticalAlignmentMode = .center; number.fontColor = ink; number.zPosition = 1; node.addChild(number)
             addChild(node); playerNodes.append(node); jerseyLabels.append(number)
         }
         selection.strokeColor = .yellow; selection.lineWidth = 2.5; selection.fillColor = .yellow.withAlphaComponent(0.10); selection.zPosition = 4; addChild(selection)
@@ -124,7 +124,7 @@ final class CourtScene: SKScene {
         let seams = CGMutablePath(); seams.move(to:CGPoint(x:-6,y:0)); seams.addLine(to:CGPoint(x:6,y:0)); seams.move(to:CGPoint(x:0,y:-6)); seams.addQuadCurve(to:CGPoint(x:0,y:6),control:CGPoint(x:5,y:0))
         let seamNode = SKShapeNode(path:seams); seamNode.strokeColor = ballReward == .midnightBall ? .white : .black; seamNode.lineWidth = 1; seamNode.zPosition = 1; ballNode.addChild(seamNode)
         ballNode.fillColor = ballReward.map { teamColor($0.color) } ?? .orange; ballNode.strokeColor = ballReward == .midnightBall ? .white : .black; ballNode.lineWidth = 1.5; ballNode.zPosition = 8; addChild(ballNode)
-        selectedName.fontSize = 10; selectedName.fontColor = .white; selectedName.zPosition = 9
+        selectedName.fontSize = portraitCourt ? 13 : 10; selectedName.fontColor = .white; selectedName.zPosition = 9
         selectedName.verticalAlignmentMode = .center; addChild(selectedName)
         if portraitCourt {
             // The world is still 940 x 500; a rotated camera displays the long axis vertically.
@@ -497,7 +497,7 @@ final class CourtScene: SKScene {
             let dunking = !reducedMotion && game.dunkingPlayer == p.id
             let lift = dunking ? game.dunkLift : 0
             node.position = CGPoint(x:dunking ? game.ball.x : p.position.x,y:(dunking ? game.ball.y : p.position.y)+lift)
-            node.setScale(dunking ? 1.10 : 1)
+            node.setScale((portraitCourt ? 1.12 : 1) * (dunking ? 1.10 : 1))
             let spin:CGFloat = !reducedMotion && p.id == game.selected && game.spinning ? CGFloat(1-game.crossoverTime/0.40)*2*CGFloat.pi : 0
             node.zRotation = (portraitCourt ? -.pi/2 : 0) + spin
             let moving = previousPositions.indices.contains(p.id) && p.position.distance(previousPositions[p.id]) > 0.4
@@ -519,7 +519,7 @@ final class CourtScene: SKScene {
         let height = reducedMotion ? 0 : game.ballHeight
         let bounce = game.possession != nil && !reducedMotion && !pausedMatch ? abs(sin(motionPhase*0.7))*5 : 0
         ballNode.position = CGPoint(x:game.ball.x,y:game.ball.y+height+bounce)
-        ballNode.setScale(1+CGFloat(height)*0.004)
+        ballNode.setScale((portraitCourt ? 1.12 : 1)+CGFloat(height)*0.004)
         selection.strokeColor = game.fakeTime > 0 ? .green : game.crossoverTime > 0 ? .cyan : game.selectedHeat.onFire ? .orange : .yellow
         selection.lineWidth = game.selectedHeat.onFire ? 4 : 2.5
         updateArena()

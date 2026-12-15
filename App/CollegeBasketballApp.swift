@@ -93,26 +93,28 @@ struct GameView: View {
         GeometryReader { proxy in
             let portrait = UIDevice.current.userInterfaceIdiom == .phone && proxy.size.height > proxy.size.width
             let compact = proxy.size.height < 500
-            VStack(spacing: compact ? 4 : 10) {
+            VStack(spacing: compact ? 4 : portrait ? 6 : 10) {
                 HStack(spacing: portrait ? 4 : 12) {
-                    teamScore(model.home.name.uppercased(),model.hud.home,Color(teamHex:model.home.primary),possession:model.hud.offense && !model.hud.finished,fouls:model.hud.homeFouls)
+                    teamScore(portrait ? model.home.abbreviation : model.home.name.uppercased(),model.hud.home,Color(teamHex:model.home.primary),possession:model.hud.offense && !model.hud.finished,fouls:model.hud.homeFouls)
                     VStack(spacing: 2) {
                         Text(stage.rawValue.uppercased()).font(.system(size:8,weight:.heavy)).lineLimit(1).minimumScaleFactor(0.65).foregroundStyle(stage.isChampionship ? Color.orange : Color.secondary)
-                        Text("\(model.hud.period)  •  \(model.hud.clock)").font(.system(.headline,design:.monospaced)).bold()
-                        Text(model.hud.freeThrows > 0 ? "FT \(model.hud.freeThrows) LEFT" : "SHOT \(model.hud.shot)").font(.system(.caption,design:.monospaced)).foregroundStyle(model.hud.shot <= 5 ? Color.red : Color.orange)
-                    }.frame(maxWidth: .infinity)
-                    teamScore(model.away.name.uppercased(),model.hud.away,Color(teamHex:model.away.primary),possession:!model.hud.offense && !model.hud.finished,fouls:model.hud.awayFouls)
+                        Text("\(model.hud.period)  \(model.hud.clock)").font(.system(size:portrait ? 15 : 17,weight:.heavy,design:.monospaced)).lineLimit(1).minimumScaleFactor(0.7)
+                        Text(model.hud.freeThrows > 0 ? "FT \(model.hud.freeThrows) LEFT" : "SHOT \(model.hud.shot)").font(.system(size:portrait ? 11 : 12,weight:.semibold,design:.monospaced)).lineLimit(1).minimumScaleFactor(0.75).foregroundStyle(model.hud.shot <= 5 ? Color.red : Color.orange)
+                    }.frame(minWidth:portrait ? 72 : 100,maxWidth:.infinity)
+                    teamScore(portrait ? model.away.abbreviation : model.away.name.uppercased(),model.hud.away,Color(teamHex:model.away.primary),possession:!model.hud.offense && !model.hud.finished,fouls:model.hud.awayFouls)
                     if lockedPlayer == nil {
                         Button { model.court.callTimeout() } label: {
                             VStack(spacing:2) {
-                                Text("TIMEOUT").font(.system(size:9,weight:.heavy))
+                                Text(portrait ? "TO" : "TIMEOUT").font(.system(size:9,weight:.heavy))
                                 Text("\(model.hud.homeTimeouts)").font(.headline.monospacedDigit())
-                            }.frame(minWidth:portrait ? 44 : 54,minHeight:44)
+                            }.frame(width:portrait ? 44 : 60,height:44)
                         }.buttonStyle(.bordered).disabled(!model.hud.canCallTimeout || model.hud.finished || model.hud.broadcastBreak != nil)
                         .accessibilityLabel("Call timeout, \(model.hud.homeTimeouts) remaining")
                     }
                     Button { model.court.togglePause() } label: { Image(systemName: model.hud.paused ? "play.fill" : "pause.fill").frame(width:44,height:44) }.accessibilityLabel(model.hud.paused ? "Resume" : "Pause")
-                }.padding(6).background(.white.opacity(0.07),in:RoundedRectangle(cornerRadius:9)).padding(.horizontal,12)
+                }.padding(5).frame(height:portrait ? 66 : 64)
+                    .background(.white.opacity(0.07),in:RoundedRectangle(cornerRadius:14)).padding(.horizontal,8)
+                    .layoutPriority(1)
                 ZStack {
                     SpriteView(scene:model.court,options:[.ignoresSiblingOrder]).frame(maxWidth:.infinity,maxHeight:.infinity)
                     if model.hud.paused || model.hud.finished {
@@ -163,9 +165,9 @@ struct GameView: View {
                                 .background(.black.opacity(0.90),in:RoundedRectangle(cornerRadius:10))
                                 .padding(6).allowsHitTesting(false)
                         }
-                    }.padding(.horizontal,8)
+                    }.padding(.horizontal,4).layoutPriority(2)
                 if portrait {
-                    VStack(spacing:9) {
+                    VStack(spacing:6) {
                         matchStatus(compact:true,portrait:true)
                             .frame(maxWidth:.infinity,alignment:.leading)
                         HStack(spacing:8) {
@@ -179,7 +181,7 @@ struct GameView: View {
                             if model.leftHanded { Spacer(minLength:0) }
                         }
                         Text("Drag to move • swipe PASS to aim • swipe CROSS sideways to spin").font(.caption2).foregroundStyle(.secondary).multilineTextAlignment(.center)
-                    }.padding(.horizontal,12).padding(.bottom,8)
+                    }.padding(.horizontal,10).padding(.bottom,4).fixedSize(horizontal:false,vertical:true)
                 } else {
                     HStack(spacing:10) {
                         if !model.leftHanded { joystick(size:compact ? 76 : 106); sprintControl } else { actionControls }
@@ -346,17 +348,17 @@ struct GameView: View {
     }
     private func teamScore(_ name:String,_ score:Int,_ color:Color,possession:Bool,fouls:Int)->some View {
         HStack(spacing:6) {
-            RoundedRectangle(cornerRadius:2).fill(color).frame(width:5)
+            RoundedRectangle(cornerRadius:2).fill(color).frame(width:4,height:38)
             VStack(alignment:.leading,spacing:2) {
                 Text(name).font(.system(size:10,weight:.heavy)).lineLimit(1).minimumScaleFactor(0.65)
                 HStack(spacing:4) {
-                    Text("\(score)").font(.system(size:24,weight:.heavy,design:.monospaced))
+                    Text("\(score)").font(.system(size:23,weight:.heavy,design:.monospaced)).lineLimit(1).minimumScaleFactor(0.7)
                     if possession { Image(systemName:"basketball.fill").font(.system(size:10)).foregroundStyle(.orange).accessibilityLabel("Possession") }
                     Spacer(minLength:0)
-                    Text("PF \(fouls)").font(.system(size:9,design:.monospaced)).foregroundStyle(.secondary)
+                    Text("PF \(fouls)").font(.system(size:9,design:.monospaced)).lineLimit(1).minimumScaleFactor(0.65).foregroundStyle(.secondary)
                 }
             }
-        }.padding(5).frame(maxWidth:.infinity).background(.black.opacity(0.35),in:RoundedRectangle(cornerRadius:6))
+        }.padding(5).frame(maxWidth:.infinity).frame(height:50).background(.black.opacity(0.35),in:RoundedRectangle(cornerRadius:8))
     }
     private var lineupPreview: some View {
         HStack(alignment:.top,spacing:12) {
