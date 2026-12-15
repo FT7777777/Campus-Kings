@@ -370,6 +370,11 @@ public struct Game {
     public private(set) var homeFouls = 0, awayFouls = 0, freeThrowsMade = 0, freeThrowsAttempted = 0, steals = 0
     public private(set) var lastShotFeedback = ""
     public private(set) var homeDunks = 0
+    private var shootingHeat = Array(repeating: ShootingHeat(), count: 10)
+    public var selectedHeat: ShootingHeat { shootingHeat[selected] }
+    public private(set) var buzzerBeaters = 0
+    public private(set) var lastBuzzerTeam: Team? = nil
+    public private(set) var lastBuzzerPeriod: Int? = nil
     public var dunkingPlayer: Int? {
         guard let flight, case .shot(let shooter, _, _, let finish) = flight.kind, finish.isDunk else { return nil }
         return shooter
@@ -455,6 +460,7 @@ public struct Game {
         depth[index] = outgoing
         reserves[slot] = depth
         players[slot] = incoming.player
+        shootingHeat[slot] = ShootingHeat()
         playerStats[slot] = incoming.stats
         playingSeconds[slot] = incoming.seconds
         substitutionCount += 1
@@ -639,7 +645,8 @@ public struct Game {
             ? ShotFinish.choose(distance:distance,timing:timing,stamina:player.stamina,contest:contest) : .jumpShot
         let finishBonus: Double = finish.isDunk ? 0.14 : finish == .layup ? 0.06 : 0
         let arcadeBonus = player.team == .home && p == selected ? Self.arcadeReleaseBonus(timing:timing,contest:contest) : 0
-        let chance = min(0.97,max(0.02,player.shooting + 0.28 - distance/530 - contest*0.38 + (timing-0.65)*0.35 - (1-player.stamina)*0.20 + arcadeBonus + finishBonus))
+        let heatBonus = player.team == .home && p == selected ? shootingHeat[p].bonus(timing:timing,contest:contest) : 0
+        let chance = min(0.97,max(0.02,player.shooting + 0.28 - distance/530 - contest*0.38 + (timing-0.65)*0.35 - (1-player.stamina)*0.20 + arcadeBonus + finishBonus + heatBonus))
         lastShotFeedback = timing > 0.88 ? "Excellent release" : timing > 0.55 ? "Good release" : "Poor release"
         if contest > 0.55 { lastShotFeedback += " • contested" }
         else if arcadeBonus > 0 { lastShotFeedback = "Excellent release • perfect open shot" }
@@ -648,6 +655,7 @@ public struct Game {
         }
         let made = random() < chance
         if finish != .jumpShot { lastShotFeedback += " • " + finish.rawValue }
+        if heatBonus > 0 { lastShotFeedback += " • On fire" }
         if player.team == .home { attempts += 1 }; playerStats[p].attempts += 1
         players[p].stamina = max(0.15,player.stamina-(finish.isDunk ? 0.085 : 0.025))
         flight = Flight(start:player.position,end:hoop,elapsed:0,duration:finish.isDunk ? 0.38 : max(0.42,min(1.05,distance/360)),kind:.shot(p,three ? 3 : 2,made,finish)); possession = nil
@@ -797,7 +805,7 @@ public struct Game {
                     let wasLob = lobReceiver == id
                     changePossession(id,message:wasLob ? "Lob caught" : "Pass complete")
                     lastPasser = pendingPasser; assistReceiver = id; assistTime = 4; pendingPasser = nil
-                    if wasLob && players[id].position.distance(Team.home.hoop) <= 105
+                    if wasLob && gameClock > 0 && players[id].position.distance(Team.home.hoop) <= 105
                         && players[id].stamina >= 0.42 && pressure(id) <= 0.75 {
                         startShot(id,timing:0.82,alleyOop:true)
                     }
@@ -808,7 +816,11 @@ public struct Game {
                     shotClock = players[id].team == shootingTeam ? 20 : 30
                 case .shot(let shooter,let points,let made,let finish):
                     let team = players[shooter].team
+                    if team == .home { shootingHeat[shooter].record(made:made) }
                     if made {
+                        if gameClock <= 0 {
+                            buzzerBeaters += 1; lastBuzzerTeam = team; lastBuzzerPeriod = half
+                        }
                         playerStats[shooter].points += points; playerStats[shooter].makes += 1
                         if assistTime > 0, assistReceiver == shooter, let passer = lastPasser, passer != shooter { playerStats[passer].assists += 1 }
                         if team == .home {homeScore += points; makes += 1; if finish.isDunk { homeDunks += 1 }; if finish == .alleyOop { homeAlleyOops += 1 }} else {awayScore += points}
@@ -903,5 +915,20 @@ public struct ArcadeScoring: Equatable {
         if points == 3 { return prefix + "THREE POINTER!" }
         if points == 2 { return prefix + "BUCKET!" }
         return prefix + "FREE THROW!"
+    }
+}
+
+
+/// Consecutive field goals in a single uninterrupted stint on court.
+/// Free throws are not field goals; a miss extinguishes the streak.
+public struct ShootingHeat: Equatable {
+    public private(set) var streak = 0
+    public var onFire: Bool { streak >= 3 }
+    public init() {}
+    public mutating func record(made: Bool) { streak = made ? min(3,streak+1) : 0 }
+    public func bonus(timing: Double, contest: Double) -> Double {
+        guard onFire, timing.isFinite, contest.isFinite,
+              timing >= 0.65, contest >= 0, contest < 0.6 else { return 0 }
+        return 0.08 * (1-contest/0.6)
     }
 }

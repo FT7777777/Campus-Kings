@@ -80,4 +80,42 @@ final class PresentationTests: XCTestCase {
         XCTAssertEqual(scoring.update(home:6,away:6,half:2,seconds:20),"TIE GAME!")
         XCTAssertEqual(scoring.update(home:8,away:6,half:2,seconds:10),"CLUTCH LEAD!")
     }
+
+    func testShootingHeatEarnedAndLostOnMiss() {
+        var heat = ShootingHeat()
+        XCTAssertFalse(heat.onFire)
+        heat.record(made:true); heat.record(made:true)
+        XCTAssertEqual(heat.streak,2)
+        XCTAssertEqual(heat.bonus(timing:1,contest:0),0)
+        heat.record(made:true)
+        XCTAssertTrue(heat.onFire)
+        XCTAssertEqual(heat.bonus(timing:1,contest:0),0.08,accuracy:0.00001)
+        XCTAssertEqual(heat.bonus(timing:0.3,contest:0),0)
+        XCTAssertEqual(heat.bonus(timing:1,contest:0.8),0)
+        heat.record(made:true)
+        XCTAssertEqual(heat.streak,3)
+        heat.record(made:false)
+        XCTAssertFalse(heat.onFire)
+        XCTAssertEqual(heat.streak,0)
+    }
+    func testBuzzerBeaterRequiresMadeShotAtExpiredClock() {
+        var found = false
+        for seed in 1...64 {
+            var game = Game(seed:UInt64(seed),halfLength:1)
+            for _ in 0..<18 { game.step(0.05) }
+            if game.canShoot { game.shoot(timing:1) }
+            for _ in 0..<24 {
+                game.step(0.05)
+                if game.buzzerBeaters > 0 { break }
+            }
+            if game.buzzerBeaters > 0 {
+                found = true
+                XCTAssertEqual(game.lastBuzzerTeam,.home)
+                XCTAssertEqual(game.lastBuzzerPeriod,1)
+                XCTAssertGreaterThan(game.homeScore,0)
+                break
+            }
+        }
+        XCTAssertTrue(found)
+    }
 }

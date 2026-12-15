@@ -30,6 +30,8 @@ struct HUD: Equatable {
     var closeRangeShot = false
     var canAlleyOop = false
     var prefersSpin = false
+    var heat = 0
+    var buzzerTeam: Team? = nil
     var clock: String { String(format: "%d:%02d",seconds/60,seconds%60) }
     var period: String { half <= 2 ? "H\(half)" : "OT\(half-2)" }
 }
@@ -80,7 +82,13 @@ struct GameView: View {
                                 Text(stage.rawValue.uppercased()).font(.caption.bold()).foregroundStyle(.orange)
                                 lineupPreview
                             }
-                            if model.hud.finished { finalRecognition }
+                            if model.hud.finished {
+                                if let team = model.hud.buzzerTeam {
+                                    Label((team == .home ? model.home.name : model.away.name) + " • BUZZER BEATER!",systemImage:"clock.badge.checkmark")
+                                        .font(.headline.bold()).foregroundStyle(.orange)
+                                }
+                                finalRecognition
+                            }
                             if model.hud.broadcastBreak == "HALFTIME" || model.hud.finished { teamComparison }
                             Text(model.hud.status).font(.headline)
                             if model.hud.timeoutActive { Text("Energy recovered • \(model.hud.homeTimeouts) timeouts left • Set rotations and tactics").font(.caption).foregroundStyle(.orange) }
@@ -99,6 +107,10 @@ struct GameView: View {
                     if !model.leftHanded { joystick(size:compact ? 76 : 106); sprintControl } else { actionControls }
                     VStack(alignment:.leading,spacing:4) {
                         Text(model.hud.status).font(.caption.bold()).lineLimit(2)
+                        if model.hud.heat > 0 {
+                            Label(model.hud.heat == 3 ? "ON FIRE!" : "HEAT \(model.hud.heat)/3",systemImage:"flame.fill")
+                                .font(.caption2.bold()).foregroundStyle(.orange)
+                        }
                         if let phase = model.hud.screenPhase { Text(phase.rawValue).font(.caption2.bold()).foregroundStyle(.purple) }
                         if lockedPlayer != nil { Text("PTS \(model.hud.careerStats.points)  REB \(model.hud.careerStats.rebounds)  AST \(model.hud.careerStats.assists)  STL \(model.hud.careerStats.steals)").font(.system(size:10,design:.monospaced)).foregroundStyle(.orange) }; Text("FG \(model.hud.makes)/\(model.hud.attempts)  FT \(model.hud.ftMade)/\(model.hud.ftAttempts)  TO \(model.hud.turnovers)").font(.system(size:10,design:.monospaced)).foregroundStyle(.secondary)
                         Text("FOULS \(model.hud.homeFouls)–\(model.hud.awayFouls)   ENERGY \(model.hud.stamina)%").font(.system(size:10,design:.monospaced)).foregroundStyle(.secondary)

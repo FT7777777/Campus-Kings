@@ -35,6 +35,10 @@ Native offline single-player basketball for iPhone and iPad, using SwiftUI and S
 - With predominantly sideways movement input, CROSS becomes SPIN: a 0.40-second diagonal burst toward the basket, costing 16 stamina points and sharing a cooldown with crossover. The athlete visibly rotates unless Reduce Motion is enabled.
 - Quick taps on SHOOT/FINISH trigger a pump fake instead of an attempt; hold and release normally to shoot. Free throws retain their previous release behavior. A nearby defender hesitates for up to 0.85 seconds, reducing only that defender's pressure and movement. Fakes have a 1.6-second cooldown and do not award points, attempts or fouls. Passing, a shot, a foul or possession changes clear the effect. Both moves work in player-locked games with the ball. Two regression tests added; native gameplay validation pending.
 
+## Arcade heat and buzzer beaters — development
+- Three consecutive made field goals by an athlete activate ON FIRE, shown on the HUD and selection ring. Well-timed, reasonably open shots gain up to eight percentage points of make probability under the existing 97% cap. A missed field goal or substitution clears the streak; free throws do not affect it. Streaks are per court slot and reset when an athlete is replaced; no extra points or changes to AI shooting.
+- Made field goals resolving at the expired period clock trigger a distinct orange BUZZER BEATER celebration. Final result also recognizes a buzzer basket in that period, not necessarily a game-winner. An alley-oop cannot initiate a new shot after time expires. Two regression tests added; native performance and gameplay balance pending.
+
 ## GitHub releases
 Every push to the main branch triggers a separate source-code development prerelease, tagged by the full commit SHA (`dev-<commit>`). Release notes include the change summary, exact revision and validation link. Prereleases do not require a successful macOS build and are not marked as stable or App Store-ready. GitHub provides ZIP and tar.gz source archives. Stable versioned releases are reserved for explicitly verified milestones; no signed iOS app is included.
 
