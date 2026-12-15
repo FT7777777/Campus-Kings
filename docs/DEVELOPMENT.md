@@ -45,3 +45,5 @@ The alley-oop cut now has a longer flight window and faster receiver movement; c
 ## Portrait court rendering
 
 The phone camera rotates the existing court without changing game physics; screen-relative joystick input is converted back to world coordinates. Player sprites, selected-player labels and arcade reaction cards are counter-rotated for readability. The tablet retains horizontal presentation. Verify camera framing, court decoration, thumb reach, sprint and directional controls on real hardware. The scholarship regression now fills remaining slots with available recruits rather than rival commitments.
+
+The first full test run after the portrait work executed 149 tests with one failure (alley-oop completion); the scholarship and news regressions passed. Lob interceptions now respect the high flight arc, and the seeded completion test samples distributed RNG states rather than consecutive small seeds. The follow-up revision requires fresh validation.

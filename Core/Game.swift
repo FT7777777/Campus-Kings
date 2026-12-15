@@ -423,7 +423,7 @@ public struct Game {
     private func teamName(_ team: Team) -> String { team == .home ? homeName : awayName }
     private var rng: UInt64
     private var aiTimer = 0.0, stealCooldown = 0.0
-    /// Cosmetic height only; does not change collisions or shot outcomes.
+    /// Visual height; lobs additionally use their arc to determine interception eligibility.
     public var ballHeight: Double {
         guard let flight else { return 0 }
         let t = min(1, max(0, flight.elapsed / flight.duration))
@@ -836,7 +836,10 @@ public struct Game {
                 f.end = players[receiver].position
             }
             ball = f.start+(f.end-f.start)*progress
-            if case .pass(let receiver) = f.kind, progress > 0.18, progress < 0.94,
+            // A high lob travels above ordinary interception reach. Defenders can
+            // still intercept on its descent or contest the finish at the rim.
+            let withinReach = lobReceiver == nil || 42 * 4 * progress * (1-progress) <= 20
+            if case .pass(let receiver) = f.kind, withinReach, progress > 0.18, progress < 0.94,
                let interceptor = players.filter({$0.team != players[receiver].team && $0.position.distance(ball) < 20}).min(by:{$0.position.distance(ball) < $1.position.distance(ball)}), random() < dt*(lobReceiver == nil ? 3.5 : 1.0) {
                 if offense == .home { turnovers += 1 } else { steals += 1 }; if let passer = pendingPasser { playerStats[passer].turnovers += 1 }; playerStats[interceptor.id].steals += 1; pendingPasser = nil
                 changePossession(interceptor.id,message:"Pass intercepted!"); return

@@ -459,7 +459,9 @@ final class GameTests: XCTestCase {
     func testMadeAlleyOopCountsAsDunkAndAssist() {
         var made = false
         for seed in 1...48 {
-            var game = Game(seed:UInt64(seed))
+            // Consecutive tiny xorshift seeds yield nearly identical first rolls.
+            // Spread deterministic seeds over the full state space.
+            var game = Game(seed:UInt64(seed) &* 0x9E3779B97F4A7C15)
             guard game.alleyOop() else { continue }
             // Allow the entire cut, lob and finish; stop immediately on a made basket.
             for _ in 0..<72 {
