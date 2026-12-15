@@ -123,9 +123,27 @@ struct GameView: View {
                 if portrait {
                     VStack(spacing:10) {
                         matchDetails(compact:false)
-                        HStack(spacing:12) {
-                            if model.leftHanded { actionControls; Spacer(); sprintControl; joystick(size:106) }
-                            else { joystick(size:106); sprintControl; Spacer(); actionControls }
+                        HStack(spacing:10) {
+                            if !model.leftHanded { Spacer(minLength:0) }
+                            VStack(spacing:6) {
+                                HStack(spacing:6) {
+                                    action(model.hud.requestPass ? "CALL" : "PASS",color:.blue,enabled:model.hud.canPass) { model.court.pass() }
+                                    shootControl
+                                }
+                                HStack(spacing:6) {
+                                    if lockedPlayer == nil && model.hud.offense {
+                                        action(model.hud.canRollPass ? "ROLL PASS" : "SCREEN",color:.purple,enabled:model.hud.canCallScreen || model.hud.canRollPass) {
+                                            if model.hud.canRollPass { model.court.passToRoller() } else { model.court.callScreen() }
+                                        }
+                                    } else {
+                                        action("SWITCH",color:.gray,enabled:model.hud.canDefend && lockedPlayer == nil) { model.court.switchPlayer() }
+                                    }
+                                    action("STEAL",color:.red,enabled:model.hud.canDefend) { model.court.defend() }
+                                }
+                                joystick(size:120)
+                                Text("DRAG TO MOVE • TAP TO ACT").font(.system(size:9,weight:.bold)).foregroundStyle(.secondary)
+                            }
+                            if model.leftHanded { Spacer(minLength:0) }
                         }.frame(maxWidth:.infinity)
                     }.padding(.horizontal,12).padding(.bottom,8)
                 } else {
@@ -164,7 +182,7 @@ struct GameView: View {
                                 }
                             }.frame(height:7).accessibilityLabel("Shot timing meter")
                         } else if !model.hud.feedback.isEmpty { Text(model.hud.feedback).font(.caption2).foregroundStyle(.orange).lineLimit(1) }
-                        if !compact { Text("Tap or hold SHOOT • Green = perfect • Sprint + SHOOT near rim = dunk").font(.caption2).foregroundStyle(.secondary) }
+                        if !compact { Text(model.portrait ? "One thumb • Auto sprint • Tap SHOOT near rim to dunk" : "Tap or hold SHOOT • Green = perfect • Sprint + SHOOT near rim = dunk").font(.caption2).foregroundStyle(.secondary) }
                     }.frame(maxWidth:.infinity,alignment:.leading)
     }
     private var actionControls: some View {
@@ -293,11 +311,16 @@ struct GameView: View {
         }.frame(width:size,height:size).contentShape(Circle())
         .gesture(DragGesture(minimumDistance:0,coordinateSpace:.local).onChanged { v in
             guard !model.hud.paused, !model.hud.finished else { return }
-            let x = v.location.x-size/2, y = v.location.y-size/2, radius = size*0.32
+            let x = model.portrait ? v.translation.width : v.location.x-size/2
+            let y = model.portrait ? v.translation.height : v.location.y-size/2
+            let radius = size*0.32
             let divisor = max(radius,hypot(x,y)); stick = CGSize(width:x/divisor*radius,height:y/divisor*radius)
             let dx = Double(x/divisor), dy = Double(y/divisor)
             model.court.setInput(model.portrait ? Vec(-dy,-dx) : Vec(dx,-dy))
-        }.onEnded { _ in stick = .zero; model.court.setInput(.zero) }).accessibilityLabel("Movement joystick")
+        }.onEnded { v in
+            stick = .zero; model.court.setInput(.zero)
+            if model.portrait && hypot(v.translation.width,v.translation.height) < 9 { model.court.phoneAction() }
+        }).accessibilityLabel(model.portrait ? "Drag to move, tap to shoot, pass or steal" : "Movement joystick")
     }
 }
 

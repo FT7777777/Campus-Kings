@@ -370,7 +370,19 @@ final class CourtScene: SKScene {
         let hud = HUD(home:game.homeScore,away:game.awayScore,half:game.half,seconds:Int(ceil(game.gameClock)),shot:Int(ceil(game.shotClock)),makes:game.makes,attempts:game.attempts,turnovers:game.turnovers,status:game.status + (p.name.isEmpty ? "" : " • " + p.name),offense:offense,finished:game.finished,paused:pausedMatch, stamina:Int(p.stamina*100),homeFouls:game.homeFouls,awayFouls:game.awayFouls,freeThrows:game.freeThrowsRemaining,ftMade:game.freeThrowsMade,ftAttempts:game.freeThrowsAttempted,steals:game.steals,meter:game.shotMeter,feedback:game.lastShotFeedback,canShoot:game.canShoot,canPass:game.canPass,canDefend:game.freeThrowsRemaining == 0 && game.possession.map {game.players[$0].team == .away} == true, careerStats:careerStats, requestPass:game.isPlayerLocked && game.possession != game.selected, canCallScreen:game.canCallScreen, canRollPass:game.canRollPass, screenPhase:game.screenPhase, homeTimeouts:game.homeTimeoutsRemaining, timeoutActive:game.timeoutActive, canCallTimeout:game.canCallTimeout, broadcastBreak:broadcastBreak)
         if hud != lastHUD { lastHUD = hud; onHUD?(hud) }
     }
-    func setInput(_ value:Vec) { if !pausedMatch && !game.finished {game.input = value} }
+    func setInput(_ value:Vec) {
+        guard !pausedMatch && !game.finished else { return }
+        game.input = value
+        if portrait { game.sprinting = value.length >= 0.65 }
+    }
+    /// The phone does not require simultaneous sprint and shoot touches.
+    func phoneAction() {
+        guard portrait, !pausedMatch, !game.finished else { return }
+        if game.canShoot { game.sprinting = true; game.shoot(); game.sprinting = false }
+        else if game.canPass { game.pass() }
+        else if game.possession.map({ game.players[$0].team == .away }) == true { game.defend() }
+        render()
+    }
     func pass() { if !pausedMatch {game.pass(); render()} }
     func callScreen() { if !pausedMatch { _ = game.callScreen(); render() } }
     func passToRoller() { if !pausedMatch { _ = game.passToRoller(); render() } }
@@ -378,9 +390,21 @@ final class CourtScene: SKScene {
     var homeDunks: Int { game.homeDunks }
     func earnedAchievements(stage:MatchStage) -> Set<MatchAchievement> { MatchAchievement.earned(finished:game.finished,home:game.homeScore,away:game.awayScore,stats:game.teamTotals(for:.home),dunks:game.homeDunks,stage:stage) }
     func beginShot() { if !pausedMatch { game.beginShot(); render() } }
-    func releaseShot() { if !pausedMatch { game.releaseShot(); render() } }
+    func releaseShot() {
+        guard !pausedMatch else { return }
+        if portrait { game.sprinting = true }
+        game.releaseShot()
+        if portrait { game.sprinting = false }
+        render()
+    }
     func setSprint(_ value:Bool) { game.sprinting = value && !pausedMatch && !game.finished }
-    func shoot() { if !pausedMatch {game.shoot(); render()} }
+    func shoot() {
+        guard !pausedMatch else { return }
+        if portrait { game.sprinting = true }
+        game.shoot()
+        if portrait { game.sprinting = false }
+        render()
+    }
     func defend() { if !pausedMatch {game.defend(); render()} }
     func switchPlayer() { if !pausedMatch {game.switchPlayer(); render()} }
     func callTimeout() {
