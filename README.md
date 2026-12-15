@@ -58,6 +58,9 @@ Native offline single-player basketball for iPhone and iPad, using SwiftUI and S
 ## Gameplay achievements — development
 - Main-menu achievement gallery tracks 23 persistent single-match team milestones across played modes, including points, threes, dunks, lobs, assists, rebounds, steals, heat, buzzer beaters and first win. Live non-interactive three-second notices show new unlocks and first halfway progress; simultaneous unlocks are summarized. Best progress persists locally and never decreases. Player Career currently contributes team results, not individual-only awards. Scenario starting points and simulated games are excluded. Progress is best single match, not cumulative career totals. Added persistence and scenario isolation tests; native testing pending.
 
+## Campaign achievements — development
+- 24 additional persistent milestones across seasons, recruiting, dynasty and Player Career, including tournament bids, championships, scouting, scholarships, signings, coaching wins, Hall of Fame, individual career statistics, coach trust and graduation. Progress is the highest achieved across saves, not summed across different careers. Campaign simulation counts here, but not for live gameplay awards. Existing saves are observed when loaded; successful save updates trigger unlock/halfway notices. Separate local collection does not modify campaign save formats. Added tests for progress and fresh campaigns. Native testing pending.
+
 ## GitHub releases
 Every push to the main branch triggers a separate source-code development prerelease, tagged by the full commit SHA (`dev-<commit>`). Release notes include the change summary, exact revision and validation link. Prereleases do not require a successful macOS build and are not marked as stable or App Store-ready. GitHub provides ZIP and tar.gz source archives. Stable versioned releases are reserved for explicitly verified milestones; no signed iOS app is included.
 

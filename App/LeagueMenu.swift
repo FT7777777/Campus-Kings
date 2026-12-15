@@ -505,6 +505,8 @@ private struct ArcadeChallengeMenu: View {
 
 private struct GameplayAchievementGallery: View {
     @AppStorage("gameplay.achievements.v1") private var stored = Data()
+    @AppStorage("campaign.achievements.v1") private var campaignData = Data()
+    private var campaignBook: CampaignAchievementBook { (try? JSONDecoder().decode(CampaignAchievementBook.self,from:campaignData)) ?? CampaignAchievementBook() }
     @Environment(\.dismiss) private var dismiss
     private var book: GameplayAchievementBook {
         (try? JSONDecoder().decode(GameplayAchievementBook.self,from:stored)) ?? GameplayAchievementBook()
@@ -513,7 +515,7 @@ private struct GameplayAchievementGallery: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment:.leading,spacing:10) {
-                    Text("\(book.unlockedCount)/\(GameplayAchievement.allCases.count) unlocked").font(.title2.bold()).foregroundStyle(.yellow)
+                    Text("Gameplay • \(book.unlockedCount)/\(GameplayAchievement.allCases.count) unlocked").font(.title2.bold()).foregroundStyle(.yellow)
                     ProgressView(value:Double(book.unlockedCount),total:Double(GameplayAchievement.allCases.count)).tint(.yellow)
                     Text("Best single-match team performances across played game modes. Scenario starting points and simulated games do not count.").font(.caption).foregroundStyle(.secondary)
                     ForEach(GameplayAchievement.allCases) { a in
@@ -529,10 +531,59 @@ private struct GameplayAchievementGallery: View {
                         }.padding(10).frame(maxWidth:.infinity,alignment:.leading)
                             .background(Color.white.opacity(0.07),in:RoundedRectangle(cornerRadius:10))
                     }
+                    Text("Campaigns • \(campaignBook.unlockedCount)/\(CampaignAchievement.allCases.count) unlocked").font(.title2.bold()).foregroundStyle(.yellow).padding(.top,8)
+                    Text("Includes simulated campaign results. Best progress persists across saves.").font(.caption).foregroundStyle(.secondary)
+                    ForEach(["Season & tournaments","Dynasty","Player Career"],id:\.self) { category in
+                        Text(category).font(.headline).foregroundStyle(.orange)
+                        ForEach(CampaignAchievement.allCases.filter { $0.category == category }) { a in
+                            let progress = campaignBook.progress(a)
+                            HStack(spacing:12) {
+                                Image(systemName:progress == a.target ? "medal.fill" : "lock.fill")
+                                    .font(.title2).foregroundStyle(progress == a.target ? Color.yellow : Color.gray)
+                                VStack(alignment:.leading,spacing:4) {
+                                    Text(a.title).font(.headline)
+                                    Text("\(a.detail) • \(progress)/\(a.target)").font(.caption)
+                                    ProgressView(value:Double(progress),total:Double(a.target)).tint(.orange)
+                                }
+                            }.padding(10).frame(maxWidth:.infinity,alignment:.leading)
+                                .background(Color.white.opacity(0.07),in:RoundedRectangle(cornerRadius:10))
+                        }
+                    }
                 }.padding(16).frame(maxWidth:620).frame(maxWidth:.infinity)
             }.navigationTitle("Achievements").toolbar {
                 ToolbarItem(placement:.confirmationAction) { Button("Done") { dismiss() } }
             }
         }.preferredColorScheme(.dark)
+    }
+}
+
+
+/// One shared local campaign collection, separate from campaign save data.
+enum CampaignAwards {
+    static let key = "campaign.achievements.v1"
+    static func observe(_ values:[CampaignAchievement:Int]) -> String? {
+        var book = (try? JSONDecoder().decode(CampaignAchievementBook.self,from:UserDefaults.standard.data(forKey:key) ?? Data())) ?? CampaignAchievementBook()
+        let old = book
+        let notices = book.observe(values)
+        if old != book, let data = try? JSONEncoder().encode(book) { UserDefaults.standard.set(data,forKey:key) }
+        guard let first = notices.first else { return nil }
+        return first + (notices.count > 1 ? " +\(notices.count-1) more" : "")
+    }
+}
+struct CampaignAwardNotice: ViewModifier {
+    @Binding var notice: String?
+    func body(content:Content) -> some View {
+        content.overlay(alignment:.top) {
+            if let notice {
+                Label(notice,systemImage:"trophy.fill").font(.caption.bold())
+                    .foregroundStyle(.yellow).padding(10)
+                    .background(.black.opacity(0.93),in:RoundedRectangle(cornerRadius:10))
+                    .padding(8).allowsHitTesting(false)
+            }
+        }.task(id:notice) {
+            guard notice != nil else { return }
+            try? await Task.sleep(nanoseconds:3_000_000_000)
+            if !Task.isCancelled { notice = nil }
+        }
     }
 }

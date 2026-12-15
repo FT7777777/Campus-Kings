@@ -10,6 +10,7 @@ struct DynastyMenu: View {
     }
     @AppStorage("dynasty.half.minutes") private var minutes = 10
     @State private var dynasty: Dynasty?
+    @State private var awardNotice: String?
     @State private var team = "NBR"
     @State private var enableInjuries = true
     @State private var active: SeasonGame?
@@ -36,7 +37,8 @@ struct DynastyMenu: View {
             else if let d = dynasty { dashboard(d) }
             else { setup }
         }.background(Color(red:0.045,green:0.065,blue:0.10)).preferredColorScheme(.dark)
-        .onAppear { team = settings.homeID; if !saved.isEmpty { if let d = try? Dynasty.loadSave(saved) { dynasty = d } else { unreadable = true; error = true } } }
+        .modifier(CampaignAwardNotice(notice:$awardNotice))
+        .onAppear { team = settings.homeID; if !saved.isEmpty { if let d = try? Dynasty.loadSave(saved) { dynasty = d; awardNotice = CampaignAwards.observe(CampaignAchievementBook.dynastyValues(d)) } else { unreadable = true; error = true } } }
         .alert("Delete dynasty?",isPresented:$reset) { Button("Cancel",role:.cancel) {}; Button("Delete save",role:.destructive) { dynasty = nil; saved = Data(); unreadable = false; tab = 0 } } message: { Text("All dynasty history and recruiting progress will be lost. Exhibition and season saves are unaffected.") }
         .alert("Accept coaching job?",isPresented:Binding(get:{proposedJob != nil},set:{if !$0 { proposedJob = nil }})) {
             Button("Cancel",role:.cancel) { proposedJob = nil }
@@ -47,7 +49,7 @@ struct DynastyMenu: View {
         } message: { Text("Your career history and league rosters carry over. Regional recruiting pipelines and assistant hires do not carry over to your new program.") }
         .alert("Dynasty save error",isPresented:$error) { Button("OK",role:.cancel) {} } message: { Text("The save could not be read or encoded. Existing saved data was not intentionally replaced.") }
     }
-    private func commit(_ d:Dynasty) { guard let data = try? JSONEncoder().encode(d) else { error = true; return }; saved = data; dynasty = d }
+    private func commit(_ d:Dynasty) { guard let data = try? JSONEncoder().encode(d) else { error = true; return }; saved = data; dynasty = d; if let notice = CampaignAwards.observe(CampaignAchievementBook.dynastyValues(d)) { awardNotice = notice } }
     private func change(_ action:(inout Dynasty)->Void) { guard var d = dynasty else { return }; action(&d); commit(d) }
     private var setup: some View {
         ScrollView { VStack(alignment:.leading,spacing:12) {

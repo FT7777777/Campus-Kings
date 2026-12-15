@@ -214,4 +214,25 @@ final class PresentationTests: XCTestCase {
         XCTAssertEqual(book.unlockedCount,0)
         XCTAssertEqual(book.progress(.scoringFifty),0)
     }
+
+    func testCampaignAchievementPersistenceAndProgress() throws {
+        var book = CampaignAchievementBook()
+        XCTAssertEqual(CampaignAchievement.allCases.count,24)
+        XCTAssertTrue(book.observe([.careerHundred:50]).contains("Progress • Century Scorer 50/100"))
+        XCTAssertTrue(book.observe([.careerHundred:100,.collegeCommit:1]).contains("Unlocked • Century Scorer"))
+        XCTAssertEqual(book.unlockedCount,2)
+        XCTAssertTrue(book.observe([.careerHundred:5,.collegeCommit:1]).isEmpty)
+        XCTAssertEqual(try JSONDecoder().decode(CampaignAchievementBook.self,from:JSONEncoder().encode(book)),book)
+    }
+    func testNewCampaignsDoNotGrantCompletedMilestones() {
+        let league = League.generate()
+        let season = Season(league:league,user:league.schools[0].id)
+        let dynasty = Dynasty(league:league,user:league.schools[0].id)
+        let career = PlayerCareer(name:"Test",position:.pg,height:74,focus:.shooting)
+        var book = CampaignAchievementBook()
+        XCTAssertTrue(book.observe(CampaignAchievementBook.seasonValues(season)).isEmpty)
+        XCTAssertTrue(book.observe(CampaignAchievementBook.dynastyValues(dynasty)).isEmpty)
+        XCTAssertTrue(book.observe(CampaignAchievementBook.careerValues(career)).isEmpty)
+        XCTAssertEqual(book.unlockedCount,0)
+    }
 }

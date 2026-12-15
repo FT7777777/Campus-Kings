@@ -791,3 +791,132 @@ public struct ArcadeMedalBook: Codable, Equatable {
         ArcadeChallenge.allCases.reduce(0) { $0 + (best[$1.id]?.rawValue ?? 0) }
     }
 }
+
+
+/// Best progress from actual campaign saves, including their simulated results.
+/// Separate from on-court achievements and compatible with existing saves.
+public enum CampaignAchievement: String, CaseIterable, Identifiable {
+    case seasonTen, seasonTwenty, tournamentBid, conferenceTitle, nationalTitle, seasonComplete
+    case scoutTen, offerFive, commitment, recruitingClass, signingFive, coachingFifty, coachingHundred, dynastyFive, hallOfFame
+    case collegeCommit, collegeDebut, careerHundred, careerFiveHundred, careerThousand, careerAssistHundred, careerReboundHundred, careerStarter, graduate
+    public var id: String { rawValue }
+    public var category: String {
+        switch self {
+        case .seasonTen,.seasonTwenty,.tournamentBid,.conferenceTitle,.nationalTitle,.seasonComplete: return "Season & tournaments"
+        case .scoutTen,.offerFive,.commitment,.recruitingClass,.signingFive,.coachingFifty,.coachingHundred,.dynastyFive,.hallOfFame: return "Dynasty"
+        default: return "Player Career"
+        }
+    }
+    public var title: String {
+        switch self {
+        case .seasonTen: return "Winning Culture"
+        case .seasonTwenty: return "Twenty Wins"
+        case .tournamentBid: return "Going Dancing"
+        case .conferenceTitle: return "Conference Royalty"
+        case .nationalTitle: return "Campus Kings"
+        case .seasonComplete: return "Season Survivor"
+        case .scoutTen: return "Talent Scout"
+        case .offerFive: return "Scholarship Season"
+        case .commitment: return "First Commitment"
+        case .recruitingClass: return "Class Builder"
+        case .signingFive: return "Fab Five"
+        case .coachingFifty: return "Bench Boss"
+        case .coachingHundred: return "Coaching Century"
+        case .dynastyFive: return "Five-Year Plan"
+        case .hallOfFame: return "Immortal"
+        case .collegeCommit: return "College Bound"
+        case .collegeDebut: return "Fresh Face"
+        case .careerHundred: return "Century Scorer"
+        case .careerFiveHundred: return "Five Hundred Club"
+        case .careerThousand: return "Thousand Point Club"
+        case .careerAssistHundred: return "Career Playmaker"
+        case .careerReboundHundred: return "Career Glass Cleaner"
+        case .careerStarter: return "Coach's Trust"
+        case .graduate: return "Cap and Gown"
+        }
+    }
+    public var target: Int {
+        switch self {
+        case .seasonTen,.scoutTen: return 10
+        case .seasonTwenty: return 20
+        case .offerFive,.signingFive,.dynastyFive: return 5
+        case .coachingFifty: return 50
+        case .coachingHundred,.careerHundred,.careerAssistHundred,.careerReboundHundred: return 100
+        case .careerFiveHundred: return 500
+        case .careerThousand: return 1000
+        case .careerStarter: return 60
+        default: return 1
+        }
+    }
+    public var detail: String {
+        switch self {
+        case .seasonTen,.seasonTwenty: return "Season wins"
+        case .tournamentBid: return "National tournament bid"
+        case .conferenceTitle: return "Conference championship"
+        case .nationalTitle: return "National championship"
+        case .seasonComplete: return "Completed season"
+        case .scoutTen: return "Scouted recruits in a class"
+        case .offerFive: return "Scholarship offers in a class"
+        case .commitment: return "Early recruiting commitment"
+        case .recruitingClass,.signingFive: return "Signed recruits in a class"
+        case .coachingFifty,.coachingHundred: return "Coaching career wins"
+        case .dynastyFive: return "Completed dynasty years"
+        case .hallOfFame: return "Hall of Fame entries"
+        case .collegeCommit: return "College commitment"
+        case .collegeDebut: return "Career games"
+        case .careerHundred,.careerFiveHundred,.careerThousand: return "Individual career points"
+        case .careerAssistHundred: return "Individual career assists"
+        case .careerReboundHundred: return "Individual career rebounds"
+        case .careerStarter: return "Coach trust"
+        case .graduate: return "Graduation"
+        }
+    }
+}
+public struct CampaignAchievementBook: Codable, Equatable {
+    public private(set) var best: [String:Int] = [:]
+    public init() {}
+    public func progress(_ a:CampaignAchievement) -> Int { min(a.target,max(0,best[a.id] ?? 0)) }
+    public var unlockedCount: Int { CampaignAchievement.allCases.filter { progress($0) == $0.target }.count }
+    @discardableResult public mutating func observe(_ values:[CampaignAchievement:Int]) -> [String] {
+        var unlocked:[String] = [], halfway:[String] = []
+        for a in CampaignAchievement.allCases {
+            guard let value = values[a] else { continue }
+            let old = progress(a), next = min(a.target,max(old,value))
+            guard next > old else { continue }
+            best[a.id] = next
+            if next == a.target { unlocked.append("Unlocked • " + a.title) }
+            else if a.target >= 3 && old < (a.target+1)/2 && next >= (a.target+1)/2 {
+                halfway.append("Progress • \(a.title) \(next)/\(a.target)")
+            }
+        }
+        return unlocked + halfway
+    }
+    public static func seasonValues(_ s:Season) -> [CampaignAchievement:Int] {
+        let wins = s.records()[s.user]?.wins ?? 0
+        return [.seasonTen:wins,.seasonTwenty:wins,.tournamentBid:s.nationalSeeds.contains(s.user) ? 1 : 0,
+                .conferenceTitle:s.conferenceChampions.values.contains(s.user) ? 1 : 0,
+                .nationalTitle:s.champion == s.user ? 1 : 0,.seasonComplete:s.phase == .complete ? 1 : 0]
+    }
+    public static func dynastyValues(_ d:Dynasty) -> [CampaignAchievement:Int] {
+        var values = seasonValues(d.season)
+        let signed = d.history.map { $0.signed.count }.max() ?? 0
+        values[.scoutTen] = d.board.values.filter(\.scouted).count
+        values[.offerFive] = d.board.values.filter(\.offered).count
+        values[.commitment] = d.board.values.filter { $0.committedRound != nil }.count
+        values[.recruitingClass] = signed; values[.signingFive] = signed
+        values[.coachingFifty] = d.careerWins; values[.coachingHundred] = d.careerWins
+        values[.dynastyFive] = d.history.count
+        values[.hallOfFame] = d.hallOfFame?.count ?? 0
+        return values
+    }
+    public static func careerValues(_ c:PlayerCareer) -> [CampaignAchievement:Int] {
+        var values = c.season.map { seasonValues($0) } ?? [:]
+        let stats = c.total
+        values[.collegeCommit] = c.schoolID == nil ? 0 : 1
+        values[.collegeDebut] = c.results.count
+        values[.careerHundred] = stats.points; values[.careerFiveHundred] = stats.points; values[.careerThousand] = stats.points
+        values[.careerAssistHundred] = stats.assists; values[.careerReboundHundred] = stats.rebounds
+        values[.careerStarter] = c.coachTrust; values[.graduate] = c.graduated ? 1 : 0
+        return values
+    }
+}

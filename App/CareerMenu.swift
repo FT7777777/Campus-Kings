@@ -10,6 +10,7 @@ struct CareerMenu: View {
         _saved = AppStorage(wrappedValue:Data(), league.schools.count == 364 ? "career.save.expanded.v2" : "career.save.v1")
     }
     @State private var career: PlayerCareer?
+    @State private var awardNotice: String?
     @State private var name = ""
     @State private var position: Position = .pg
     @State private var height = 74
@@ -48,7 +49,8 @@ struct CareerMenu: View {
                 }.padding(12)
             }
         }.background(Color(red:0.045,green:0.065,blue:0.10)).preferredColorScheme(.dark)
-        .onAppear { if career == nil && !saved.isEmpty { do { career = try PlayerCareer.loadSave(saved); unreadableSave = false } catch { unreadableSave = true; saveError = true } } }
+        .modifier(CampaignAwardNotice(notice:$awardNotice))
+        .onAppear { if career == nil && !saved.isEmpty { do { career = try PlayerCareer.loadSave(saved); if let career { awardNotice = CampaignAwards.observe(CampaignAchievementBook.careerValues(career)) }; unreadableSave = false } catch { unreadableSave = true; saveError = true } } }
         .alert("Career save error",isPresented:$saveError) { Button("OK",role:.cancel) {} } message: { Text("The existing saved data was not overwritten.") }
         .alert("Career result not recorded",isPresented:$resultError) { Button("OK",role:.cancel) {} } message: {
             Text("The final result could not be accepted. Your previous career save remains unchanged. Return to the hub to replay the match.")
@@ -60,7 +62,7 @@ struct CareerMenu: View {
     private func change(_ action:(inout PlayerCareer)->Void) {
         guard var c = career else { return }; action(&c); store(c)
     }
-    private func store(_ c:PlayerCareer) { guard let data = try? JSONEncoder().encode(c) else { saveError = true; return }; saved = data; career = c }
+    private func store(_ c:PlayerCareer) { guard let data = try? JSONEncoder().encode(c) else { saveError = true; return }; saved = data; career = c; if let notice = CampaignAwards.observe(CampaignAchievementBook.careerValues(c)) { awardNotice = notice } }
     private var creator: some View {
         ScrollView {
             VStack(alignment:.leading,spacing:12) {

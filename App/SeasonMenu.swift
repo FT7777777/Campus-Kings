@@ -9,6 +9,7 @@ struct SeasonMenu: View {
     }
     @AppStorage("season.half.minutes") private var minutes = 10
     @State private var season: Season?
+    @State private var awardNotice: String?
     @State private var team = "NBR"
     @State private var enableInjuries = true
     @State private var active: SeasonGame?
@@ -31,11 +32,12 @@ struct SeasonMenu: View {
                 dashboard(s)
             } else { setup }
         }.background(Color(red:0.045,green:0.065,blue:0.10)).preferredColorScheme(.dark)
-        .onAppear { team = settings.homeID; if !saved.isEmpty { if let decoded = try? Season.loadSave(saved) { season = decoded; conference = decoded.league.school(decoded.user)?.conference ?? "Atlantic" } else { unreadableSave = true; saveError = true } } }
+        .modifier(CampaignAwardNotice(notice:$awardNotice))
+        .onAppear { team = settings.homeID; if !saved.isEmpty { if let decoded = try? Season.loadSave(saved) { season = decoded; awardNotice = CampaignAwards.observe(CampaignAchievementBook.seasonValues(decoded)); conference = decoded.league.school(decoded.user)?.conference ?? "Atlantic" } else { unreadableSave = true; saveError = true } } }
         .alert("Start a new season?",isPresented:$reset) { Button("Cancel",role:.cancel) {}; Button("Delete season",role:.destructive) { season = nil; saved = Data(); unreadableSave = false } } message: { Text("This replaces your current season save.") }
         .alert("Season save error",isPresented:$saveError) { Button("OK",role:.cancel) {} } message: { Text("Season data could not be read or written. Existing save data has not been intentionally overwritten.") }
     }
-    private func commit(_ s:Season) { guard let data = try? JSONEncoder().encode(s) else { saveError = true; return }; saved = data; season = s }
+    private func commit(_ s:Season) { guard let data = try? JSONEncoder().encode(s) else { saveError = true; return }; saved = data; season = s; if let notice = CampaignAwards.observe(CampaignAchievementBook.seasonValues(s)) { awardNotice = notice } }
     private func name(_ id:String,_ s:Season) -> String { s.league.school(id)?.name ?? id }
     private var setup: some View {
         ScrollView { VStack(alignment:.leading,spacing:12) {
