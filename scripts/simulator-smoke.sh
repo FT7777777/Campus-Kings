@@ -50,7 +50,8 @@ echo "Initial simulator launch survived 10 seconds." | tee -a "$out/simulator-la
 xcrun simctl terminate "$udid" "$bundle"
 data_dir="$(xcrun simctl get_app_container "$udid" "$bundle" data)"
 marker="$data_dir/tmp/ci-gameplay-running"
-rm -f "$marker"
+continued="$data_dir/tmp/ci-gameplay-continued"
+rm -f "$marker" "$continued"
 launch="$(xcrun simctl launch --terminate-running-process "$udid" "$bundle" --ci-gameplay-smoke)"
 printf '%s\n' "$launch" | tee -a "$out/simulator-launch.log"
 pid="$(printf '%s\n' "$launch" | awk -F ': ' 'END {print $NF}')"
@@ -66,3 +67,28 @@ echo
 xcrun simctl io "$udid" screenshot "$out/iphone-gameplay.png"
 kill -0 "$pid"
 echo "Exhibition game clock advanced and gameplay screenshot captured." | tee -a "$out/simulator-launch.log"
+
+# A second screenshot proves the game continues rendering after the first capture.
+for attempt in {1..40}; do
+    kill -0 "$pid"
+    if [[ -f "$continued" ]]; then break; fi
+    sleep 1
+done
+test -f "$continued"
+cat "$continued" | tee -a "$out/simulator-launch.log"
+echo
+xcrun simctl io "$udid" screenshot "$out/iphone-gameplay-later.png"
+kill -0 "$pid"
+# Check portrait image dimensions and reject identical gameplay captures.
+for image in "$out/iphone-launch.png" "$out/iphone-gameplay.png" "$out/iphone-gameplay-later.png"; do
+    width="$(sips -g pixelWidth "$image" | awk '/pixelWidth:/{print $2}')"
+    height="$(sips -g pixelHeight "$image" | awk '/pixelHeight:/{print $2}')"
+    [[ "$width" =~ ^[0-9]+$ && "$height" =~ ^[0-9]+$ ]]
+    (( width >= 600 && height > width ))
+    printf '%s: %sx%s\n' "$image" "$width" "$height" | tee -a "$out/simulator-launch.log"
+done
+if cmp -s "$out/iphone-gameplay.png" "$out/iphone-gameplay-later.png"; then
+    echo "Gameplay captures are identical." >&2
+    exit 1
+fi
+echo "Continued gameplay and portrait screenshot checks passed." | tee -a "$out/simulator-launch.log"
