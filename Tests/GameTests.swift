@@ -521,4 +521,22 @@ final class GameTests: XCTestCase {
         fallback.pass(aim:Vec(.nan,0))
         XCTAssertNil(fallback.possession)
     }
+
+    func testOneThumbDirectionalMovesWithoutJoystick() {
+        var cross = Game()
+        let initial = cross.players[0].position
+        XCTAssertTrue(cross.crossover(aim:Vec(0,1)))
+        XCTAssertEqual(cross.input,.zero)
+        cross.step(0.05)
+        XCTAssertGreaterThan(cross.players[0].position.y,initial.y)
+        var spin = Game()
+        let left = CourtOrientation.worldInput(Vec(-1,0),portrait:true)
+        XCTAssertTrue(Game.spinDirection(left))
+        XCTAssertTrue(spin.spinMove(aim:left))
+        XCTAssertTrue(spin.spinning)
+        XCTAssertEqual(spin.input,.zero)
+        spin.step(0.05)
+        XCTAssertGreaterThan(spin.players[0].position.y,initial.y)
+        XCTAssertFalse(spin.crossover())
+    }
 }

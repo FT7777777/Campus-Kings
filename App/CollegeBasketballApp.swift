@@ -72,6 +72,7 @@ struct GameView: View {
     @State private var stick = CGSize.zero
     @State private var shooting = false
     @State private var passAim = CGSize.zero
+    @State private var moveAim = CGSize.zero
     @State private var sprinting = false
     @State private var showingBoxScore = false
     @State private var showingPlaybook = false
@@ -164,7 +165,7 @@ struct GameView: View {
                                 .background(Color.white.opacity(0.06),in:RoundedRectangle(cornerRadius:14))
                             if model.leftHanded { Spacer(minLength:0) }
                         }
-                        Text("Drag to move • swipe PASS to aim • hold SHOOT, release at green").font(.caption2).foregroundStyle(.secondary).multilineTextAlignment(.center)
+                        Text("Drag to move • swipe PASS to aim • swipe CROSS sideways to spin").font(.caption2).foregroundStyle(.secondary).multilineTextAlignment(.center)
                     }.padding(.horizontal,12).padding(.bottom,8)
                 } else {
                     HStack(spacing:10) {
@@ -186,7 +187,7 @@ struct GameView: View {
             if !Task.isCancelled { model.achievementNotice = nil }
         }
         .onDisappear { model.court.stopAudio() }
-        .onChange(of:model.hud.paused) { _, paused in if paused { stick = .zero; passAim = .zero; shooting = false; sprinting = false } }
+        .onChange(of:model.hud.paused) { _, paused in if paused { stick = .zero; passAim = .zero; moveAim = .zero; shooting = false; sprinting = false } }
         .onChange(of:model.hud.finished) { _, finished in if finished { onFinish?(model.hud.home,model.hud.away); onBoxFinish?(model.hud.home,model.hud.away,RecordedGameBox(home:model.court.boxScore(for:.home),away:model.court.boxScore(for:.away))); onCareerFinish?(model.hud.home,model.hud.away,model.court.careerStats) } }
         .onReceive(NotificationCenter.default.publisher(for:UIApplication.willResignActiveNotification)) { _ in model.court.pauseIfActive(); stick = .zero; shooting = false; sprinting = false }
     }
@@ -228,7 +229,7 @@ struct GameView: View {
                     action("SWITCH",color:.gray,enabled:model.hud.canDefend && lockedPlayer == nil) { model.court.switchPlayer() }
                 }
                 if model.hud.offense {
-                    action(model.hud.prefersSpin ? "SPIN" : "CROSS",color:.cyan,enabled:model.hud.canCrossover) { model.court.crossover() }
+                    phoneMoveControl
                 } else {
                     action("STEAL",color:.red,enabled:model.hud.canDefend) { model.court.defend() }
                 }
@@ -241,6 +242,25 @@ struct GameView: View {
                 }.buttonStyle(.plain).disabled(!model.hud.canAlleyOop || model.hud.paused || model.hud.finished)
             }
         }
+    }
+    private var phoneMoveControl: some View {
+        let enabled = model.hud.canCrossover && !model.hud.paused && !model.hud.finished
+        let sideways = abs(moveAim.width) > 12 && abs(moveAim.width) > abs(moveAim.height)*1.2
+        return Text(sideways ? "SPIN" : "CROSS").font(.system(size:11,weight:.heavy))
+            .frame(width:64,height:44)
+            .background(Color.cyan.opacity(enabled ? 0.85 : 0.18),in:RoundedRectangle(cornerRadius:8))
+            .contentShape(Rectangle())
+            .gesture(DragGesture(minimumDistance:0).onChanged { value in
+                if enabled { moveAim = value.translation }
+            }.onEnded { value in
+                moveAim = .zero
+                guard enabled else { return }
+                let dx = Double(value.translation.width), dy = Double(-value.translation.height)
+                model.court.crossover(aim:hypot(dx,dy) > 12 ? Vec(dx,dy).unit : nil)
+            })
+            .accessibilityLabel("Tap to cross, swipe sideways to spin")
+            .accessibilityAddTraits(.isButton)
+            .accessibilityAction { if enabled { model.court.crossover() } }
     }
     private var phonePassControl: some View {
         let enabled = model.hud.canPass && !model.hud.paused && !model.hud.finished

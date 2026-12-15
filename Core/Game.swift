@@ -330,7 +330,10 @@ public struct Game {
     public private(set) var crossoverCooldown = 0.0
     private var crossoverDirection = Vec.zero
     public private(set) var spinning = false
-    public var prefersSpin: Bool { abs(input.y) > 0.65 && abs(input.y) > abs(input.x) }
+    public var prefersSpin: Bool { Self.spinDirection(input) }
+    public static func spinDirection(_ direction:Vec) -> Bool {
+        direction.x.isFinite && direction.y.isFinite && abs(direction.y) > 0.65 && abs(direction.y) > abs(direction.x)
+    }
     public private(set) var fakeTime = 0.0
     public private(set) var fakeCooldown = 0.0
     public private(set) var fooledDefender: Int? = nil
@@ -354,9 +357,10 @@ public struct Game {
         return true
     }
     private mutating func clearFake() { fakeTime = 0; fooledDefender = nil }
-    @discardableResult public mutating func spinMove() -> Bool {
+    @discardableResult public mutating func spinMove(aim:Vec? = nil) -> Bool {
         guard canCrossover, players[selected].stamina >= 0.40 else { return false }
-        let side = input.y < 0 ? -1.0 : 1.0
+        let direction = aim ?? input
+        let side = direction.y.isFinite && direction.y < 0 ? -1.0 : 1.0
         crossoverDirection = (Vec(0.8,side*0.75)).unit
         crossoverTime = 0.40; crossoverCooldown = 1.7; spinning = true
         players[selected].stamina = max(0.15,players[selected].stamina-0.16)
@@ -370,9 +374,10 @@ public struct Game {
         crossoverCooldown <= 0 && players[selected].stamina >= 0.30
     }
     /// Brief directional burst. No teleport, invulnerability or guaranteed basket.
-    @discardableResult public mutating func crossover() -> Bool {
+    @discardableResult public mutating func crossover(aim:Vec? = nil) -> Bool {
         guard canCrossover else { return false }
-        let direction = input.length > 0.15 ? input.unit : (Team.home.hoop-players[selected].position).unit
+        let requested = aim ?? input
+        let direction = requested.x.isFinite && requested.y.isFinite && requested.length > 0.15 ? requested.unit : (Team.home.hoop-players[selected].position).unit
         guard direction.length > 0 else { return false }
         crossoverDirection = direction
         spinning = false

@@ -525,7 +525,14 @@ final class CourtScene: SKScene {
     func setSprint(_ value:Bool) { game.sprinting = value && !pausedMatch && !game.finished }
     func shoot() { if !pausedMatch {game.shoot(); render()} }
     func defend() { if !pausedMatch {game.defend(); render()} }
-    func crossover() { if !pausedMatch { if game.prefersSpin { _ = game.spinMove() } else { _ = game.crossover() }; render() } }
+    func crossover(aim:Vec? = nil) {
+        guard !pausedMatch else { return }
+        let direction = aim.map { CourtOrientation.worldInput($0,portrait:portraitCourt) }
+        if direction.map({ Game.spinDirection($0) }) ?? game.prefersSpin {
+            if !game.spinMove(aim:direction) { _ = game.crossover(aim:direction) }
+        } else { _ = game.crossover(aim:direction) }
+        render()
+    }
     func switchPlayer() { if !pausedMatch {game.switchPlayer(); render()} }
     func callTimeout() {
         guard broadcastBreak == nil, game.callTimeout() else { return }
