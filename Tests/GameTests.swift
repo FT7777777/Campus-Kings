@@ -452,7 +452,7 @@ final class GameTests: XCTestCase {
         XCTAssertTrue(cabinet.recordMatch(id:id,finished:false,home:30,away:20,stats:stats,dunks:2,stage:.exhibition).isEmpty)
         XCTAssertEqual(cabinet.totals[.games],0)
         let first = cabinet.recordMatch(id:id,finished:true,home:30,away:20,stats:stats,dunks:2,stage:.exhibition)
-        XCTAssertTrue(first.contains(.score30)); XCTAssertTrue(first.contains(.threes3)); XCTAssertTrue(first.contains(.dunks2))
+        XCTAssertTrue(first.contains(.points30)); XCTAssertTrue(first.contains(.threes3)); XCTAssertTrue(first.contains(.dunks2))
         XCTAssertTrue(cabinet.recordMatch(id:id,finished:true,home:30,away:20,stats:stats,dunks:2,stage:.exhibition).isEmpty)
         XCTAssertEqual(cabinet.totals[.games],1)
         for _ in 0..<4 { cabinet.recordMatch(id:UUID(),finished:true,home:30,away:20,stats:stats,dunks:2,stage:.exhibition) }
