@@ -19,6 +19,13 @@ public struct Recruit: Identifiable, Codable, Equatable {
     public var priority: RecruitPriority {
         RecruitPriority.allCases[Int(stableHash % UInt64(RecruitPriority.allCases.count))]
     }
+    /// Independent preference, preserving existing basketball priorities.
+    public var campusPreference: SchoolGradeCategory {
+        SchoolGradeCategory.allCases[Int((stableHash >> 16) % UInt64(SchoolGradeCategory.allCases.count))]
+    }
+    public func campusFitBonus(at school: School) -> Int {
+        max(0,min(8,(school.grade(campusPreference).score - 60)/4))
+    }
     /// Fictional high-school per-game averages, derived from ratings and position.
     public var highSchoolStats: HighSchoolStats {
         let h = stableHash
@@ -401,7 +408,7 @@ public struct Dynasty: Codable, Equatable {
         let contactBonus = effort(recruit.id).contact/2
         let visitBonus = effort(recruit.id).visitBonus ?? 0
         let base = 15 + school.prestige*7 + regionBonus - recruit.stars*5
-        return min(100,max(0,base + contactBonus + nilPledge(recruit.id)/2 + visitBonus + pipelineBonus(for:recruit.region) + recruitingStaffBonus))
+        return min(100,max(0,base + contactBonus + nilPledge(recruit.id)/2 + visitBonus + pipelineBonus(for:recruit.region) + recruitingStaffBonus + recruit.campusFitBonus(at:school)))
     }
     public func pipelineLevel(for region:String) -> Int { pipelines?[region] ?? 0 }
     public func pipelineBonus(for region:String) -> Int { pipelineLevel(for:region)*2 }

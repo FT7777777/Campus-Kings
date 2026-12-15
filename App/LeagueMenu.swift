@@ -362,6 +362,7 @@ private struct SchoolProfileView: View {
                     Text("HOME ARENA").font(.headline).foregroundStyle(.orange)
                     Text(info.arena).font(.title3.bold())
                     Text("\(info.capacity.formatted()) seats")
+                    SchoolReportCard(school:school)
                     Text("CAMPUS TRADITION").font(.headline).foregroundStyle(.mint)
                     Text(info.tradition)
                     if let rival {
@@ -374,5 +375,26 @@ private struct SchoolProfileView: View {
             }.navigationTitle("School profile").navigationBarTitleDisplayMode(.inline)
                 .toolbar { ToolbarItem(placement:.confirmationAction) { Button("Done") { dismiss() } } }
         }.preferredColorScheme(.dark)
+    }
+}
+
+
+struct SchoolReportCard: View {
+    let school: School
+    var body: some View {
+        VStack(alignment:.leading,spacing:8) {
+            Label("SCHOOL REPORT CARD",systemImage:"graduationcap.fill")
+                .font(.headline.bold()).foregroundStyle(.mint)
+            ForEach(school.reportCard) { grade in
+                HStack(spacing:8) {
+                    Text(grade.category.rawValue).font(.subheadline).frame(maxWidth:.infinity,alignment:.leading)
+                    Text(grade.letter).font(.headline.monospacedDigit()).frame(width:42)
+                        .foregroundStyle(grade.score >= 90 ? Color.green : grade.score >= 80 ? Color.cyan : grade.score >= 70 ? Color.yellow : Color.orange)
+                }.padding(8).background(Color.white.opacity(0.07),in:RoundedRectangle(cornerRadius:8))
+                    .accessibilityElement(children:.combine)
+            }
+            Text("Fictional grades influence prospect interest. Basketball-related grades can change with program prestige.")
+                .font(.caption).foregroundStyle(.secondary)
+        }
     }
 }

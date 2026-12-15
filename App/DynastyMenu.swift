@@ -95,7 +95,7 @@ struct DynastyMenu: View {
                 Button("Delete dynasty",role:.destructive) { reset = true }.font(.caption)
             }.frame(maxWidth:.infinity,alignment:.leading).padding(.vertical,8) }.frame(width:geo.size.width*0.31)
             VStack(alignment:.leading,spacing:6) {
-                Picker("Section",selection:$tab) { Text("Schedule").tag(0); Text("Recruit").tag(1); Text("Roster").tag(2); Text("History").tag(3); Text("Top 25").tag(4); Text("Portal / NIL").tag(5); Text("Signing classes").tag(6); Text("Coach career").tag(7); Text("Coaching staff").tag(8); Text("Injuries").tag(9); Text("Awards").tag(10); Text("Played stats").tag(11); Text("Record book").tag(12); Text("Legacy").tag(13) }.pickerStyle(.menu)
+                Picker("Section",selection:$tab) { Text("Schedule").tag(0); Text("Recruit").tag(1); Text("Roster").tag(2); Text("History").tag(3); Text("Top 25").tag(4); Text("Portal / NIL").tag(5); Text("Signing classes").tag(6); Text("Coach career").tag(7); Text("Coaching staff").tag(8); Text("Injuries").tag(9); Text("Awards").tag(10); Text("Played stats").tag(11); Text("Record book").tag(12); Text("Legacy").tag(13); Text("School grades").tag(14) }.pickerStyle(.menu)
                 if tab == 1 { recruitingHeader(d) }
                 if tab == 5 { portalHeader(d) }
                 ScrollView { LazyVStack(alignment:.leading,spacing:5) {
@@ -117,6 +117,7 @@ struct DynastyMenu: View {
                     else if tab == 11 { RecordedStatsView(season:d.season) }
                     else if tab == 12 { DynastyRecordBook(dynasty:d) }
                     else if tab == 13 { legacyDashboard(d) }
+                    else if tab == 14 { SchoolReportCard(school:d.school) }
                     else if tab == 10 {
                         if d.season.phase == .complete { CampaignHonorsView(honors:d.season.seasonHonors(),league:d.season.league) }
                         else { CampaignHonorsView(honors:d.history.last?.honors,league:d.season.league) }
@@ -311,6 +312,9 @@ struct DynastyMenu: View {
             }
             if e.scouted {
                 Text("Priority: \(r.priority.rawValue)").font(.caption2).foregroundStyle(.orange)
+                let grade = d.school.grade(r.campusPreference)
+                Text("Campus preference: \(r.campusPreference.rawValue) • Your grade \(grade.letter) • +\(r.campusFitBonus(at:d.school)) interest")
+                    .font(.caption2).foregroundStyle(.mint)
                 Text("OVR \(scoutingLabel(r,r.player.overall,d)) • POT \(scoutingLabel(r,r.player.potential,d)) • SHO \(scoutingLabel(r,r.player.shooting,d)) • SPD \(scoutingLabel(r,r.player.speed,d)) • DEF \(scoutingLabel(r,r.player.defense,d))")
                     .font(.caption2).foregroundStyle(.secondary)
                 Text("Target interest \(d.signingTarget(r))% • \(e.fullyEvaluated == true ? "Fully evaluated" : "Estimated ratings")")

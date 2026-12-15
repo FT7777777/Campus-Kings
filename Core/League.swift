@@ -297,3 +297,54 @@ extension League {
         }
     }
 }
+
+
+/// Fictional program report cards, not real university rankings.
+public enum SchoolGradeCategory: String, CaseIterable {
+    case academics = "Academics", campusLife = "Campus life", facilities = "Athletic facilities"
+    case fanSupport = "Fan support", development = "Player development", tradition = "Basketball tradition"
+    case exposure = "National exposure", location = "Campus setting", housing = "Student housing"
+    case careerSupport = "Career support"
+}
+public struct SchoolGrade: Identifiable, Equatable {
+    public let category: SchoolGradeCategory, score: Int
+    public var id: String { category.rawValue }
+    public var letter: String {
+        switch score {
+        case 97...: return "A+"
+        case 93...96: return "A"
+        case 90...92: return "A−"
+        case 87...89: return "B+"
+        case 83...86: return "B"
+        case 80...82: return "B−"
+        case 77...79: return "C+"
+        case 73...76: return "C"
+        case 70...72: return "C−"
+        case 67...69: return "D+"
+        case 63...66: return "D"
+        default: return "D−"
+        }
+    }
+}
+extension School {
+    public func grade(_ category: SchoolGradeCategory) -> SchoolGrade {
+        // A separate stable hash for each category; campus quality is not
+        // automatically determined by basketball prestige.
+        let key = id + "|" + category.rawValue
+        let hash = key.utf8.reduce(UInt64(14695981039346656037)) {
+            ($0 ^ UInt64($1)) &* 1099511628211
+        }
+        var rng = LeagueRNG(seed:hash)
+        let score: Int
+        switch category {
+        case .facilities, .fanSupport, .development, .tradition, .exposure:
+            score = min(99, max(60, 57 + prestige*5 + rng.int(-8...21)))
+        default:
+            score = rng.int(60...99)
+        }
+        return SchoolGrade(category:category,score:score)
+    }
+    public var reportCard: [SchoolGrade] {
+        SchoolGradeCategory.allCases.map { grade($0) }
+    }
+}

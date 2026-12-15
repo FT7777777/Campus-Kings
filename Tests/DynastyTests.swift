@@ -635,4 +635,29 @@ final class DynastyTests: XCTestCase {
         XCTAssertTrue(d.retiredNumbers(schoolID:"NBR").isEmpty)
         XCTAssertTrue(d.nationalTitleYears(schoolID:"NBR").isEmpty)
     }
+
+    func testSchoolReportCardsAndRecruitFit() throws {
+        let expanded = League.generateExpanded()
+        XCTAssertEqual(expanded.schools.count,364)
+        for school in expanded.schools {
+            XCTAssertEqual(school.reportCard.count,SchoolGradeCategory.allCases.count)
+            XCTAssertTrue(school.reportCard.allSatisfy { (60...99).contains($0.score) && !$0.letter.isEmpty })
+        }
+        XCTAssertGreaterThan(Set(expanded.schools.map { $0.grade(.academics).score }).count,20)
+        let d = Dynasty(league:league,user:"NBR",seed:17)
+        let restored = try JSONDecoder().decode(Dynasty.self,from:JSONEncoder().encode(d))
+        XCTAssertEqual(d.school.reportCard,restored.school.reportCard)
+        XCTAssertEqual(Set(d.recruits.map { $0.campusPreference.rawValue }).count,10)
+        for recruit in d.recruits {
+            let grade = d.school.grade(recruit.campusPreference)
+            let bonus = recruit.campusFitBonus(at:d.school)
+            XCTAssertEqual(bonus,max(0,min(8,(grade.score-60)/4)))
+            let base = 15 + d.school.prestige*7 + (recruit.region == d.school.conference ? 12 : 0) - recruit.stars*5
+            XCTAssertEqual(d.interest(recruit),min(100,max(0,base+bonus)))
+        }
+        var improved = d.school
+        improved.prestige = 5
+        XCTAssertEqual(improved.grade(.academics),d.school.grade(.academics))
+        XCTAssertGreaterThanOrEqual(improved.grade(.facilities).score,d.school.grade(.facilities).score)
+    }
 }
