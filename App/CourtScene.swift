@@ -352,12 +352,12 @@ final class CourtScene: SKScene {
             path.closeSubpath()
             let node = SKShapeNode(path:path)
             node.fillColor = fill; node.strokeColor = stroke; node.lineWidth = width
-            node.lineJoin = .round; mark.addChild(node)
+            node.lineJoin = .round; node.zPosition = CGFloat(mark.children.count)*0.01; mark.addChild(node)
         }
         func disc(_ x: CGFloat,_ y: CGFloat,_ rx: CGFloat,_ ry: CGFloat,_ color: SKColor) {
             let node = SKShapeNode(ellipseOf:CGSize(width:rx*2,height:ry*2))
             node.position = CGPoint(x:x,y:y); node.fillColor = color; node.strokeColor = .clear
-            mark.addChild(node)
+            node.zPosition = CGFloat(mark.children.count)*0.01; mark.addChild(node)
         }
         let name = school.mascot.lowercased()
         let birds = ["falcons","hawks","eagles","ospreys","herons","condors","roadrunners","ravens"]
@@ -409,7 +409,7 @@ final class CourtScene: SKScene {
             let letter = SKLabelNode(fontNamed:"AvenirNext-Heavy")
             letter.text = String(school.abbreviation.prefix(2)); letter.fontSize = 30
             letter.fontColor = light; letter.verticalAlignmentMode = .center
-            mark.addChild(letter)
+            letter.zPosition = CGFloat(mark.children.count)*0.01; mark.addChild(letter)
         }
         mark.setScale(scale)
         return mark
@@ -619,8 +619,36 @@ final class CourtScene: SKScene {
             let apron = SKShapeNode(rect:edge)
             apron.fillColor = teamColor(home.primary); apron.strokeColor = .clear; apron.zPosition = 0.3; addChild(apron)
         }
-        // School-specific decorative edge pattern; never changes gameplay geometry.
+        // Four distinct venue design families, with each school's own palette
+        // and wordmark. All artwork stays independent of collision geometry.
         let pattern = home.identity.courtPattern
+        let primary = teamColor(home.primary)
+        let secondary = teamColor(home.secondary)
+        let venueDark = shade(primary,toward:.black,amount:0.44)
+        if pattern == 1 || pattern == 3 {
+            for y:CGFloat in [24,464] {
+                let trim = SKShapeNode(rect:CGRect(x:22,y:y,width:896,height:12))
+                trim.fillColor = secondary.withAlphaComponent(0.25)
+                trim.strokeColor = .clear; trim.zPosition = 0.33; addChild(trim)
+            }
+        }
+        if pattern == 2 {
+            // Two-tone hardwood insets distinguish the two attacking halves.
+            for x:CGFloat in [22,472] {
+                let inset = SKShapeNode(rect:CGRect(x:x,y:22,width:446,height:456))
+                inset.fillColor = venueDark.withAlphaComponent(0.10)
+                inset.strokeColor = .clear; inset.zPosition = 0.24; addChild(inset)
+            }
+        }
+        for right in [false,true] {
+            let text = SKLabelNode(fontNamed:"AvenirNext-Heavy")
+            text.text = home.abbreviation + " • " + String(home.identity.founded)
+            text.fontSize = 12; text.fontColor = venueDark.withAlphaComponent(0.65)
+            text.position = CGPoint(x:right ? 645 : 295,y:right ? 68 : 432)
+            text.verticalAlignmentMode = .center
+            text.zRotation = portraitCourt ? -.pi/2 : 0
+            text.zPosition = 0.46; addChild(text)
+        }
         for i in 0..<24 {
             let width: CGFloat = pattern == 0 ? 14 : pattern == 1 ? 24 : pattern == 2 ? 8 : 32
             for y in [CGFloat(10),CGFloat(482)] {
@@ -639,6 +667,25 @@ final class CourtScene: SKScene {
             let x:CGFloat = right ? 888 : 52, base:CGFloat = right ? 920 : 20
             let paintX:CGFloat = right ? 735 : 20
             let paint = SKShapeNode(rect:CGRect(x:paintX,y:180,width:185,height:140)); paint.fillColor = teamColor(home.primary).withAlphaComponent(courtStyle == .team ? 0.98 : 0.88); paint.strokeColor = .clear; paint.zPosition = 0.5; addChild(paint)
+            if pattern == 1 {
+                // Contrast-color lane border.
+                let stripe = SKShapeNode(rect:CGRect(x:paintX+5,y:185,width:175,height:130))
+                stripe.fillColor = .clear; stripe.strokeColor = secondary
+                stripe.lineWidth = 3; stripe.zPosition = 0.55; addChild(stripe)
+            } else if pattern == 2 {
+                // Stained maple key with the school's signature color bands.
+                paint.fillColor = primary.withAlphaComponent(0.38)
+                for y:CGFloat in [180,310] {
+                    let stripe = SKShapeNode(rect:CGRect(x:paintX,y:y,width:185,height:10))
+                    stripe.fillColor = primary; stripe.strokeColor = .clear
+                    stripe.zPosition = 0.55; addChild(stripe)
+                }
+            } else if pattern == 3 {
+                // Split-tone key with a dark restricted-area end.
+                let endPaint = SKShapeNode(rect:CGRect(x:right ? 855 : 20,y:180,width:65,height:140))
+                endPaint.fillColor = venueDark; endPaint.strokeColor = .clear
+                endPaint.zPosition = 0.55; addChild(endPaint)
+            }
             rect(CGRect(x:paintX,y:180,width:185,height:140))
             let free:CGFloat = right ? 735 : 205
             line(CGPath(ellipseIn:CGRect(x:free-60,y:190,width:120,height:120),transform:nil))
