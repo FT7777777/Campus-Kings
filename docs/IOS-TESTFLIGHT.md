@@ -27,7 +27,7 @@ No signing certificates, Apple account credentials or paid membership are requir
 - Play an exhibition, season, dynasty and career match from start to finish, including halftime, timeout, substitution, final score, return to hub and resume after relaunch.
 - Verify old save upgrades and new save round trips. Test malformed data only in disposable saves.
 - Check tournament title recognition and career progression; compare expected stats with recorded results.
-- Prepare genuine screenshots, app metadata, age rating, privacy policy, privacy disclosures and applicable required-reason API declarations. Validate all assets and signing.
+- Prepare genuine screenshots, app metadata, age rating, privacy policy, privacy disclosures and applicable required-reason API declarations. Review [the draft privacy policy and API inventory](PRIVACY.md) and bundled PrivacyInfo.xcprivacy against the final build. Validate all assets and signing.
 - Test the exact distribution build through TestFlight, resolve release-blocking defects, and submit to App Review.
 
 ## Evidence log

@@ -37,6 +37,7 @@ jobs:
           test -d Tests
           test -d App
           test -f CampusKings.xcodeproj/project.pbxproj
+          plutil -lint App/PrivacyInfo.xcprivacy
           swift --version
           xcodebuild -version
           xcodebuild -list -project CampusKings.xcodeproj
@@ -48,6 +49,8 @@ jobs:
           set -o pipefail
           xcodebuild -project CampusKings.xcodeproj -scheme CampusKings -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath build-validation/device -resultBundlePath build-validation/device.xcresult CODE_SIGNING_ALLOWED=NO build 2>&1 | tee build-validation/device.log
           test -d build-validation/device/Build/Products/Release-iphoneos/CampusKings.app
+          plutil -lint build-validation/device/Build/Products/Release-iphoneos/CampusKings.app/PrivacyInfo.xcprivacy
+          cmp App/PrivacyInfo.xcprivacy build-validation/device/Build/Products/Release-iphoneos/CampusKings.app/PrivacyInfo.xcprivacy || diff -u <(plutil -convert xml1 -o - App/PrivacyInfo.xcprivacy) <(plutil -convert xml1 -o - build-validation/device/Build/Products/Release-iphoneos/CampusKings.app/PrivacyInfo.xcprivacy)
       - name: Unsigned iOS simulator build (Debug)
         shell: bash
         run: |
