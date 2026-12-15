@@ -24,6 +24,8 @@ final class CourtScene: SKScene {
     private var gaitPhases: [CGFloat] = []
     private var leftLegs: [SKShapeNode] = [], rightLegs: [SKShapeNode] = []
     private var crowdSections: [SKSpriteNode] = []
+    private let scoringEffects = SKNode()
+    private var arenaRails: [SKShapeNode] = []
     private var benchLabels: [Team:[SKLabelNode]] = [:]
     private var displayedSubstitutionCount = -1
     private var displayedSelection = -1
@@ -231,6 +233,7 @@ final class CourtScene: SKScene {
             node.fillColor = color; node.strokeColor = .clear; node.zPosition = z
             addChild(node)
         }
+        scoringEffects.zPosition = 10; addChild(scoringEffects)
         let dark = SKColor(red:0.04,green:0.07,blue:0.13,alpha:1)
         panel(CGRect(x:-32,y:-62,width:1004,height:624),dark,z:-5)
         if portraitCourt {
@@ -251,9 +254,18 @@ final class CourtScene: SKScene {
             panel(CGRect(x:-27,y:y,width:994,height:42),SKColor(red:0.15,green:0.19,blue:0.27,alpha:1),z:-4)
             panel(CGRect(x:-27,y:y == -62 ? -22 : 518,width:994,height:3),teamColor(home.secondary),z:-1)
         }
+        // LED-style arena ribbons sit outside the live playing area.
+        for y:CGFloat in [-20,516] {
+            for i in 0..<16 {
+                let rail = SKShapeNode(rect:CGRect(x:CGFloat(i)*59+3,y:y,width:54,height:4),cornerRadius:1)
+                rail.fillColor = i%2 == 0 ? teamColor(home.primary) : teamColor(home.secondary)
+                rail.strokeColor = .clear; rail.alpha = 0.68; rail.zPosition = 2
+                addChild(rail); arenaRails.append(rail)
+            }
+        }
         // Crowd artwork is baked once into four independent sections.
         let format = UIGraphicsImageRendererFormat()
-        format.scale = 1
+        format.scale = 2
         for upper in [false,true] {
             for right in [false,true] {
                 let color = teamColor(right && !upper ? away.primary : home.primary)
@@ -272,6 +284,11 @@ final class CourtScene: SKScene {
                             let shirt = style < 6 ? color : style < 9 ? accent : UIColor(white:0.62,alpha:1)
                             cg.setFillColor(shirt.cgColor)
                             cg.fillEllipse(in:CGRect(x:x,y:y+5,width:10,height:8))
+                            if (row+col)%7 == 0 {
+                                cg.setFillColor(accent.cgColor)
+                                cg.fill(CGRect(x:x-1,y:y+2,width:3,height:6))
+                                cg.fill(CGRect(x:x+8,y:y+2,width:3,height:6))
+                            }
                             let skin = [UIColor(red:0.86,green:0.65,blue:0.48,alpha:1),
                                         UIColor(red:0.58,green:0.36,blue:0.24,alpha:1),
                                         UIColor(red:0.36,green:0.22,blue:0.16,alpha:1)][style%3]
@@ -458,9 +475,42 @@ final class CourtScene: SKScene {
             }
         }
     }
+    // Localized feedback avoids covering the court or flashing the whole screen.
+    private func showBasketFeedback(team:Team,points:Int) {
+        let hoop = team.hoop
+        let origin = CGPoint(x:hoop.x,y:hoop.y)
+        let school = team == .home ? home : away
+        let accent = shade(teamColor(school.primary),toward:.white,amount:0.50)
+        let label = SKLabelNode(fontNamed:"AvenirNext-Heavy")
+        label.text = "+\(points)"
+        label.fontSize = 28; label.fontColor = .white
+        label.verticalAlignmentMode = .center
+        label.zRotation = portraitCourt ? -.pi/2 : 0
+        label.position = CGPoint(x:origin.x+(portraitCourt ? (team == .home ? -36 : 36) : 0),
+                                 y:origin.y+(portraitCourt ? 0 : 36))
+        scoringEffects.addChild(label)
+        if reducedMotion {
+            label.run(.sequence([.wait(forDuration:0.85),.removeFromParent()]))
+            return
+        }
+        let ring = SKShapeNode(circleOfRadius:13)
+        ring.position = origin; ring.strokeColor = accent; ring.fillColor = .clear
+        ring.lineWidth = 3; scoringEffects.addChild(ring)
+        ring.run(.sequence([.group([.scale(to:3.3,duration:0.42),.fadeOut(withDuration:0.42)]),.removeFromParent()]))
+        let drift = SKAction.moveBy(x:portraitCourt ? 18 : 0,y:portraitCourt ? 0 : 18,duration:0.65)
+        label.run(.sequence([.group([drift,.fadeOut(withDuration:0.65)]),.removeFromParent()]))
+        for (i,rail) in arenaRails.enumerated() {
+            rail.removeAction(forKey:"score")
+            rail.alpha = 0.68
+            rail.run(.sequence([.wait(forDuration:Double(i%16)*0.025),
+                .fadeAlpha(to:1,duration:0.16),.fadeAlpha(to:0.68,duration:0.35)]),withKey:"score")
+        }
+    }
     private func updateArena() {
-        let homeScored = game.homeScore > previousHomeScore
-        let awayScored = game.awayScore > previousAwayScore
+        let homePoints = game.homeScore - previousHomeScore
+        let awayPoints = game.awayScore - previousAwayScore
+        let homeScored = homePoints > 0
+        let awayScored = awayPoints > 0
         previousHomeScore = game.homeScore; previousAwayScore = game.awayScore
         let scoringMessage = arcadeScoring.update(home:game.homeScore,away:game.awayScore,half:game.half,seconds:game.gameClock)
         let dunkMade = game.homeDunks > previousDunks
@@ -488,7 +538,9 @@ final class CourtScene: SKScene {
             }
         }
         if homeScored || awayScored {
-            cheerMascot(homeScored ? .home : .away)
+            let scoringTeam: Team = homeScored ? .home : .away
+            showBasketFeedback(team:scoringTeam,points:homeScored ? homePoints : awayPoints)
+            cheerMascot(scoringTeam)
             arenaMessage.removeAction(forKey:"message")
             arenaMessage.text = homeScored ? "\(home.abbreviation) SCORES!" : "\(away.abbreviation) SCORES!"
             arenaMessage.run(.sequence([.wait(forDuration:1.4),.run { [weak self] in
@@ -498,7 +550,7 @@ final class CourtScene: SKScene {
                 for (i,section) in crowdSections.enumerated() where homeScored ? i != 1 : i == 1 {
                     section.removeAction(forKey:"cheer")
                     section.setScale(1)
-                    section.run(.sequence([.scaleY(to:1.12,duration:0.13),.scaleY(to:1,duration:0.15),
+                    section.run(.sequence([.wait(forDuration:Double(i)*0.06),.scaleY(to:1.12,duration:0.13),.scaleY(to:1,duration:0.15),
                                            .scaleY(to:1.08,duration:0.13),.scaleY(to:1,duration:0.15)]),withKey:"cheer")
                 }
             }
