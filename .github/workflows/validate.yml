@@ -1,6 +1,10 @@
 name: Validate Campus Kings
 on:
   push:
+    # A fallback-only CI change must not replace an already queued native build.
+    paths-ignore:
+      - '.github/workflows/validate.yml'
+      - '.github/workflows/iphone-compile.yml'
   pull_request:
   workflow_dispatch:
     inputs:

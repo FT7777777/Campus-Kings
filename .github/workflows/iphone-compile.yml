@@ -1,0 +1,71 @@
+name: Compile iPhone on GitHub
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/iphone-compile.yml'
+  workflow_dispatch:
+    inputs:
+      runner:
+        description: Standard GitHub-hosted Mac runner
+        type: choice
+        options:
+          - macos-15-intel
+          - macos-26-intel
+          - macos-15
+          - macos-26
+        default: macos-15-intel
+
+permissions:
+  contents: read
+
+jobs:
+  compile-iphone:
+    # Separate from the main validation concurrency group. Do not evict a queued
+    # Apple Silicon job; this checks the same game source using the Intel pool.
+    runs-on: ${{ inputs.runner || 'macos-15-intel' }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Verify native toolchain
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p iphone-validation
+          sw_vers
+          uname -m
+          xcodebuild -version
+          xcodebuild -showsdks
+          xcodebuild -list -project CampusKings.xcodeproj
+      - name: Compile unsigned iPhone device app
+        shell: bash
+        run: |
+          set -euo pipefail
+          xcodebuild -project CampusKings.xcodeproj -scheme CampusKings -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath iphone-validation/device -resultBundlePath iphone-validation/device.xcresult CODE_SIGNING_ALLOWED=NO build 2>&1 | tee iphone-validation/device.log
+          app="iphone-validation/device/Build/Products/Release-iphoneos/CampusKings.app"
+          test -d "$app"
+          lipo -archs "$app/CampusKings" | tee iphone-validation/architectures.log
+          grep -qw arm64 iphone-validation/architectures.log
+          plutil -lint "$app/PrivacyInfo.xcprivacy"
+          python3 - "$app/Info.plist" <<'PY'
+          import plistlib, sys
+          with open(sys.argv[1], "rb") as f:
+              info = plistlib.load(f)
+          assert info["UISupportedInterfaceOrientations"] == ["UIInterfaceOrientationPortrait"], info["UISupportedInterfaceOrientations"]
+          assert set(info["UISupportedInterfaceOrientations~ipad"]) == {"UIInterfaceOrientationLandscapeLeft", "UIInterfaceOrientationLandscapeRight"}
+          PY
+          ditto -c -k --keepParent "$app" iphone-validation/CampusKings-unsigned-device.zip
+          echo "Unsigned arm64 iPhone build passed. This artifact is not signed or installable on a normal iPhone." >> "$GITHUB_STEP_SUMMARY"
+      - name: Upload native build and diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: iphone-native-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            iphone-validation/*.log
+            iphone-validation/*.xcresult
+            iphone-validation/*.zip
+          retention-days: 7
+          if-no-files-found: ignore
