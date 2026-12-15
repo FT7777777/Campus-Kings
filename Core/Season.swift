@@ -39,6 +39,35 @@ public enum MatchStage: String, Equatable {
     case round64 = "Round of 64", round32 = "Round of 32", sweet16 = "Sweet 16"
     case elite8 = "Elite Eight", final4 = "Final Four", nationalFinal = "National championship"
     public var isChampionship: Bool { self == .conferenceFinal || self == .nationalFinal }
+    public var isNeutralVenue: Bool { self != .exhibition && self != .regular }
+    public var venueTitle: String {
+        switch self {
+        case .exhibition,.regular: return ""
+        case .conference,.conferenceFinal: return "Conference Championship Pavilion"
+        case .playIn: return "Gateway Events Center"
+        case .round64,.round32: return "National Tournament Arena"
+        case .sweet16,.elite8: return "Regional Championship Coliseum"
+        case .final4,.nationalFinal: return "Crown Championship Dome"
+        }
+    }
+    public var venuePrimary: UInt32 {
+        switch self {
+        case .conference,.conferenceFinal: return 0x512E89
+        case .playIn,.round64,.round32: return 0x164D86
+        case .sweet16,.elite8: return 0x155F58
+        case .final4,.nationalFinal: return 0x19264B
+        default: return 0x28374C
+        }
+    }
+    public var venueSecondary: UInt32 {
+        switch self {
+        case .conference,.conferenceFinal: return 0xD8B9FF
+        case .playIn,.round64,.round32: return 0x6ED8F9
+        case .sweet16,.elite8: return 0x83E5C1
+        case .final4,.nationalFinal: return 0xF6C453
+        default: return 0xE4EAF3
+        }
+    }
     public var celebrationTitle: String? {
         switch self {
         case .nationalFinal: return "NATIONAL CHAMPIONS!"

@@ -184,6 +184,7 @@ struct GameView: View {
                             if model.hud.broadcastBreak == "STARTING LINEUPS" {
                                 Text(stage.rawValue.uppercased()).font(.caption.bold()).foregroundStyle(.orange)
                                 if let challengeObjective { Text(challengeObjective).font(.subheadline.bold()).foregroundStyle(.pink) }
+                                matchdayPreview
                                 lineupPreview
                             }
                             if model.hud.finished {
@@ -426,6 +427,49 @@ struct GameView: View {
                 }
             }
         }.padding(5).frame(maxWidth:.infinity).frame(height:50).background(Color.black.opacity(UIDevice.current.userInterfaceIdiom == .phone ? 0 : 0.35),in:RoundedRectangle(cornerRadius:8))
+    }
+    private var matchdayPreview: some View {
+        VStack(spacing:9) {
+            Label(model.court.venueTitle,systemImage:"building.columns.fill")
+                .font(.caption.bold()).multilineTextAlignment(.center)
+            if stage.isNeutralVenue {
+                Text("NEUTRAL SITE • POSTSEASON").font(.caption2.bold()).foregroundStyle(.orange)
+            }
+            HStack(spacing:10) {
+                matchdaySchool(model.home)
+                Text("VS").font(.caption.bold()).foregroundStyle(.secondary)
+                matchdaySchool(model.away)
+            }
+            let h = model.home.starters, a = model.away.starters
+            scoutingRow("SHOOTING",home:h.map(\.shooting).reduce(0,+)/5,away:a.map(\.shooting).reduce(0,+)/5)
+            scoutingRow("DEFENSE",home:h.map(\.defense).reduce(0,+)/5,away:a.map(\.defense).reduce(0,+)/5)
+            scoutingRow("SPEED",home:h.map(\.speed).reduce(0,+)/5,away:a.map(\.speed).reduce(0,+)/5)
+        }.padding(10).background(.white.opacity(0.07),in:RoundedRectangle(cornerRadius:12))
+    }
+    private func matchdaySchool(_ school:School) -> some View {
+        VStack(spacing:4) {
+            Text(school.identity.mascotSymbol).font(.system(size:30)).accessibilityHidden(true)
+            Text(school.abbreviation).font(.headline.bold())
+            Text(school.mascot).font(.caption2.bold()).lineLimit(1)
+            Text("OVR " + String(school.overall)).font(.caption.bold().monospacedDigit())
+        }.padding(8).frame(maxWidth:.infinity)
+            .background(Color(teamHex:school.primary).opacity(0.55),in:RoundedRectangle(cornerRadius:10))
+            .overlay(RoundedRectangle(cornerRadius:10).strokeBorder(Color(teamHex:school.secondary),lineWidth:1))
+    }
+    private func scoutingRow(_ title:String,home:Int,away:Int) -> some View {
+        HStack(spacing:8) {
+            Text(String(home)).frame(width:24)
+            GeometryReader { g in
+                Capsule().fill(.white.opacity(0.10))
+                    .overlay(alignment:.trailing) { Capsule().fill(Color(teamHex:model.home.primary)).frame(width:g.size.width*CGFloat(home)/100) }
+            }.frame(height:6)
+            Text(title).font(.system(size:9,weight:.heavy)).frame(width:66)
+            GeometryReader { g in
+                Capsule().fill(.white.opacity(0.10))
+                    .overlay(alignment:.leading) { Capsule().fill(Color(teamHex:model.away.primary)).frame(width:g.size.width*CGFloat(away)/100) }
+            }.frame(height:6)
+            Text(String(away)).frame(width:24)
+        }.font(.caption2.bold().monospacedDigit())
     }
     private var lineupPreview: some View {
         HStack(alignment:.top,spacing:12) {

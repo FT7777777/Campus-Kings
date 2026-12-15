@@ -119,6 +119,23 @@ final class PresentationTests: XCTestCase {
         XCTAssertTrue(found)
     }
 
+    func testPostseasonVenueProfiles() {
+        for stage in [MatchStage.exhibition,.regular] {
+            XCTAssertFalse(stage.isNeutralVenue)
+            XCTAssertTrue(stage.venueTitle.isEmpty)
+        }
+        let stages: [MatchStage] = [.conference,.conferenceFinal,.playIn,.round64,.round32,.sweet16,.elite8,.final4,.nationalFinal]
+        for stage in stages {
+            XCTAssertTrue(stage.isNeutralVenue)
+            XCTAssertFalse(stage.venueTitle.isEmpty)
+            XCTAssertNotEqual(stage.venuePrimary,stage.venueSecondary)
+            XCTAssertLessThanOrEqual(stage.venuePrimary,0xFFFFFF)
+            XCTAssertLessThanOrEqual(stage.venueSecondary,0xFFFFFF)
+        }
+        XCTAssertEqual(Set(stages.map(\.venueTitle)).count,5)
+        XCTAssertEqual(MatchStage.final4.venueTitle,MatchStage.nationalFinal.venueTitle)
+    }
+
     func testChampionshipCelebrationTitles() {
         XCTAssertEqual(MatchStage.nationalFinal.celebrationTitle,"NATIONAL CHAMPIONS!")
         XCTAssertEqual(MatchStage.conferenceFinal.celebrationTitle,"CONFERENCE CHAMPIONS!")
