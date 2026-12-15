@@ -140,7 +140,7 @@ final class PresentationTests: XCTestCase {
         XCTAssertFalse(ArcadeChallenge.sharpshooter.completed(home:7,away:9,box:box))
         XCTAssertEqual(ArcadeChallenge.sharpshooter.progress(home:7,away:4,box:box),"2/2 threes")
         XCTAssertEqual(ArcadeChallenge.championship.stage,.nationalFinal)
-        XCTAssertEqual(Set(ArcadeChallenge.allCases.map(\.id)).count,8)
+        XCTAssertEqual(Set(ArcadeChallenge.allCases.map(\.id)).count,11)
     }
 
     func testArcadeScenarioStartsAtRegulationDeficit() {
@@ -167,5 +167,29 @@ final class PresentationTests: XCTestCase {
         let empty = RecordedGameBox(home:[],away:[])
         XCTAssertFalse(ArcadeChallenge.lastShot.completed(home:70,away:70,box:empty))
         XCTAssertTrue(ArcadeChallenge.lastShot.completed(home:71,away:70,box:empty))
+    }
+
+    func testMedalUpgradesAndLegacyMigration() throws {
+        let empty = RecordedGameBox(home:[],away:[])
+        var book = ArcadeMedalBook()
+        book.importLegacy(["quickWin","unknown"])
+        XCTAssertEqual(book.best["quickWin"],.bronze)
+        XCTAssertNil(book.best["unknown"])
+        XCTAssertNil(book.award(.quickWin,difficulty:.rookie,home:2,away:0,box:empty))
+        XCTAssertNil(book.award(.quickWin,difficulty:.expert,home:0,away:2,box:empty))
+        XCTAssertEqual(book.award(.quickWin,difficulty:.expert,home:2,away:0,box:empty),.gold)
+        XCTAssertNil(book.award(.quickWin,difficulty:.standard,home:2,away:0,box:empty))
+        XCTAssertEqual(book.medalPoints,3)
+        XCTAssertEqual(try JSONDecoder().decode(ArcadeMedalBook.self,from:JSONEncoder().encode(book)),book)
+    }
+    func testAdditionalArcadeObjectives() {
+        var stats = PlayerBox()
+        stats.rebounds = 3
+        let box = RecordedGameBox(home:[RecordedPlayerLine(id:"p",seconds:60,stats:stats)],away:[])
+        XCTAssertTrue(ArcadeChallenge.glassCleaner.completed(home:8,away:4,box:box))
+        XCTAssertTrue(ArcadeChallenge.cleanGame.completed(home:8,away:4,box:box))
+        XCTAssertFalse(ArcadeChallenge.scoringMachine.completed(home:8,away:4,box:box))
+        XCTAssertTrue(ArcadeChallenge.scoringMachine.completed(home:12,away:4,box:box))
+        XCTAssertFalse(ArcadeChallenge.cleanGame.completed(home:4,away:8,box:box))
     }
 }

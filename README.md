@@ -51,6 +51,10 @@ Native offline single-player basketball for iPhone and iPad, using SwiftUI and S
 - Miracle Minute starts at 52–60 with 60 seconds in the second half. Ice in Your Veins starts at 68–70 with eight seconds remaining and the controlled ball handler outside the three-point arc. Both require a regulation win; ties are incomplete and no overtime is played.
 - Starting scores are historical scenario context, not fabricated player box-score entries. They never enter campaign saves. Existing challenge badge storage supports both new objectives. Presentation baselines suppress false initial scoring effects. Added two regression tests; physical-device testing and balancing remain pending.
 
+## Arcade medals and expanded objectives — development
+- Eleven arcade challenges including Safe Hands (zero player turnovers), Glass Cleaner (three rebounds) and Bucket Factory (12 points), each requiring victory. Choose Rookie/Bronze, Standard/Silver or Expert/Gold. Best medals persist locally and never downgrade; older completion badges migrate to bronze. Collection tracks up to 33 medal points.
+- Final match overlay reports objective progress, completion and earned difficulty tier; challenge menu reports new medal upgrades. No live milestone popups or unlockable cosmetic rewards yet. Added regression coverage for medal persistence, migration and objectives. Native build and device validation pending.
+
 ## GitHub releases
 Every push to the main branch triggers a separate source-code development prerelease, tagged by the full commit SHA (`dev-<commit>`). Release notes include the change summary, exact revision and validation link. Prereleases do not require a successful macOS build and are not marked as stable or App Store-ready. GitHub provides ZIP and tar.gz source archives. Stable versioned releases are reserved for explicitly verified milestones; no signed iOS app is included.
 

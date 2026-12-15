@@ -411,10 +411,27 @@ private struct ArcadeChallengeMenu: View {
     let settings: ExhibitionSettings
     let onExit: () -> Void
     @AppStorage("arcade.challenge.badges.v1") private var earned = ""
+    @AppStorage("arcade.challenge.medals.v1") private var medalData = Data()
+    @State private var difficulty: Difficulty = .standard
     @State private var active: ArcadeChallenge?
     @State private var result: String?
     @State private var passed = false
-    private var badges: Set<String> { Set(earned.split(separator:",").map(String.init)) }
+    private var book: ArcadeMedalBook {
+        var value = (try? JSONDecoder().decode(ArcadeMedalBook.self,from:medalData)) ?? ArcadeMedalBook()
+        value.importLegacy(Set(earned.split(separator:",").map(String.init)))
+        return value
+    }
+    private var matchSettings: ExhibitionSettings {
+        var value = settings; value.difficulty = difficulty; return value
+    }
+    private func medalColor(_ medal:ArcadeMedal?) -> Color {
+        switch medal {
+        case .gold: return .yellow
+        case .silver: return Color(white:0.8)
+        case .bronze: return Color(red:0.85,green:0.5,blue:0.24)
+        case nil: return .pink
+        }
+    }
     private func opponent(_ challenge:ArcadeChallenge) -> School {
         if challenge == .rivalry, let rival = league.featuredRival(for:home.id) { return rival }
         return away.id != home.id ? away : league.schools.first { $0.id != home.id } ?? away
@@ -423,23 +440,33 @@ private struct ArcadeChallengeMenu: View {
         passed = challenge.completed(home:homeScore,away:awayScore,box:box)
         result = "\(challenge.title) • \(homeScore)–\(awayScore) • \(challenge.progress(home:homeScore,away:awayScore,box:box))"
         if passed {
-            earned = badges.union([challenge.id]).sorted().joined(separator:",")
+            var updated = book
+            let medal = updated.award(challenge,difficulty:difficulty,home:homeScore,away:awayScore,box:box)
+            if let data = try? JSONEncoder().encode(updated) { medalData = data }
+            if let medal { result = (result ?? challenge.title) + " • \(medal.title) medal earned!" }
         }
     }
     var body: some View {
         Group {
             if let challenge = active {
-                GameView(home:home,away:opponent(challenge),settings:settings,halfLength:Double(challenge.halfSeconds),
+                GameView(home:home,away:opponent(challenge),settings:matchSettings,halfLength:Double(challenge.halfSeconds),
                     stage:challenge.stage,onBoxFinish:{ h,a,box in
                         finish(challenge,homeScore:h,awayScore:a,box:box)
-                    },challengeObjective:challenge.objective,scenario:challenge.scenario) { active = nil }
+                    },challengeObjective:challenge.objective,scenario:challenge.scenario,arcadeChallenge:challenge) { active = nil }
                 .id(challenge.id)
             } else {
                 ScrollView {
                     VStack(alignment:.leading,spacing:14) {
                         Button("Main menu",action:onExit).buttonStyle(.bordered)
                         Label("ARCADE CHALLENGES",systemImage:"bolt.fill").font(.largeTitle.bold()).foregroundStyle(.pink)
-                        Text("\(home.fullName) • \(badges.count)/\(ArcadeChallenge.allCases.count) badges").font(.headline)
+                        Text("\(home.fullName) • \(book.best.count)/\(ArcadeChallenge.allCases.count) challenges").font(.headline)
+                        ProgressView(value:Double(book.medalPoints),total:Double(ArcadeChallenge.allCases.count*3)).tint(.yellow)
+                        Text("\(book.medalPoints)/\(ArcadeChallenge.allCases.count*3) medal points").font(.caption.bold()).foregroundStyle(.yellow)
+                        Picker("Difficulty",selection:$difficulty) {
+                            ForEach(Difficulty.allCases,id:\.rawValue) { level in
+                                Text(level.rawValue + " • " + ArcadeMedal(difficulty:level).title).tag(level)
+                            }
+                        }.pickerStyle(.menu)
                         Text("Short, replayable matches. Your dynasty and career are unaffected.").font(.caption).foregroundStyle(.secondary)
                         if let result {
                             Label(result,systemImage:passed ? "checkmark.seal.fill" : "arrow.clockwise")
@@ -450,10 +477,11 @@ private struct ArcadeChallengeMenu: View {
                                 result = nil; active = challenge
                             } label: {
                                 HStack(spacing:12) {
-                                    Image(systemName:badges.contains(challenge.id) ? "trophy.fill" : "bolt.circle.fill")
-                                        .font(.title2).foregroundStyle(badges.contains(challenge.id) ? Color.yellow : Color.pink)
+                                    Image(systemName:book.best[challenge.id] == nil ? "bolt.circle.fill" : "medal.fill")
+                                        .font(.title2).foregroundStyle(medalColor(book.best[challenge.id]))
                                     VStack(alignment:.leading,spacing:5) {
                                         Text(challenge.title).font(.headline)
+                                        if let medal = book.best[challenge.id] { Text(medal.title + " medal").font(.caption.bold()).foregroundStyle(medalColor(medal)) }
                                         Text(challenge.objective).font(.subheadline)
                                         Text("vs \(opponent(challenge).name) • \(challenge.durationLabel)")
                                             .font(.caption).foregroundStyle(.secondary)

@@ -44,7 +44,9 @@ struct GameView: View {
     let lockedPlayer: Int?
     let stage: MatchStage
     let challengeObjective: String?
-    init(home: School, away: School, settings: ExhibitionSettings, halfLength: Double = 120, stage: MatchStage = .exhibition, onFinish: ((Int,Int) -> Void)? = nil, onBoxFinish: ((Int,Int,RecordedGameBox) -> Void)? = nil, lockedPlayer: Int? = nil, onCareerFinish: ((Int,Int,PlayerBox) -> Void)? = nil, challengeObjective: String? = nil, scenario: ArcadeScenario? = nil, onExit: @escaping () -> Void) { _model = StateObject(wrappedValue: MatchController(home: home, away: away, settings: settings, halfLength: halfLength, lockedPlayer:lockedPlayer, stage:stage, scenario:scenario)); self.stage = stage; self.onExit = onExit; self.onFinish = onFinish; self.onBoxFinish = onBoxFinish; self.lockedPlayer = lockedPlayer; self.onCareerFinish = onCareerFinish; self.challengeObjective = challengeObjective }
+    let arcadeChallenge: ArcadeChallenge?
+    let arcadeDifficulty: Difficulty
+    init(home: School, away: School, settings: ExhibitionSettings, halfLength: Double = 120, stage: MatchStage = .exhibition, onFinish: ((Int,Int) -> Void)? = nil, onBoxFinish: ((Int,Int,RecordedGameBox) -> Void)? = nil, lockedPlayer: Int? = nil, onCareerFinish: ((Int,Int,PlayerBox) -> Void)? = nil, challengeObjective: String? = nil, scenario: ArcadeScenario? = nil, arcadeChallenge: ArcadeChallenge? = nil, onExit: @escaping () -> Void) { _model = StateObject(wrappedValue: MatchController(home: home, away: away, settings: settings, halfLength: halfLength, lockedPlayer:lockedPlayer, stage:stage, scenario:scenario)); self.stage = stage; self.onExit = onExit; self.onFinish = onFinish; self.onBoxFinish = onBoxFinish; self.lockedPlayer = lockedPlayer; self.onCareerFinish = onCareerFinish; self.challengeObjective = challengeObjective; self.arcadeChallenge = arcadeChallenge; self.arcadeDifficulty = settings.difficulty ?? .standard }
     @State private var stick = CGSize.zero
     @State private var shooting = false
     @State private var sprinting = false
@@ -90,6 +92,17 @@ struct GameView: View {
                                         .font(.headline.bold()).foregroundStyle(.orange)
                                 }
                                 finalRecognition
+                                if let challenge = arcadeChallenge {
+                                    let box = RecordedGameBox(home:model.court.boxScore(for:.home),away:model.court.boxScore(for:.away))
+                                    let passed = challenge.completed(home:model.hud.home,away:model.hud.away,box:box)
+                                    VStack(spacing:4) {
+                                        Label(passed ? "CHALLENGE COMPLETE!" : "CHALLENGE INCOMPLETE",systemImage:passed ? "medal.fill" : "arrow.clockwise")
+                                            .font(.headline.bold()).foregroundStyle(passed ? Color.yellow : Color.orange)
+                                        Text(challenge.progress(home:model.hud.home,away:model.hud.away,box:box)).font(.caption)
+                                        if passed { Text(ArcadeMedal(difficulty:arcadeDifficulty).title + " medal result").font(.caption.bold()).foregroundStyle(.yellow) }
+                                    }.padding(8).frame(maxWidth:.infinity)
+                                        .background(Color.white.opacity(0.08),in:RoundedRectangle(cornerRadius:10))
+                                }
                             }
                             if model.hud.broadcastBreak == "HALFTIME" || model.hud.finished { teamComparison }
                             Text(model.hud.status).font(.headline)

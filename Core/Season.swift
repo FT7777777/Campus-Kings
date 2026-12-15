@@ -669,7 +669,7 @@ extension Season {
 
 /// Standalone arcade objectives; never write a campaign result.
 public enum ArcadeChallenge: String, CaseIterable, Identifiable {
-    case quickWin, sharpshooter, lockdown, playmaker, rivalry, championship, comeback, lastShot
+    case quickWin, sharpshooter, lockdown, playmaker, rivalry, championship, comeback, lastShot, cleanGame, glassCleaner, scoringMachine
     public var id: String { rawValue }
     public var title: String {
         switch self {
@@ -681,6 +681,9 @@ public enum ArcadeChallenge: String, CaseIterable, Identifiable {
         case .championship: return "Crown on the Line"
         case .comeback: return "Miracle Minute"
         case .lastShot: return "Ice in Your Veins"
+        case .cleanGame: return "Safe Hands"
+        case .glassCleaner: return "Glass Cleaner"
+        case .scoringMachine: return "Bucket Factory"
         }
     }
     public var objective: String {
@@ -693,13 +696,16 @@ public enum ArcadeChallenge: String, CaseIterable, Identifiable {
         case .championship: return "Win a standalone championship showcase."
         case .comeback: return "Erase an eight-point deficit in the final minute and win in regulation."
         case .lastShot: return "Down two with eight seconds left. Win before the horn."
+        case .cleanGame: return "Win with no player turnovers."
+        case .glassCleaner: return "Grab at least three rebounds and win."
+        case .scoringMachine: return "Score at least 12 points and win."
         }
     }
     public var halfSeconds: Int {
         switch self {
         case .quickWin: return 30
         case .sharpshooter,.lockdown,.playmaker,.rivalry: return 45
-        case .championship,.comeback: return 60
+        case .championship,.comeback,.cleanGame,.glassCleaner,.scoringMachine: return 60
         case .lastShot: return 8
         }
     }
@@ -720,6 +726,9 @@ public enum ArcadeChallenge: String, CaseIterable, Identifiable {
         case .sharpshooter: return "\(max(0,stats.points-2*stats.makes-stats.freeThrowsMade))/2 threes"
         case .lockdown: return "\(stats.steals)/2 steals"
         case .playmaker: return "\(stats.assists)/2 assists"
+        case .cleanGame: return "\(stats.turnovers) turnovers • target 0"
+        case .glassCleaner: return "\(stats.rebounds)/3 rebounds"
+        case .scoringMachine: return "\(home)/12 points"
         default: return home > away ? "Victory" : "Win required"
         }
     }
@@ -735,6 +744,9 @@ public enum ArcadeChallenge: String, CaseIterable, Identifiable {
         case .sharpshooter: return stats.points-2*stats.makes-stats.freeThrowsMade >= 2
         case .lockdown: return stats.steals >= 2
         case .playmaker: return stats.assists >= 2
+        case .cleanGame: return stats.turnovers == 0
+        case .glassCleaner: return stats.rebounds >= 3
+        case .scoringMachine: return home >= 12
         default: return true
         }
     }
@@ -747,4 +759,35 @@ public enum ArcadeScenario: String, CaseIterable {
     public var homeScore: Int { self == .comeback ? 52 : 68 }
     public var awayScore: Int { self == .comeback ? 60 : 70 }
     public var seconds: Double { self == .comeback ? 60 : 8 }
+}
+
+
+public enum ArcadeMedal: Int, Codable, CaseIterable, Comparable {
+    case bronze = 1, silver = 2, gold = 3
+    public static func < (lhs:Self,rhs:Self) -> Bool { lhs.rawValue < rhs.rawValue }
+    public var title: String {
+        switch self { case .bronze: return "Bronze"; case .silver: return "Silver"; case .gold: return "Gold" }
+    }
+    public init(difficulty: Difficulty) {
+        switch difficulty { case .rookie: self = .bronze; case .standard: self = .silver; case .expert: self = .gold }
+    }
+}
+public struct ArcadeMedalBook: Codable, Equatable {
+    public private(set) var best: [String:ArcadeMedal] = [:]
+    public init() {}
+    public mutating func importLegacy(_ ids:Set<String>) {
+        for challenge in ArcadeChallenge.allCases where ids.contains(challenge.id) && best[challenge.id] == nil {
+            best[challenge.id] = .bronze
+        }
+    }
+    @discardableResult public mutating func award(_ challenge:ArcadeChallenge,difficulty:Difficulty,home:Int,away:Int,box:RecordedGameBox) -> ArcadeMedal? {
+        guard challenge.completed(home:home,away:away,box:box) else { return nil }
+        let medal = ArcadeMedal(difficulty:difficulty)
+        if let old = best[challenge.id], old >= medal { return nil }
+        best[challenge.id] = medal
+        return medal
+    }
+    public var medalPoints: Int {
+        ArcadeChallenge.allCases.reduce(0) { $0 + (best[$1.id]?.rawValue ?? 0) }
+    }
 }
