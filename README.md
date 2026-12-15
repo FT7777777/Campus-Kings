@@ -39,6 +39,10 @@ Native offline single-player basketball for iPhone and iPad, using SwiftUI and S
 - Three consecutive made field goals by an athlete activate ON FIRE, shown on the HUD and selection ring. Well-timed, reasonably open shots gain up to eight percentage points of make probability under the existing 97% cap. A missed field goal or substitution clears the streak; free throws do not affect it. Streaks are per court slot and reset when an athlete is replaced; no extra points or changes to AI shooting.
 - Made field goals resolving at the expired period clock trigger a distinct orange BUZZER BEATER celebration. Final result also recognizes a buzzer basket in that period, not necessarily a game-winner. An alley-oop cannot initiate a new shot after time expires. Two regression tests added; native performance and gameplay balance pending.
 
+## Mascots and championship celebrations — development
+- Both teams have a courtside mascot built from the school's existing mascot symbol and school-colored costume. The mascot cheers on baskets and wins. These are procedural symbol-based characters rather than individually illustrated mascot assets. Reduce Motion disables mascot animation.
+- Conference and national finals show a distinct championship title, school-colored confetti and mascot celebration once at the final whistle. The final trophy card also uses the winning school's colors and mascot. Confetti is cosmetic, bounded to 64 pieces, and disabled in Reduce Motion. Rematches clear celebration state. Added championship-stage regression coverage; native visuals and frame performance still require testing.
+
 ## GitHub releases
 Every push to the main branch triggers a separate source-code development prerelease, tagged by the full commit SHA (`dev-<commit>`). Release notes include the change summary, exact revision and validation link. Prereleases do not require a successful macOS build and are not marked as stable or App Store-ready. GitHub provides ZIP and tar.gz source archives. Stable versioned releases are reserved for explicitly verified milestones; no signed iOS app is included.
 

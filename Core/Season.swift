@@ -39,6 +39,13 @@ public enum MatchStage: String, Equatable {
     case round64 = "Round of 64", round32 = "Round of 32", sweet16 = "Sweet 16"
     case elite8 = "Elite Eight", final4 = "Final Four", nationalFinal = "National championship"
     public var isChampionship: Bool { self == .conferenceFinal || self == .nationalFinal }
+    public var celebrationTitle: String? {
+        switch self {
+        case .nationalFinal: return "NATIONAL CHAMPIONS!"
+        case .conferenceFinal: return "CONFERENCE CHAMPIONS!"
+        default: return nil
+        }
+    }
 }
 public struct SeasonGame: Codable, Equatable, Identifiable {
     public let id: String, round: Int, home: String, away: String, phase: SeasonPhase, bracket: String

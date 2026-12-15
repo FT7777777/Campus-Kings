@@ -11,7 +11,7 @@ final class MatchController: ObservableObject {
     let court: CourtScene
     let home: School, away: School
     let leftHanded: Bool
-    init(home: School, away: School, settings: ExhibitionSettings, halfLength: Double = 120, lockedPlayer: Int? = nil) { self.home = home; self.away = away; leftHanded = settings.leftHanded ?? false; court = CourtScene(size: CGSize(width: 940,height: 500), home: home, away: away, homeLineup: settings.depthCharts[home.id] ?? [:], awayLineup: settings.depthCharts[away.id] ?? [:], halfLength: halfLength, lockedPlayer:lockedPlayer, difficulty:settings.difficulty ?? .standard, courtStyle:settings.courtStyle ?? .classic, settings:settings); hud.seconds = Int(halfLength); hud.status = "\(home.name) ball"; court.scaleMode = .aspectFit; court.onHUD = { [weak self] value in self?.hud = value } }
+    init(home: School, away: School, settings: ExhibitionSettings, halfLength: Double = 120, lockedPlayer: Int? = nil, stage: MatchStage = .exhibition) { self.home = home; self.away = away; leftHanded = settings.leftHanded ?? false; court = CourtScene(size: CGSize(width: 940,height: 500), home: home, away: away, homeLineup: settings.depthCharts[home.id] ?? [:], awayLineup: settings.depthCharts[away.id] ?? [:], halfLength: halfLength, lockedPlayer:lockedPlayer, difficulty:settings.difficulty ?? .standard, courtStyle:settings.courtStyle ?? .classic, settings:settings, stage:stage); hud.seconds = Int(halfLength); hud.status = "\(home.name) ball"; court.scaleMode = .aspectFit; court.onHUD = { [weak self] value in self?.hud = value } }
     func reset() { court.resetMatch() }
 }
 struct HUD: Equatable {
@@ -43,7 +43,7 @@ struct GameView: View {
     let onCareerFinish: ((Int,Int,PlayerBox) -> Void)?
     let lockedPlayer: Int?
     let stage: MatchStage
-    init(home: School, away: School, settings: ExhibitionSettings, halfLength: Double = 120, stage: MatchStage = .exhibition, onFinish: ((Int,Int) -> Void)? = nil, onBoxFinish: ((Int,Int,RecordedGameBox) -> Void)? = nil, lockedPlayer: Int? = nil, onCareerFinish: ((Int,Int,PlayerBox) -> Void)? = nil, onExit: @escaping () -> Void) { _model = StateObject(wrappedValue: MatchController(home: home, away: away, settings: settings, halfLength: halfLength, lockedPlayer:lockedPlayer)); self.stage = stage; self.onExit = onExit; self.onFinish = onFinish; self.onBoxFinish = onBoxFinish; self.lockedPlayer = lockedPlayer; self.onCareerFinish = onCareerFinish }
+    init(home: School, away: School, settings: ExhibitionSettings, halfLength: Double = 120, stage: MatchStage = .exhibition, onFinish: ((Int,Int) -> Void)? = nil, onBoxFinish: ((Int,Int,RecordedGameBox) -> Void)? = nil, lockedPlayer: Int? = nil, onCareerFinish: ((Int,Int,PlayerBox) -> Void)? = nil, onExit: @escaping () -> Void) { _model = StateObject(wrappedValue: MatchController(home: home, away: away, settings: settings, halfLength: halfLength, lockedPlayer:lockedPlayer, stage:stage)); self.stage = stage; self.onExit = onExit; self.onFinish = onFinish; self.onBoxFinish = onBoxFinish; self.lockedPlayer = lockedPlayer; self.onCareerFinish = onCareerFinish }
     @State private var stick = CGSize.zero
     @State private var shooting = false
     @State private var sprinting = false
@@ -216,8 +216,14 @@ struct GameView: View {
         let winner = model.hud.home > model.hud.away ? model.home : model.away
         return VStack(spacing:5) {
             if stage.isChampionship {
-                Image(systemName:"trophy.fill").font(.system(size:32)).foregroundStyle(.yellow)
-                Text(stage == .nationalFinal ? "NATIONAL CHAMPION" : "CONFERENCE CHAMPION").font(.headline.bold()).foregroundStyle(.yellow)
+                HStack(spacing:12) {
+                    Text(winner.identity.mascotSymbol).font(.system(size:36)).accessibilityHidden(true)
+                    Image(systemName:"trophy.fill").font(.system(size:38)).foregroundStyle(.yellow)
+                    Text(winner.identity.mascotSymbol).font(.system(size:36)).accessibilityHidden(true)
+                }.padding(10).frame(maxWidth:.infinity)
+                    .background(Color(teamHex:winner.primary),in:RoundedRectangle(cornerRadius:10))
+                    .overlay(RoundedRectangle(cornerRadius:10).strokeBorder(Color(teamHex:winner.secondary),lineWidth:2))
+                Text(stage.celebrationTitle ?? "CHAMPIONS!").font(.headline.bold()).foregroundStyle(.yellow)
                 Text(winner.fullName.uppercased()).font(.caption.bold()).multilineTextAlignment(.center)
                 Text("CHAMPIONSHIP BANNER EARNED").font(.caption2.bold()).foregroundStyle(.yellow)
             } else {

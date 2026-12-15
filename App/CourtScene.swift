@@ -11,6 +11,10 @@ final class CourtScene: SKScene {
     private let difficulty: Difficulty, courtStyle: CourtStyle
     private let audio: MatchAudio
     private let reducedMotion: Bool
+    private let stage: MatchStage
+    private var mascotNodes: [Team: SKNode] = [:]
+    private let confettiLayer = SKNode()
+    private var celebratedFinal = false
     private var lastPresentation = MatchPresentation()
     private var previousPositions: [Vec] = []
     private var motionPhase: CGFloat = 0
@@ -31,7 +35,8 @@ final class CourtScene: SKScene {
     private let ballShadow = SKShapeNode(ellipseOf:CGSize(width:16,height:9))
     var careerStats: PlayerBox { lockedPlayer.map { game.playerStats[$0] } ?? PlayerBox() }
     private let homeLineup: [String:String], awayLineup: [String:String]
-    init(size: CGSize, home: School, away: School, homeLineup: [String:String], awayLineup: [String:String], halfLength: Double = 120, lockedPlayer: Int? = nil, difficulty: Difficulty = .standard, courtStyle: CourtStyle = .classic, settings: ExhibitionSettings = ExhibitionSettings()) {
+    init(size: CGSize, home: School, away: School, homeLineup: [String:String], awayLineup: [String:String], halfLength: Double = 120, lockedPlayer: Int? = nil, difficulty: Difficulty = .standard, courtStyle: CourtStyle = .classic, settings: ExhibitionSettings = ExhibitionSettings(), stage: MatchStage = .exhibition) {
+        self.stage = stage
         audio = MatchAudio(settings:settings); reducedMotion = (settings.reducedMotion ?? false) || UIAccessibility.isReduceMotionEnabled
         self.difficulty = difficulty; self.courtStyle = courtStyle
         self.lockedPlayer = lockedPlayer
@@ -56,6 +61,7 @@ final class CourtScene: SKScene {
         backgroundColor = SKColor(red:0.07,green:0.09,blue:0.13,alpha:1)
         buildArena()
         buildCourt()
+        confettiLayer.zPosition = 15; addChild(confettiLayer)
         arcadePlate.position = CGPoint(x:470,y:415)
         arcadePlate.fillColor = .black.withAlphaComponent(0.85)
         arcadePlate.strokeColor = .yellow; arcadePlate.lineWidth = 2
@@ -184,6 +190,9 @@ final class CourtScene: SKScene {
             banner.text = team == .home ? "\(home.abbreviation) STUDENT SECTION" : "\(away.abbreviation) VISITORS"
             banner.fontSize = 10; banner.fontColor = .white.withAlphaComponent(0.9)
             banner.position = CGPoint(x:x,y:-15); banner.verticalAlignmentMode = .center; addChild(banner)
+            let mascot = makeMascot(school)
+            mascot.position = CGPoint(x:team == .home ? 92 : 848,y:-16)
+            mascot.zPosition = 4; addChild(mascot); mascotNodes[team] = mascot
         }
         let arenaTitle = SKLabelNode(fontNamed:"AvenirNext-Heavy")
         arenaTitle.text = home.identity.arena.uppercased()
@@ -193,6 +202,52 @@ final class CourtScene: SKScene {
         arenaMessage.fontSize = 13; arenaMessage.fontColor = .white
         arenaMessage.position = CGPoint(x:470,y:509); arenaMessage.verticalAlignmentMode = .center
         arenaMessage.zPosition = 2; arenaMessage.text = home.abbreviation + " ARENA"; addChild(arenaMessage)
+    }
+    private func makeMascot(_ school: School) -> SKNode {
+        let mascot = SKNode()
+        let body = SKShapeNode(rectOf:CGSize(width:30,height:22),cornerRadius:8)
+        body.fillColor = teamColor(school.primary); body.strokeColor = teamColor(school.secondary)
+        body.lineWidth = 2; mascot.addChild(body)
+        for side in [-1,1] {
+            let arm = SKShapeNode(circleOfRadius:5)
+            arm.fillColor = teamColor(school.secondary); arm.strokeColor = .darkGray
+            arm.position = CGPoint(x:CGFloat(side)*17,y:1); mascot.addChild(arm)
+        }
+        let head = SKLabelNode(fontNamed:"AppleColorEmoji")
+        head.text = school.identity.mascotSymbol; head.fontSize = 27
+        head.verticalAlignmentMode = .center; head.position.y = 15; head.zPosition = 1
+        mascot.addChild(head)
+        let name = SKLabelNode(fontNamed:"AvenirNext-Heavy")
+        name.text = school.abbreviation; name.fontSize = 9
+        name.fontColor = .white; name.verticalAlignmentMode = .center; name.position.y = -3
+        name.zPosition = 2; mascot.addChild(name)
+        return mascot
+    }
+    private func cheerMascot(_ team: Team, championship: Bool = false) {
+        guard !reducedMotion, let mascot = mascotNodes[team] else { return }
+        mascot.removeAllActions(); mascot.yScale = 1; mascot.xScale = 1; mascot.zRotation = 0
+        let hop = SKAction.sequence([.group([.scale(to:1.15,duration:0.14),.rotate(toAngle:0.18,duration:0.14)]),
+            .group([.scale(to:1,duration:0.14),.rotate(toAngle:0,duration:0.14)])])
+        mascot.run(.repeat(hop,count:championship ? 5 : 2))
+    }
+    private func celebrateChampionship(_ winner: Team) {
+        guard let title = stage.celebrationTitle else { return }
+        arenaMessage.text = title
+        cheerMascot(winner,championship:true)
+        guard !reducedMotion else { return }
+        let school = winner == .home ? home : away
+        let colors: [SKColor] = [teamColor(school.primary),teamColor(school.secondary),.yellow,.white,.cyan]
+        confettiLayer.removeAllChildren()
+        for i in 0..<64 {
+            let piece = SKShapeNode(rectOf:CGSize(width:6,height:10),cornerRadius:1)
+            piece.fillColor = colors[i%colors.count]; piece.strokeColor = .clear
+            let x = CGFloat(35+(i*137)%870)
+            piece.position = CGPoint(x:x,y:480+CGFloat(i%7)*6)
+            confettiLayer.addChild(piece)
+            let fall = SKAction.moveBy(x:CGFloat((i%9)-4)*11,y:-430,duration:1.5+Double(i%8)*0.12)
+            let rotate = SKAction.rotate(byAngle:CGFloat(i%2 == 0 ? 1 : -1)*2*CGFloat.pi,duration:fall.duration)
+            piece.run(.sequence([.group([fall,rotate,.fadeOut(withDuration:fall.duration)]),.removeFromParent()]))
+        }
     }
     /// Roster labels change only when a substitution occurs or a match resets.
     /// Avoid allocating and sorting full box scores on every animation frame.
@@ -240,6 +295,7 @@ final class CourtScene: SKScene {
             }
         }
         if homeScored || awayScored {
+            cheerMascot(homeScored ? .home : .away)
             arenaMessage.removeAction(forKey:"message")
             arenaMessage.text = homeScored ? "\(home.abbreviation) SCORES!" : "\(away.abbreviation) SCORES!"
             arenaMessage.run(.sequence([.wait(forDuration:1.4),.run { [weak self] in
@@ -254,9 +310,13 @@ final class CourtScene: SKScene {
                 }
             }
         }
-        if game.finished {
+        if game.finished && !celebratedFinal {
+            celebratedFinal = true
             arenaMessage.removeAction(forKey:"message")
-            arenaMessage.text = game.homeScore > game.awayScore ? "\(home.abbreviation) WINS" : "\(away.abbreviation) WINS"
+            let winner: Team = game.homeScore > game.awayScore ? .home : .away
+            arenaMessage.text = winner == .home ? "\(home.abbreviation) WINS" : "\(away.abbreviation) WINS"
+            if stage.isChampionship { celebrateChampionship(winner) }
+            else { cheerMascot(winner) }
         }
     }
     private func buildCourt() {
@@ -471,7 +531,7 @@ final class CourtScene: SKScene {
     func cancelSubstitution(slot:Int) { game.cancelSubstitution(slot:slot) }
     func stopAudio() { audio.stop() }
     func pauseIfActive() { if !pausedMatch && !game.finished {togglePause()} }
-    func resetMatch() { game = Game(seed:UInt64.random(in:1...UInt64.max),halfLength:halfLength,home:home,away:away,homeLineup:homeLineup,awayLineup:awayLineup,lockedPlayer:lockedPlayer,difficulty:difficulty); pausedMatch = true; broadcastBreak = "STARTING LINEUPS"; lastTime = 0; previousHomeScore = 0; previousAwayScore = 0; arcadeScoring = ArcadeScoring(); previousDunks = 0; previousAlleyOops = 0; previousBuzzers = 0; arcadePlate.removeAllActions(); arcadePlate.alpha = 0; displayedSubstitutionCount = -1; displayedSelection = -1; arenaMessage.removeAction(forKey:"message"); arenaMessage.text = home.abbreviation + " ARENA"; for section in crowdSections { section.removeAllActions(); section.setScale(1) }; lastPresentation = MatchPresentation(game); previousPositions = game.players.map { $0.position }; audio.stop(); render() }
+    func resetMatch() { game = Game(seed:UInt64.random(in:1...UInt64.max),halfLength:halfLength,home:home,away:away,homeLineup:homeLineup,awayLineup:awayLineup,lockedPlayer:lockedPlayer,difficulty:difficulty); pausedMatch = true; broadcastBreak = "STARTING LINEUPS"; lastTime = 0; previousHomeScore = 0; previousAwayScore = 0; arcadeScoring = ArcadeScoring(); previousDunks = 0; previousAlleyOops = 0; previousBuzzers = 0; celebratedFinal = false; confettiLayer.removeAllChildren(); for mascot in mascotNodes.values { mascot.removeAllActions(); mascot.setScale(1); mascot.zRotation = 0 }; arcadePlate.removeAllActions(); arcadePlate.alpha = 0; displayedSubstitutionCount = -1; displayedSelection = -1; arenaMessage.removeAction(forKey:"message"); arenaMessage.text = home.abbreviation + " ARENA"; for section in crowdSections { section.removeAllActions(); section.setScale(1) }; lastPresentation = MatchPresentation(game); previousPositions = game.players.map { $0.position }; audio.stop(); render() }
 }
 
 /// All sounds are bundled, original procedural samples. Ambient session respects silent mode.

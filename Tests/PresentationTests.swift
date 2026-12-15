@@ -118,4 +118,13 @@ final class PresentationTests: XCTestCase {
         }
         XCTAssertTrue(found)
     }
+
+    func testChampionshipCelebrationTitles() {
+        XCTAssertEqual(MatchStage.nationalFinal.celebrationTitle,"NATIONAL CHAMPIONS!")
+        XCTAssertEqual(MatchStage.conferenceFinal.celebrationTitle,"CONFERENCE CHAMPIONS!")
+        for stage in [MatchStage.exhibition,.regular,.conference,.playIn,.round64,.round32,.sweet16,.elite8,.final4] {
+            XCTAssertFalse(stage.isChampionship)
+            XCTAssertNil(stage.celebrationTitle)
+        }
+    }
 }
