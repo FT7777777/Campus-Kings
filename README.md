@@ -1,236 +1,115 @@
-# Campus Kings — 1.0.0 RC 1 (development build)
+# Campus Kings
 
-Native offline single-player basketball for iPhone and iPad, using SwiftUI and SpriteKit. Fictional schools and generated players. Continues version 0.9; all four modes remain available.
+<img src="App/Assets.xcassets/AppIcon.appiconset/Icon.png" alt="Campus Kings app icon" width="100" align="right">
 
-## 1.2 development — expanded universe foundation
-- Experimental `League.generateExpanded(seed:)` creates 364 fictional schools, 32 conferences and 4,368 players. The original 32 schools and their seeded rosters are preserved exactly.
-- New schools use stable IDs, unique generated player identities, 12-player rosters and varied prestige. Added two regression tests for structure, determinism, coding and legacy isolation.
-- Expanded season core now supports 26 weekly rounds (4,732 games), all 32 conference championships, a 68-team national field with four play-ins, and expanded season save validation. Existing 32-school scheduling and save rules remain unchanged. The expanded format is now selectable in the app; native UI and regression validation remain pending. Native CI is pending.
+**Recruit. Compete. Conquer.**
 
-- Expanded dynasty core supports 2,184 recruits per year, recruiting from all 32 conferences, up to 363 opposing programs in the transfer portal, scholarship limits, annual roster replenishment and compatible save loading. Offseason candidate selection uses a linear best-program scan; portal calculations reuse team records. Two expanded dynasty regression tests cover generation, season completion and offseason progression. Native CI remains pending.
+Campus Kings is a native, offline, single-player college basketball game for iPhone and iPad. Take control of a fictional program, build a dynasty or develop your own college athlete in colorful, top-down 2D arcade basketball.
 
-## School atmosphere — development
-- All 32/364 schools have deterministic fictional founding dates, arenas, seating capacities, traditions, mascot symbols and featured conference rivals, visible from the exhibition school profile. Fictional power and mid-major conference descriptors preserve the current 32-conference membership and scheduling.
-- Courts use stronger school-color paint, secondary-color sideline patterns, a mascot-symbol center mark and arena branding. These are shared procedural designs with school-specific combinations, not individually drawn mascot artwork or 364 unique arena layouts. Campaign matches still brand the user-controlled side; true away/neutral venues remain future work.
-- Added core identity/save/rival regression coverage. Native build and visual verification pending.
+[![Validation](https://github.com/FT7777777/Campus-Kings/actions/workflows/validate.yml/badge.svg?branch=main)](https://github.com/FT7777777/Campus-Kings/actions/workflows/validate.yml)
+[![Development releases](https://github.com/FT7777777/Campus-Kings/actions/workflows/release.yml/badge.svg?branch=main)](https://github.com/FT7777777/Campus-Kings/releases)
+![Platform](https://img.shields.io/badge/platform-iOS%2017%2B-blue)
+![Swift](https://img.shields.io/badge/Swift-SwiftUI%20%2B%20SpriteKit-orange)
 
-## School report cards — development
-- All 364 (and Classic 32) schools have fictional A+ through D− grades for academics, campus life, athletic facilities, fan support, player development, basketball tradition, national exposure, campus setting, housing and career support. Campus categories are stable per school; basketball categories reflect current prestige. Report cards are shown in school profiles and Dynasty.
-- Each recruit has an independent deterministic campus preference revealed after scouting, preserving existing basketball priorities. Matching school quality contributes 0–8 interest points to the coached program, including existing saves. No save schema change. AI recruiting, facility upgrades and academic eligibility are not yet affected. Regression coverage added; native validation pending.
+[Development releases](https://github.com/FT7777777/Campus-Kings/releases) · [Build status](https://github.com/FT7777777/Campus-Kings/actions) · [iOS readiness](docs/IOS-TESTFLIGHT.md) · [Privacy draft](docs/PRIVACY.md)
 
-## Arcade gameplay feel — development
-- Perfectly timed, open shots by the controlled athlete receive a bounded probability boost (up to 12 percentage points, subject to the existing 97% cap); contested shots and AI shot tuning remain unchanged. Shot meter turns green near the ideal release.
-- Colorful on-court reaction cards for made shots, three-pointers, six-point unanswered runs, clutch go-ahead baskets and late ties. Reduce Motion uses a static card. These messages are presentation only; no power-ups or extra points. Added two core regression tests; native visual/gameplay tuning remains unverified.
+> **In active development.** The features below describe the current source, not a verified production build. GitHub releases are unsigned source snapshots, not installable iOS apps. Native build validation and physical-device testing remain required before distribution.
 
-## Arcade crossover — development
-- CROSS replaces STEAL on offense, granting a 0.32-second directional movement burst at 1.75x normal speed, costing 12 stamina points with a 1.5-second cooldown. Uses current movement input or the basket direction. Available only while the controlled athlete has the ball; disabled during a shot meter, free throw, timeout or ball flight. Passing, shots, fouls and possession changes cancel the burst. Existing collision and court boundaries apply. Selection ring turns cyan during the move. Available in team and player-locked modes; no new control slot. Two regression tests added. Native touch layout and gameplay balance remain unverified.
+## The college basketball universe
 
-## Arcade finishes — development
-- Controlled athletes within 105 court units of the basket can attempt layups; within 72 units, a well-timed release, sufficient stamina and manageable contest qualify for a dunk. Layups and dunks remain probabilistic two-point attempts; fouls, misses, rebounds and box-score accounting still apply. Dunk uses more stamina, a short visual leap and a distinct made-dunk celebration. SHOOT becomes FINISH near the hoop, with no additional button. AI shooting unchanged. Two regression tests added; native visuals and gameplay feel still require device validation.
+| | Classic | National |
+| --- | ---: | ---: |
+| Fictional schools | 32 | 364 |
+| Conferences | 4 | 32 |
+| Generated players at league creation | 384 | 4,368 |
+| Regular-season games per school | 26 | 26 |
+| National tournament field | 16 | 68 |
+| Annual dynasty recruits | 192 | 2,184 |
 
-## Alley-oops — development
-- LOB appears in the team offense play-call slot when an eligible teammate is within cutting range of the basket; an active screen retains its own controls. Lob uses the existing interceptable pass path with a higher cosmetic arc, and the receiver cuts toward the rim. If catch position, stamina and contest permit, the teammate attempts a two-point alley-oop dunk; otherwise the receiver simply catches the ball. Normal misses, fouls, turnovers, assists and box-score accounting apply. Made alley-oops get their own celebration and count as dunks. Team modes only, not player-locked career. Two regression tests added; native build and play feel pending.
+National mode includes 32 conference tournaments, automatic and at-large national bids, four play-in games and a single-elimination championship. Both league formats have independent campaign saves.
 
-## Arcade spin and pump fake — development
-- With predominantly sideways movement input, CROSS becomes SPIN: a 0.40-second diagonal burst toward the basket, costing 16 stamina points and sharing a cooldown with crossover. The athlete visibly rotates unless Reduce Motion is enabled.
-- Quick taps on SHOOT/FINISH trigger a pump fake instead of an attempt; hold and release normally to shoot. Free throws retain their previous release behavior. A nearby defender hesitates for up to 0.85 seconds, reducing only that defender's pressure and movement. Fakes have a 1.6-second cooldown and do not award points, attempts or fouls. Passing, a shot, a foul or possession changes clear the effect. Both moves work in player-locked games with the ball. Two regression tests added; native gameplay validation pending.
+Schools feature distinct colors, mascot symbols, fictional traditions, arena branding, featured rivals and academic/campus report cards. All schools, players and league identities are fictional.
 
-## Arcade heat and buzzer beaters — development
-- Three consecutive made field goals by an athlete activate ON FIRE, shown on the HUD and selection ring. Well-timed, reasonably open shots gain up to eight percentage points of make probability under the existing 97% cap. A missed field goal or substitution clears the streak; free throws do not affect it. Streaks are per court slot and reset when an athlete is replaced; no extra points or changes to AI shooting.
-- Made field goals resolving at the expired period clock trigger a distinct orange BUZZER BEATER celebration. Final result also recognizes a buzzer basket in that period, not necessarily a game-winner. An alley-oop cannot initiate a new shot after time expires. Two regression tests added; native performance and gameplay balance pending.
+## Game modes
 
-## Mascots and championship celebrations — development
-- Both teams have a courtside mascot built from the school's existing mascot symbol and school-colored costume. The mascot cheers on baskets and wins. These are procedural symbol-based characters rather than individually illustrated mascot assets. Reduce Motion disables mascot animation.
-- Conference and national finals show a distinct championship title, school-colored confetti and mascot celebration once at the final whistle. The final trophy card also uses the winning school's colors and mascot. Confetti is cosmetic, bounded to 64 pieces, and disabled in Reduce Motion. Rematches clear celebration state. Added championship-stage regression coverage; native visuals and frame performance still require testing.
+| Mode | Experience |
+| --- | --- |
+| **Exhibition** | Pick any two schools and jump into an arcade match. |
+| **Season** | Play or simulate a full season, chase rankings and win tournaments. |
+| **Dynasty** | Manage scholarships, recruit, develop rosters, hire staff, change coaching jobs and build a multiyear legacy. |
+| **Player Career** | Create a prospect, choose a college, improve attributes with training and XP, and play through graduation. |
+| **Arcade Challenges** | Complete 11 short-match or late-game objectives and earn bronze, silver and gold medals. |
 
-## Arcade challenges — development
-- Main menu includes six standalone short-game challenges: Quick King, Downtown Danger, Lockdown, Assist Machine, Rivalry Rumble and Crown on the Line. Matches have 30–60 second halves plus existing overtime rules. Goals use actual final score and player box scores, with a win required. Rivalry selects the featured conference rival; championship is a showcase, not a real campaign title.
-- Earn one persistent local trophy badge per completed challenge; replay without affecting season, dynasty or career saves. Objectives appear at tip-off and during play. No preloaded comeback or buzzer-beater scenarios yet; these are full short matches. Added objective regression coverage; native layout and device validation pending.
+## Gameplay
 
-## Late-game arcade scenarios — development
-- Miracle Minute starts at 52–60 with 60 seconds in the second half. Ice in Your Veins starts at 68–70 with eight seconds remaining and the controlled ball handler outside the three-point arc. Both require a regulation win; ties are incomplete and no overtime is played.
-- Starting scores are historical scenario context, not fabricated player box-score entries. They never enter campaign saves. Existing challenge badge storage supports both new objectives. Presentation baselines suppress false initial scoring effects. Added two regression tests; physical-device testing and balancing remain pending.
+- Top-down 5-on-5 basketball with timed shooting, sprinting, passing, stealing, crossovers, spin moves and pump fakes.
+- Layups, dunks, team-mode alley-oops, hot streaks, buzzer-beaters and colorful scoring reactions.
+- Fouls, free throws, shot clocks, timeouts, substitutions and coaching playbooks.
+- School-colored courts, procedural mascots, crowd audio, haptics and championship celebrations.
+- Rookie, Standard and Expert difficulty; left-handed controls and reduced-motion settings.
 
-## Arcade medals and expanded objectives — development
-- Eleven arcade challenges including Safe Hands (zero player turnovers), Glass Cleaner (three rebounds) and Bucket Factory (12 points), each requiring victory. Choose Rookie/Bronze, Standard/Silver or Expert/Gold. Best medals persist locally and never downgrade; older completion badges migrate to bronze. Collection tracks up to 33 medal points.
-- Final match overlay reports objective progress, completion and earned difficulty tier; challenge menu reports new medal upgrades. No live milestone popups or unlockable cosmetic rewards yet. Added regression coverage for medal persistence, migration and objectives. Native build and device validation pending.
+## Build your program
 
-## Gameplay achievements — development
-- Main-menu achievement gallery tracks 23 persistent single-match team milestones across played modes, including points, threes, dunks, lobs, assists, rebounds, steals, heat, buzzer beaters and first win. Live non-interactive three-second notices show new unlocks and first halfway progress; simultaneous unlocks are summarized. Best progress persists locally and never decreases. Player Career currently contributes team results, not individual-only awards. Scenario starting points and simulated games are excluded. Progress is best single match, not cumulative career totals. Added persistence and scenario isolation tests; native testing pending.
+- National, positional and regional prospect rankings; scouting, evaluation, official campus visits and regional pipelines.
+- Competing schools, early commitments, scholarship management, signing classes and recruiting news.
+- School grades covering academics, campus life, facilities, fan support and development, among other categories.
+- Fictional NIL budgets, transfer portal, player retention, coaching contracts and assistant staff.
+- Player progression, injuries, redshirts, Hall of Fame, retired jerseys and historical dynasty records.
 
-## Campaign achievements — development
-- 24 additional persistent milestones across seasons, recruiting, dynasty and Player Career, including tournament bids, championships, scouting, scholarships, signings, coaching wins, Hall of Fame, individual career statistics, coach trust and graduation. Progress is the highest achieved across saves, not summed across different careers. Campaign simulation counts here, but not for live gameplay awards. Existing saves are observed when loaded; successful save updates trigger unlock/halfway notices. Separate local collection does not modify campaign save formats. Added tests for progress and fresh campaigns. Native testing pending.
+## League Center
 
-## Rewards locker — development
-- Eight earnable cosmetics: three basketball colors, three wood-court themes and two alternate home uniform colorways. Unlocks derive from existing gameplay achievements, campaign titles, campaign achievement counts and arcade medals; no purchase or gameplay-stat effects. The locker previews swatches, displays requirements and equips unlocked rewards independently. Match initialization validates unlocks again, and default school appearance remains available. Settings fields are optional for older saves. Alternate uniforms use a dark visitor jersey with school trim for contrast. School court logos, markings and simulation geometry are preserved. Native appearance testing pending; added cosmetic gating and settings tests.
+Explore conference standings, home/away records, winning streaks, Top 25 poll movement, team statistics, player leaderboards, tournament projections, scoring races and school rivalry history.
 
-## Hall of Champions — development
-- Local lifetime match record aggregates completed user-played matches on the final-result transition, excluding abandoned matches, simulations and historical scenario points. Starts tracking with this update; old matches are not reconstructed. Hall displays wins, losses, ties, actual statistics, best scoring match and nine lifetime/collection progress milestones.
-- Three additional cosmetic rewards for full collections: Champion Pearl basketball, Legend Purple uniform and Platinum Arena court. Existing optional settings and unlock checks apply.
-- Fixed the ambiguous empty RecordedGameBox initializer in two tests that blocked the prior Linux core build. New lifetime and completion-gating tests added. Validation and iOS/device testing still required.
+**Campus Wire** generates fictional news from your saved results: upsets, close games, tournament advancement, championships, injuries and recruiting commitments. Recorded player box scores are distinguished from estimated simulated scoring.
 
-## League Center — development
-- Season, Dynasty and Player Career now share a league center with fictional result-driven news, conference standings, regular-season home/away splits, last ten, streaks, team scoring and defense averages, and conference-filtered player leaderboards for points, rebounds, assists, steals and three-pointers. Player leaderboards distinguish recorded box scores from separately labeled simulated scoring estimates. Career simulated individual stats remain in the career game log.
-- Campus Wire covers close results, blowouts, tournament advancement, championships, selection, user injuries and dynasty recruiting commitments. Headlines are derived from saves, not external news. Added result-driven regression coverage. Native layout and validation remain pending.
+## Achievements and rewards
 
-## Campus Wire expansion — development
-- Top 25 movement uses results through the previous round, with rise/fall indicators. Latest-round upset alerts compare pre-round ranks, rivalry headlines use featured opponents, and poll-watch stories highlight climbers. The shared League Center adds projected 16/68-team tournament fields with automatic and at-large bids, four bubble teams, actual field after selection, and a labeled scoring race. These are projections, not changes to selection rules or actual award voting. Regression coverage added; native validation pending.
+- **47 achievements:** 23 gameplay and 24 campaign milestones.
+- **33 arcade medal tiers:** bronze, silver and gold for 11 challenges.
+- **11 earnable cosmetics:** alternate basketballs, courts and uniforms.
+- Live milestone notifications, achievement gallery, Rewards Locker and Hall of Champions lifetime match statistics.
 
-## School records and rivalry history — development
-- League Center school-records section for any school: current record, highest scoring game, biggest victory, featured rivalry series and reconstructed round-by-round poll rankings. Dynasty year-end archives retain all schools' final records, rank, scoring high, largest win and featured rivalry results. Archived title counts use recorded dynasty champions. New archives are optional for legacy saves; missing old results are not invented. Existing recruiting class rankings remain available in Dynasty. Regression coverage added; native validation pending.
+Rewards are cosmetic, with no purchases or competitive stat bonuses.
 
-## Recruiting Wire — development
-- Dynasty now has national, positional and regional prospect rankings, with position/region and own-commitment filters. Lists show the top 100 matching prospects without exposing exact unscouted ratings. Actual early commitments and prior offseason signing-class results generate recruiting headlines in the wire and League Center. AI midseason commitments are not simulated yet; final AI signings are reflected in existing offseason class rankings. No changes to recruiting budgets or signing logic. Added deterministic ranking regression coverage; native validation pending.
+## Run locally
 
-## Midseason recruiting competition — development
-- Rival programs can secure four- and five-star prospects in weeks 8–26, using deterministic recruiting competition and reserved roster capacity. The initial implementation protects any recruit already on the user's board or with a user NIL pledge. Rival commitments lock new user recruiting actions, appear in Recruiting Wire, persist in saves, and sign before offseason transfers and open AI recruiting. New recruiting classes reset commitments. Older saves use optional storage. Added persistence and signing regression coverage; validation remains pending.
+Requirements: a Mac with Xcode and an iOS 17 or later simulator runtime.
 
-## GitHub releases
-Every push to the main branch triggers a separate source-code development prerelease, tagged by the full commit SHA (`dev-<commit>`). Release notes include the change summary, exact revision and validation link. Prereleases do not require a successful macOS build and are not marked as stable or App Store-ready. GitHub provides ZIP and tar.gz source archives. Stable versioned releases are reserved for explicitly verified milestones; no signed iOS app is included.
+1. Clone this repository or download a development source archive.
+2. Open `CampusKings.xcodeproj` in Xcode.
+3. Select the **CampusKings** scheme and an iPhone or iPad simulator.
+4. Build and run with **Cmd+R**.
 
-- Expanded player career core now offers up to 24 schools, diversifies scholarship choices by prestige and conference, regenerates all 364 schools' rosters between years, and preserves athlete identity and league alignment. Expanded career save limits and two regression tests added. App-level expanded league selection is now implemented.
+The current project declares landscape orientations on both devices. Portrait-first, one-handed iPhone gameplay and optimized landscape iPad controls remain development goals. For physical-device signing, TestFlight and distribution, follow the [iOS readiness checklist](docs/IOS-TESTFLIGHT.md).
 
-- App integration: choose Classic 32 or National 364 from the main menu. Each format has independent custom league and season/dynasty/career saves. Searchable school selectors, recruiting name/region search and star filtering, and version-2 expanded JSON archives added. Classic archive version and save keys retained. One expanded archive/realignment regression test added. Native UI validation is pending.
+## Developer guide
 
-## 1.3 development — advanced recruiting
-- Scouted prospects reveal a deterministic priority: playing time, prestige, proximity or development. Schedule official campus visits for 30 recruiting points after scouting and offering a scholarship, with at most three visits per home week. Visits resolve after the game, granting a 6–24 point interest boost based on the outcome and priority fit. Pending visits cancel when an offer is withdrawn; no refund. New fields are optional for legacy saves. Two regression tests added. Each recruit now has a competing program with deterministic interest that increases during the season. The signing threshold accounts for rival interest. Scouted, offered prospects can make binding early commitments from week 8 with sufficient interest and positional scholarship capacity. Early commitments reserve scholarships, cannot be withdrawn, and are processed before incoming transfers. The competition model now tracks three rival programs per recruit, with deterministic interest and a signing threshold based on the strongest competitor. AI early commitments and independently simulated school bidding remain future features. Two additional regression tests added.
+| Path | Purpose |
+| --- | --- |
+| `App/` | SwiftUI menus, SpriteKit court, audio and app resources |
+| `Core/` | Swift game engine, league, season, dynasty and career models |
+| `Tests/` | Swift package regression tests |
+| `.github/workflows/` | Automated validation and development prereleases |
+| `docs/` | Readiness, privacy and development documentation |
 
-- Regional recruiting pipelines gain two levels per signed freshman (maximum five), decay one level per offseason and provide two interest points per level. National signing-class rankings are computed from actual incoming freshmen, weighted by stars and overall, excluding transfers and walk-ons. Includes a signing-class dashboard, historical program rank and two regression tests. New save fields are optional for backward compatibility.
+Run the platform-independent core tests from the repository root:
 
-- Fictional high-school per-game stats are deterministic and based on position and ratings. Initial scouting (10 points) shows rating ranges; a full evaluation (20 additional points) reveals exact ratings. Three competing programs are displayed for scouted or offered recruits. Their strongest interest affects signing thresholds. Two regression tests cover competition identity, save/load and scouting evaluation. These are simplified simulated averages and rival pressure, not a simulated high-school league or live AI negotiations.
+```sh
+swift test --jobs 4
+```
 
-## 1.4 development — coaching careers
-- Dynasty coaching contracts now begin with three seasons, fictional annual salaries tied to program prestige, regular-season win targets, and national-tournament expectations for prestigious schools. Annual reviews update coach reputation (0–100) and job security (secure, under review, hot seat). Contract expirations grant three-year extensions to secure coaches and one-year interim extensions otherwise. Coach dashboard and historical reviews added. New save fields are optional. The coaching carousel generates up to eight offers from struggling schools based on coach reputation and school prestige. Accept during the next preseason before recruiting or playing a game. Moves preserve league rosters, history and coach reputation, reset program-specific pipelines, generate a new recruiting board and begin a new three-season contract. The previous school remains in the simulated league. Repeated severe underperformance at contract expiry can now trigger dismissal if reputation is 15 or below. The former coach receives five recovery offers from lower-prestige programs. Recruiting and simulation are paused until a new job is accepted. Career history and league rosters are preserved. Less severe underperformance can still trigger an interim extension. AI coach identities and assistant coaches remain future features. Two regression tests added.
+The validation workflow runs Swift tests, unsigned native device and simulator builds, and an iPhone simulator launch smoke test. See the linked workflow results for the actual status of a revision.
 
-- Two coaching carousel regression tests cover accepting offers, preserving the universe and save round-tripping, and offer expiry when the season starts.
+## Development and releases
 
-- Assistant coaching staff: hire one recruiting coordinator, player-development coach and scouting coordinator from deterministic preseason candidate pools. A separate fictional $300K annual staff budget limits hiring. Recruiting assistants boost interest, development assistants increase offseason growth within potential limits, and scouting assistants narrow initial rating ranges. Staff skills improve annually and reset on school changes or dismissal. Staff management is available before recruiting or playing in week one. Two regression tests added. Head coach skill progression and simulated AI staffs remain future features.
+Every push to `main` automatically publishes a separate source prerelease tagged `dev-<commit>`. These snapshots do not imply a passing build, signed app or stable release.
 
-- Compatibility regression coverage: the ten-year dynasty and six-year transfer-portal tests now accept a recovery job when dismissed, retain all roster-integrity checks and assert that every simulated season completes. This exercises the new career rules instead of attempting to coach while unemployed.
+Current priorities: native build stability, portrait iPhone controls, landscape iPad optimization, true away/neutral court presentation, additional tournaments, gameplay balancing and save compatibility.
 
-## 1.5 development — injuries
-- Optional injury simulation for new Season and Dynasty campaigns (enabled by default in their setup screens; legacy saves remain disabled). A deterministic 12% per participating team per round injury chance can sideline a player for one to five subsequent rounds. Healthy backups replace unavailable players in simulations and playable matches; the last healthy player at each position is protected. Injury history and expected return rounds are shown in an injury report, and Dynasty roster rows display injury status. Season-end injuries do not carry into the following year. Injury setting persists when changing schools. Player Career and exhibition are unaffected. No in-game fatigue injuries yet. Two regression tests added.
+The original detailed development notes are preserved in [repository history](https://github.com/FT7777777/Campus-Kings/blob/abda27352500f3e33a60bf9b2472e8e14c5f265c/README.md). Future changes can be followed in [release notes](https://github.com/FT7777777/Campus-Kings/releases) and [commit history](https://github.com/FT7777777/Campus-Kings/commits/main/).
 
-- Dynasty preseason redshirts: non-seniors can sit out a full season once per player, retain their scholarship and class-year eligibility, and still develop in the offseason. Redshirts are excluded from played/simulated lineups and injury selection. At least eight active athletes and coverage at all five positions are required. Designations lock after the first game or round; used eligibility follows players across transfers, with graduated players removed from the tracking set. Save fields are optional, and two regression tests added. Medical redshirts are available for non-seniors with a rare season-ending injury in rounds 1–7 and at most seven games in which they were eligible to play. They use the same once-per-player eligibility allowance as ordinary redshirts. Eligible-game counts are a conservative proxy, not actual minutes or appearances; the rule is fictional and does not claim to reproduce NCAA regulations. Ten percent of early-round injuries are season-ending. Two regression tests added. Actual appearance tracking and AI redshirt decisions remain future features.
+## Project status and limitations
 
-- Medical staffing: injury-enabled dynasties can hire an athletic trainer using the existing $300K staff budget. Three skill tiers reduce per-round injury risk from 12% to 11%, 10%, or 9%, and shorten ordinary recovery by one or two rounds (minimum one round). Season-ending injuries remain season-ending. The program carries forward to the next season if retained and resets on coaching moves or dismissal. Two regression tests added. Rehabilitation is an automatic game mechanic, not individualized treatment or real medical advice.
+Campus Kings is a fictional simulation, not affiliated with any real school, conference or athletic organization. Arena and mascot art are procedural; the current court branding follows the user-controlled school. Simulated and played statistics have different distributions. Saves are local, not cloud-synced; there is no mid-match save. App Store readiness, signing, real-device layout and performance have not been established.
 
-## 1.6 development — season awards and history
-- Reconstruct estimated player scoring from recorded team scores, healthy roster availability and shooting ratings. Integer allocation conserves every team's actual recorded points. These are estimated lines, not individual box scores or actual appearances. Completed seasons award National Player of the Year, Freshman of the Year, one All-American per position and each conference's Player of the Year, weighted by estimated scoring and team winning percentage, with at least 13 eligible games. The top 25 estimated scoring leaders and championship finalists are preserved in Dynasty annual history. Awards dashboards in Season and Dynasty modes. Three regression tests added. Played matches now persist individual box scores in Season and Dynasty saves. Actual scoring replaces estimates for recorded games, while other games retain estimated scoring. A dedicated Played Stats tab excludes simulated games. Invalid box scores are rejected; the UI falls back to saving the final score and displays a save warning. Dynasty career record books archive recorded player season totals before roster turnover, preserving graduates and transfers. National totals combine each player's recorded seasons across schools; university totals count only contributions for that program. Leaders can be sorted by points, rebounds, assists, steals and games played. Current-season data is included without double counting archived seasons. Simulated games and historical seasons with no recorded box scores remain excluded. Two regression tests added.
-
-- Program legacy: graduating players enter the national Hall of Fame with a National Player of the Year award, two All-American seasons, or 2,000 recorded points. Inductees retain their graduating school and jersey. The user can retire up to eight currently unoccupied numbers at their school during preseason; future roster additions avoid those numbers. National and conference championship collections are preserved (older saves may lack conference champions outside the coached program). Award-based honors may include estimated scoring. Two regression tests added.
-
-## 1.7 development — live coaching playbooks
-- Pause team-controlled matches and select a playbook. Balanced, five-out spacing and high-low offense use distinct teammate positioning; man-to-man, 2-3 zone and ball pressure use distinct defensive targets. Zone defenders maintain areas with ball-side shading, while tighter pressure increases pursuit speed and stamina consumption. The selected player remains manually controlled. Existing defaults and player-career controls are preserved. Two regression tests added. Tactics are per-match; AI play calling remains future work.
-
-- Pick-and-roll: SCREEN calls an available forward or center to approach a fixed screen position, plant briefly and roll toward the basket. A nearby assigned defender slows during the planted screen. The ROLL PASS control targets the rolling teammate, with ordinary pass interception and assist rules intact. Plays expire and clear on possession changes, shots, fouls and period resets. Team-controlled games only; two regression tests added. Screen geometry and timing are initial gameplay tuning.
-
-- Full-court press: an additional defensive playbook starts the opponent in the backcourt on possession resets, with tighter pursuing defenders. Near either sideline, an assigned defender and helper converge on the ball; a completed two-player trap can trigger a steal or earlier opponent passes. Pressing uses more stamina than ordinary ball pressure. Opponent AI avoids routine backcourt shots while pressed, except with an expiring shot clock. The selected player remains manually controlled. Two regression tests added. No backcourt violation clock or dedicated inbound animation yet.
-
-- Tactical timeouts: four charged timeouts per team-controlled match, callable with live user possession and no shot/pass/free throw in progress. A timeout freezes both clocks, recovers 22 percentage points of stamina for both teams and opens the substitution window for queued or manual rotations. The coach can change playbooks and resume the same possession without resetting either clock. Ordinary pause does not consume a timeout or restore energy. Three regression tests added. AI-called timeouts and NCAA-specific overtime/timeout rules are not yet implemented.
-
-## 1.8 development — graphics and presentation
-- Redesigned illustrated player sprites with visible heads, arms, shorts, shoes, jersey trims and animated limbs. Added a branded center-court medallion, school-colored apron, lane marks, restricted-area arcs and net/rim detail. Hardwood variation and grain are baked into one deterministic texture at scene creation rather than hundreds of plank nodes. Existing court styles, player numbers, team colors and Reduce Motion support are preserved. Presentation only; native rendering and device performance remain unverified.
-
-- Arena presentation: expanded camera bounds preserve all simulation court coordinates while revealing school-colored spectator sections, visitor seating, coaches, eight numbered reserve seats per team and a central arena message. Bench numbers update after substitutions. Scoring triggers short crowd animations and arena messages; Reduce Motion suppresses crowd scaling. Four baked crowd textures are generated only at scene creation. Smaller screen readability and native frame rate still require device testing.
-
-- Broadcast presentation: pregame starting lineup screen with explicit tip-off, automatic halftime break at the period transition, halftime/final team stat comparison including bench contributions, high-contrast scoreboard with team-color bars and possession/foul indicators, and selected-player name tag. Rematches restore the pregame screen. One core aggregation regression test added. Actual championship ceremonies and native layout verification remain future work.
-
-- Tournament broadcast: regular-season, conference, and national bracket stages use the actual classic/expanded schedule rounds. Championship finals display the winning school and a trophy/banner recognition card, including when the opponent wins. Final screens recognize a player of the game from the winning team's recorded box score (including reserves) using a deterministic impact formula. Two regression tests added. Trophy/banner display is presentation only; existing dynasty history tracks actual season titles. No persistent new award or animated championship ceremony yet.
-
-## 1.9 development — player career progression
-- Earned XP can now purchase permanent attribute upgrades independently of weekly workouts; cost increases with current rating, attributes remain capped at 99, and the career roster is updated immediately. Optional spent-XP tracking preserves older saves. Coach trust reflects competition at the player's position and their last six results of the current season. Four roles determine simulated statistical opportunities (12/22/30/36 projected minutes); manual player-locked games still start the career athlete and do not simulate bench intervals. Career games also inherit tournament presentation. Two new regression tests cover upgrade persistence and performance-based trust. Trust is a fictional game balance system rather than actual coaching data.
-
-## Run on a Mac
-1. Extract the archive and open `CampusKings.xcodeproj` in Xcode with an iOS 17+ simulator runtime.
-2. Select the CampusKings scheme, choose a simulator and press Cmd+R. Use landscape orientation.
-3. For a physical device, choose your Apple development team under Signing & Capabilities and replace the placeholder bundle identifier with a unique identifier.
-
-## New in 1.0.0 RC 1
-- Season, dynasty and career save loading validates roster integrity, schedule results, round progression and tournament brackets before showing the campaign. Invalid career saves now require explicit deletion; encoding failures no longer replace the in-memory state in season or career mode. Existing JSON storage keys are retained. Validation is not a backup or recovery feature.
-- Career mode inherits the global presentation and difficulty settings while retaining its own player-locked lineup. Dynasty simulation now uses selected depth charts, matching played games where player IDs are valid.
-- Both Debug and Release unsigned simulator builds are included in the GitHub workflow. The workflow has not been run on GitHub.
-- Version 1.0.0, build 10, is a release candidate, not an App Store-ready release. The bundle identifier is still a placeholder and there is no signed IPA.
-
-## New in 0.9 — Presentation and branding
-- Campus Kings is the app display name, Xcode target and shared scheme. The original placeholder bundle identifier and local storage keys are unchanged for prototype save compatibility; choose a unique identifier before distribution.
-- New original crown-and-basketball app icon, detailed jerseys and shoes, walking animation, ball seams, dribble bounce, shot/pass/rebound height, shadows, staggered hardwood and endline school branding. Ball height and animation are cosmetic and do not alter simulation outcomes.
-- Five bundled original synthesized WAV files: scoring, whistle, period/final horn, turnover cue and looping crowd-like noise. Sound and haptics respond to score/foul/period/turnover transitions. Crowd stops when paused, finished or leaving a match. This is placeholder procedural audio, not a recorded arena crowd.
-- Separate sound, crowd, haptic, left-handed control and reduced-animation settings. Reduced animation also respects iOS Reduce Motion at match creation. Left-handed mode swaps movement and action button groups. Action and pause controls use larger touch targets; control state resets on pause and app backgrounding. VoiceOver labels and an accessible shoot action are present, but the real-time court and movement are not fully VoiceOver playable.
-- GitHub Actions workflow runs Swift core tests and an unsigned simulator build on a macOS runner after pushes, pull requests or manual dispatch. The workflow is included but has not been executed on GitHub. No repository has been created or updated by this package.
-- Validation: 45 Swift package tests passed on Linux, including five presentation tests for event transitions, shot-height bounds, legacy settings and settings persistence. Swift files parsed and Xcode project plist passed lint. No native iOS compilation, audio playback, haptics or touch-device test was possible in this environment.
-
-## GitHub setup
-Create an empty repository named `CampusKings`, then upload the extracted project contents (including the hidden `.github` directory) or push via Git. Keep it private if you do not intend to share the source. The bundled CI workflow verifies the core and compiles the app for a generic iOS simulator; it does not sign, install, run UI tests or publish an App Store release.
-
-## New in 0.8 — League Workshop
-- Customize any of the 32 school slots: name, mascot, abbreviation, prestige, primary and secondary uniform colors. Edit player name, number, position, class, height, shooting, speed, defense and potential. Colors use a native color picker and preset palette.
-- Rename the four conferences and swap school memberships while maintaining eight teams in each. The schedule engine still requires this fixed structure; adding/removing schools and arbitrary conference sizes are not supported.
-- Import/export versioned JSON league files using the iOS Files picker. The validator enforces the original school IDs, 4x8 structure, unique abbreviations, 5–12 players per school, all five positions, globally unique non-reserved player IDs, jersey numbers unique per school and bounded ratings, heights, prestige and colors. Files over 2 MB are rejected. Imported edits are staged until Save league; Cancel league edits discards the draft. Restore fictional league is also staged. Export includes the current draft, not dynasty history or game settings.
-- Saved custom league applies to exhibition and new season, dynasty and career saves. Existing seasons and careers retain their embedded league; game settings and applicable depth chart overrides remain global. Career annual roster generation preserves school identities and conference memberships but regenerates athletes other than the user.
-- Settings: Rookie/Standard/Expert changes opponent shooting and defense by ±9 percentage points (bounded) and speed by ±9% in played matches across all four modes; simulated games are unchanged. Four court appearances (classic maple, light maple, dark hardwood and team-colored paint), and exhibition halves of 2, 5, 10 or 20 minutes. Settings save immediately even if league editing is canceled. Season/dynasty half lengths retain their own controls; career stays at two minutes.
-- Validation: 40 Swift package tests passed on Linux, including five new customization tests, archive round trip, invalid data rejection, custom conference postseason, old settings decoding, difficulty effects and career identity preservation. All Swift files parsed and Xcode project plist passed lint. Native iOS compilation, document picker, color picker and touch interaction remain untested on an Apple device.
-
-## New in 0.7 — Transfer Portal and NIL
-- Open the offseason portal after the national championship, before advancing the dynasty year. Up to one eligible, dissatisfied player per opposing school appears (up to 31 candidates). Seniors are ineligible. Review each candidate’s source, class, position, overall, interest and target; offer or withdraw a scholarship.
-- Returning players have a happiness estimate from team results, prestige, projected starter/reserve role and ambition. Below 55% is transfer risk. A one-time meeting costs 10 recruiting points and adds 15 happiness points. NIL pledges increase happiness or recruit/transfer interest by half the amount in thousands of fictional dollars.
-- Annual NIL budget is $80K plus $40K per prestige star ($120K–$280K). Pledge $0–$60K per player in $10K increments across returning players, freshmen and transfers; lowering a pledge releases the reserved budget. No real money, payments or transactions. Pledges are reservations, not actual payouts, and reset yearly.
-- Transfer and freshman offers share the conservative 13-player scholarship limit calculated from returning players. Incoming transfers resolve before freshmen; departing players only move if another school has capacity. Transfers retain their IDs, development and advancing class; jersey numbers are reassigned. Walk-ons still cover roster gaps. Transfers and NIL activity appear in dynasty history.
-- Portal candidates not signed by the user stay with their original team; the model does not simulate a full AI-to-AI market. Playing time is projected from the default depth chart, not tracked minutes. No real-world eligibility, multi-year contracts or live bidding. The UI requires opening the portal before advancing; the underlying engine still supports advancing without it for legacy workflows.
-- Older dynasty saves decode with empty market state. Active portal offers, meetings and pledges autosave in the existing local dynasty slot. Other modes are unchanged.
-- Validation: 35 Swift package tests passed on Linux, including six successive portal offseasons, legacy JSON migration, deterministic saves, incoming transfers, retention and budget limits. All Swift files parsed; Xcode project plist passed lint. Native iOS build and UI tests still require Xcode.
-
-## New in 0.6 — Player Career Mode
-- Create a prospect with a name, five possible positions, height and a shooting, speed or defense specialty. Three initial workouts can improve ratings before choosing among up to 12 scholarship offers based on rating and school prestige.
-- Commit to a fictional school and play or simulate four college seasons. Each college round replenishes one workout (bank up to three); annual progression adds two points to each rating, capped at 99. Training directly updates the athlete in the season roster and match engine.
-- In playable career matches, control only the created athlete. Teammates move, shoot and pass under AI control; CALL requests the ball from a teammate and PASS gives it away. SWITCH is disabled. Non-user free throws resolve automatically. The individual HUD reports points, rebounds, assists and steals.
-- Career game logs store actual individual game statistics or explicitly labeled estimated simulation statistics. Points, rebounds, assists, steals, turnovers, fouls, field goals and free throws are tracked in played games. The hub shows career totals, XP and milestone achievements. Results cannot be recorded twice. Career saves are separate from existing modes and update after management actions and completed matches.
-- This first career prototype starts the user every game (no bench/playing-time competition); school offer fit is informational. High school is a training and scholarship screen, not a playable high school season. Other rosters regenerate annually in career mode rather than retaining year-to-year teammate histories. Career matches use two-minute halves; simulated box scores are simplified and XP is informational. There is no mid-match save or pro career.
-
-## New in 0.5 — Dynasty Mode
-- Select any of the 32 schools and coach across seasons with no fixed season limit. Play or simulate games using the existing season engine. Dynasty uses its own local save slot, independent of exhibition and season mode.
-- 192 generated recruits per year, with one to five stars, positions, regions, potential, and a rival school. Spend 10 points to scout and reveal ratings/target interest, or 20 to contact and increase interest. Each round replenishes 100 points; contact caps at 200 per recruit. Filter by position and recruiting targets.
-- Scholarship offers are limited to 13 minus returning players and outstanding offers. Withdraw offers to free slots. At the offseason, offered players sign if interest meets their rival-based threshold and roster position coverage permits. AI schools fill available roster spots from the remaining recruits, weighted by prestige, region, rival preference and positional need. Walk-ons ensure five-position coverage and at least 12 players per school.
-- Seniors graduate; returning players advance a class and gain ratings up to potential. School prestige changes with results. Coach history stores season records, champions, graduates, signings, misses and walk-ons. New seasons generate new recruit IDs and schedules with updated rosters.
-- Dynasty dashboard includes schedule, recruiting, roster, career history and national Top 25. Automatically saves completed matches and management actions. Recruiting competition is threshold-based, not a live bidding simulation; all commitments resolve in the offseason. Walk-ons occupy roster slots in the simplified scholarship model. Existing exhibition depth-chart overrides may apply to matching dynasty player IDs; invalid overrides fall back to the best eligible starter.
-
-## New in 0.4
-- Season mode: select any of the 32 schools and play or simulate the 2026–27 season.
-- Each school has 26 regular-season games (12 nonconference, 14 conference), 13 home and 13 away. All 416 league games are scheduled, with every school playing once per week.
-- Play your scheduled game in the existing 5-on-5 engine or simulate the whole week; simulate to season end if desired. Final scores are recorded once, with away-game scores mapped correctly; other games are simulated when advancing. Abandoning a match does not count as a result.
-- Simulation uses starting-lineup shooting and defense ratings, home advantage in regular season, randomized tempo and performance, and resolves ties. Seeded results reproduce after loading a save.
-- Conference standings, overall records, points scored/allowed per game, schedule/results and national Top 25. Rankings blend preseason strength, winning percentage and opponent winning percentage. Conference seeding uses conference wins, overall win percentage, then team ID.
-- Four eight-team conference tournaments; 16-team national single-elimination tournament with four automatic bids and twelve ranking-based at-large bids. Fixed bracket progression and championship results. All 459 games are recorded in a complete season.
-- Local JSON save stores the season, league, results, seed and progress. One save slot; new season requires confirmation. Save completed played matches immediately; resume the season from the last completed game/round, not from an in-progress game.
-- Played season halves selectable at 2, 5, 10 or 20 minutes (default 10); exhibition now also supports these lengths in 0.8. In the court engine the user controls the first team even for scheduled away games. Court branding and home/away visuals do not yet reflect actual season venue.
-
-## Controls
-Select PLAYER CAREER, DYNASTY MODE, SEASON MODE or choose exhibition teams. Drag joystick to move; hold RUN to sprint; aim and tap PASS. Hold SHOOT and release at the green marker. On defense tap SWITCH or STEAL. Shoot free throws; opponent free throws resolve automatically. Pause to resume or leave. Season matches cannot be rematched after a final result. Edit starter overrides in exhibition before entering season mode.
-
-## Verification
-`swift test --jobs 4`: 50 tests passed on Linux Swift 6.2.1 (11 game, 4 league, 5 season, 5 dynasty, 5 career, 5 portal, 5 customization, 5 presentation, 5 release validation). Swift source syntax parsing and Xcode project plist validation passed. Native iOS compilation, signing, device layout, sound, haptics, touch controls and local persistence on device remain unverified. Run the included GitHub workflow or Xcode on a Mac.
-
-## Limitations
-Simplified scoring simulation and ranking/selection system. Played shorter games and full-length simulated games have different scoring distributions; team points-per-game averages are raw and not normalized. Individual career statistics are available; full league-wide player season statistics, substitutions, foul-outs, authentic arenas, full AI-to-AI transfers, multiyear NIL contracts and final production-quality art remain unimplemented. Tournaments are scaled to the current fictional league size. Local saves are not cloud synced. The save slot is prototype storage; no migration guarantee across future versions. No mid-match save.
-
-## Career save stability
-- Validate all individual statistics and score bounds before recording a played career result, using the same constraints as save loading. Reject impossible counter values, negative statistics and made-shot counts exceeding attempts without modifying the schedule or earned XP. Display a visible error if a career final result is rejected. Two regression tests cover atomic rejection and legacy XP ledger compatibility.
-
-## Rendering efficiency
-- Cache jersey labels and player limb nodes rather than searching each SpriteKit hierarchy per frame. Refresh bench numbers only after a substitution or rematch; refresh selected-athlete name only after changing the selection or roster. Stop stepping the simulation as soon as a final result is reached. These changes reduce unnecessary rendering work but have not been benchmarked on an iPhone.
-
-## iPhone and TestFlight readiness
-
-See [the iOS readiness checklist](docs/IOS-TESTFLIGHT.md). CI parses all Swift sources on Linux, runs core tests, and prioritizes an unsigned Release build for the real iPhone/iPad SDK on macOS, followed by simulator compilation and macOS core tests. Xcode logs and result bundles are retained for debugging. Neither unsigned compilation nor an automatic source prerelease constitutes an installable or App Store-ready build.
-
-## Release gates (before 1.0 final)
-Verify the native iOS build on macOS, test on iPhone and iPad, fix compilation/UI issues, balance gameplay and simulations, test save upgrades, and prepare signing and release metadata. Do not treat this prototype as App Store ready until those checks pass.
-
-## Manual smoke-test checklist
-- Install and launch the Debug and Release simulator builds; check iPhone and iPad landscape, then repeat on physical devices.
-- Play a full match in each mode; verify simultaneous joystick/action inputs, free throws, pause, interruption, rematch and exactly-once final score recording.
-- Toggle sound, crowd, haptics, left-handed mode and Reduce Motion, including in career games.
-- Create and resume all three campaign types after killing/relaunching the app; verify an upgrade from 0.9 with the same signing and bundle identifier. Test malformed saves only with disposable test data.
-- Test custom league import/export, color picker, and conference realignment.
-- Balance manual vs simulated results and test frame rate/thermal/battery behavior on older supported devices.
-- Before distribution: select signing team and unique bundle identifier; review name availability, privacy disclosures, required-reason APIs, app metadata and accessibility; archive and test with TestFlight.
+See [development and testing notes](docs/DEVELOPMENT.md) for additional details.

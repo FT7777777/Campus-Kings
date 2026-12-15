@@ -1,0 +1,39 @@
+# Development and testing
+
+Return to the [project overview](../README.md).
+
+## Current architecture
+
+Campus Kings uses native Swift for the simulation and SwiftUI and SpriteKit for iOS presentation. The Swift package is platform-independent; it does not replace an Xcode app build. The original Classic 32 league and expanded National 364 league maintain separate custom-league and campaign storage.
+
+## Validation
+
+- Core: `swift test --jobs 4`.
+- CI: [Validate Campus Kings](https://github.com/FT7777777/Campus-Kings/actions/workflows/validate.yml).
+- Native Release device and Debug simulator builds are unsigned. The simulator smoke test launches the app and captures startup evidence; it does not verify gameplay.
+- Use the [readiness checklist](IOS-TESTFLIGHT.md) for signing and distribution gates.
+
+## Manual test checklist
+
+- Run a complete match in each mode, including halftime, timeouts, free throws, substitutions, pause, interruption and final-score recording.
+- Verify touch layout, handedness, audio, haptics, reduced motion and accessibility on actual iPhone and iPad devices.
+- Check iPhone portrait and iPad landscape after orientation and layout work is implemented.
+- Exercise recruiting commitments, signing classes, tournament brackets, achievements, rewards and save upgrades.
+- Restart the app and resume every campaign; use disposable saves when testing invalid data.
+- Check custom-league import/export, color editing, frame rate, memory, battery and thermal behavior.
+- Before public release, configure signing and a unique bundle identifier, verify assets and privacy disclosures, and test the exact distribution candidate.
+
+## Known boundaries
+
+- User-controlled team is rendered as the home-branded side even for away campaign fixtures; school-specific court themes are procedural.
+- Player statistics derived from simulated games are estimates where labeled. Played and simulated scoring distributions have not been normalized.
+- AI midseason recruiting initially covers four- and five-star prospects not already on the user's recruiting board or receiving a user NIL pledge. It is not a fully independent real-time bidding market.
+- Progress and rewards use local storage. Lifetime match statistics begin with the feature's introduction; missing older school archives are not reconstructed.
+- No signed IPA or verified production build is supplied by the automatic release workflow.
+- The project has no established complete VoiceOver real-time gameplay experience.
+
+## History
+
+The earlier detailed README is preserved at [this exact revision](https://github.com/FT7777777/Campus-Kings/blob/abda27352500f3e33a60bf9b2472e8e14c5f265c/README.md) for historical reference. Its version-by-version descriptions and test counts describe past snapshots, not the current build.
+
+[Release snapshots](https://github.com/FT7777777/Campus-Kings/releases) · [Commit history](https://github.com/FT7777777/Campus-Kings/commits/main/) · [Issues](https://github.com/FT7777777/Campus-Kings/issues)
