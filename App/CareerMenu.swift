@@ -61,7 +61,13 @@ struct CareerMenu: View {
     private func change(_ action:(inout PlayerCareer)->Void) {
         guard var c = career else { return }; action(&c); store(c)
     }
-    private func store(_ c:PlayerCareer) { guard let data = try? JSONEncoder().encode(c) else { saveError = true; return }; saved = data; career = c }
+    private func store(_ c:PlayerCareer) { guard let data = try? JSONEncoder().encode(c) else { saveError = true; return }; saved = data; career = c
+        var trophies = Set<MatchAchievement>()
+        if c.year > 1 || c.season?.phase == .complete { trophies.insert(.careerSeason) }
+        if c.graduated { trophies.insert(.careerGraduate) }
+        if let season = c.season, season.phase == .complete, season.champion == season.user { trophies.insert(.careerNational) }
+        CompletionTrophies.award(trophies)
+    }
     private var creator: some View {
         ScrollView {
             VStack(alignment:.leading,spacing:12) {

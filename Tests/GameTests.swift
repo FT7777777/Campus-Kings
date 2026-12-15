@@ -443,4 +443,32 @@ final class GameTests: XCTestCase {
         XCTAssertFalse(Game.dunkEligible(distance:60,stamina:0.8,contest:0.4,sprinting:false))
         XCTAssertFalse(Game(arcade:true).canDunk)
     }
+
+    func testExpandedAchievementLifetimeCountersAndBadgeTiers() throws {
+        var cabinet = AchievementCabinet()
+        var stats = PlayerBox(); stats.points = 30; stats.makes = 12; stats.attempts = 15; stats.freeThrowsMade = 3
+        stats.assists = 10; stats.steals = 5
+        let id = UUID()
+        XCTAssertTrue(cabinet.recordMatch(id:id,finished:false,home:30,away:20,stats:stats,dunks:2,stage:.exhibition).isEmpty)
+        XCTAssertEqual(cabinet.totals[.games],0)
+        let first = cabinet.recordMatch(id:id,finished:true,home:30,away:20,stats:stats,dunks:2,stage:.exhibition)
+        XCTAssertTrue(first.contains(.score30)); XCTAssertTrue(first.contains(.threes3)); XCTAssertTrue(first.contains(.dunks2))
+        XCTAssertTrue(cabinet.recordMatch(id:id,finished:true,home:30,away:20,stats:stats,dunks:2,stage:.exhibition).isEmpty)
+        XCTAssertEqual(cabinet.totals[.games],1)
+        for _ in 0..<4 { cabinet.recordMatch(id:UUID(),finished:true,home:30,away:20,stats:stats,dunks:2,stage:.exhibition) }
+        XCTAssertEqual(cabinet.totals[.threes],15)
+        XCTAssertTrue(cabinet.unlocked.contains(.lifegames5))
+        XCTAssertEqual(SkillBadge.dunker.tier(in:cabinet.totals),.silver)
+        XCTAssertEqual(cabinet,try JSONDecoder().decode(AchievementCabinet.self,from:JSONEncoder().encode(cabinet)))
+    }
+    func testAchievementProgressAndLegacyCabinet() throws {
+        let old = Data("{\"unlocked\":[\"firstWin\"]}".utf8)
+        let cabinet = try JSONDecoder().decode(AchievementCabinet.self,from:old)
+        XCTAssertTrue(cabinet.unlocked.contains(.firstWin))
+        XCTAssertEqual(cabinet.totals[.games],0)
+        var stats = PlayerBox(); stats.points = 15
+        let live = AchievementTotals.match(finished:false,home:15,away:5,stats:stats,dunks:0,stage:.exhibition)
+        XCTAssertTrue(cabinet.progressNotices(previous:AchievementTotals(),current:live).contains { $0.contains("Thirty Ball") })
+        XCTAssertTrue(cabinet.progressNotices(previous:live,current:live).isEmpty)
+    }
 }

@@ -47,7 +47,14 @@ struct DynastyMenu: View {
         } message: { Text("Your career history and league rosters carry over. Regional recruiting pipelines and assistant hires do not carry over to your new program.") }
         .alert("Dynasty save error",isPresented:$error) { Button("OK",role:.cancel) {} } message: { Text("The save could not be read or encoded. Existing saved data was not intentionally replaced.") }
     }
-    private func commit(_ d:Dynasty) { guard let data = try? JSONEncoder().encode(d) else { error = true; return }; saved = data; dynasty = d }
+    private func commit(_ d:Dynasty) { guard let data = try? JSONEncoder().encode(d) else { error = true; return }; saved = data; dynasty = d
+        var trophies = Set<MatchAchievement>()
+        let completed = d.history.count + (d.season.phase == .complete ? 1 : 0)
+        if completed >= 1 { trophies.insert(.dynastyComplete) }
+        if completed >= 5 { trophies.insert(.dynastyFive) }
+        if d.season.phase == .complete && d.season.champion == d.season.user { trophies.insert(.dynastyNational) }
+        CompletionTrophies.award(trophies)
+    }
     private func change(_ action:(inout Dynasty)->Void) { guard var d = dynasty else { return }; action(&d); commit(d) }
     private var setup: some View {
         ScrollView { VStack(alignment:.leading,spacing:12) {

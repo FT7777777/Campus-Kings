@@ -388,6 +388,9 @@ final class CourtScene: SKScene {
     func passToRoller() { if !pausedMatch { _ = game.passToRoller(); render() } }
     var greenWindow: Double { game.greenWindow }
     var homeDunks: Int { game.homeDunks }
+    func achievementTotals(stage:MatchStage) -> AchievementTotals {
+        .match(finished:game.finished,home:game.homeScore,away:game.awayScore,stats:game.teamTotals(for:.home),dunks:game.homeDunks,stage:stage)
+    }
     func earnedAchievements(stage:MatchStage) -> Set<MatchAchievement> { MatchAchievement.earned(finished:game.finished,home:game.homeScore,away:game.awayScore,stats:game.teamTotals(for:.home),dunks:game.homeDunks,stage:stage) }
     func beginShot() { if !pausedMatch { game.beginShot(); render() } }
     func releaseShot() {

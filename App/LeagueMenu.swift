@@ -29,6 +29,7 @@ struct LeagueMenu: View {
     @State private var careerMode = false
     @AppStorage("achievements.cabinet.v1") private var cabinetData = Data()
     @State private var showAchievements = false
+    @State private var achievementCategory: AchievementCategory = .match
     private var cabinet: AchievementCabinet { (try? JSONDecoder().decode(AchievementCabinet.self,from:cabinetData)) ?? AchievementCabinet() }
     @State private var rosterSide = 0
     private var home: School { league.school(settings.homeID) ?? league.schools[0] }
@@ -103,19 +104,39 @@ struct LeagueMenu: View {
                     VStack(alignment:.leading,spacing:8) {
                         Text("\(cabinet.unlocked.count) of \(MatchAchievement.allCases.count) unlocked").font(.title3.bold())
                         ProgressView(value:Double(cabinet.unlocked.count),total:Double(MatchAchievement.allCases.count)).tint(.yellow)
-                        ForEach(MatchAchievement.allCases) { achievement in
+                        Text("Skill badges").font(.headline)
+                        ForEach(SkillBadge.allCases) { badge in
+                            let tier = badge.tier(in:cabinet.totals)
+                            HStack {
+                                Image(systemName:"medal.fill").foregroundStyle(tier == nil ? Color.secondary : Color.yellow)
+                                Text(badge.rawValue).font(.subheadline.bold())
+                                Spacer()
+                                Text(tier?.rawValue ?? "Unranked").font(.caption)
+                                if let next = badge.nextTarget(in:cabinet.totals) {
+                                    Text("\(cabinet.totals[badge.metric])/\(next)").font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+                                }
+                            }
+                        }
+                        Picker("Category",selection:$achievementCategory) {
+                            ForEach(AchievementCategory.allCases,id:\.self) { category in Text(category.rawValue).tag(category) }
+                        }.pickerStyle(.menu)
+                        ForEach(MatchAchievement.allCases.filter { $0.category == achievementCategory }) { achievement in
                             let earned = cabinet.unlocked.contains(achievement)
                             HStack {
                                 Image(systemName:earned ? "trophy.fill" : "lock.fill").foregroundStyle(earned ? Color.yellow : Color.secondary).frame(width:32)
                                 VStack(alignment:.leading) {
                                     Text(achievement.title).font(.headline)
                                     Text(achievement.requirement).font(.caption).foregroundStyle(.secondary)
+                                    if achievement.category == .lifetime, let metric = achievement.metric {
+                                        ProgressView(value:Double(min(achievement.target,cabinet.totals[metric])),total:Double(achievement.target)).tint(.yellow)
+                                        Text("\(min(achievement.target,cabinet.totals[metric]))/\(achievement.target)").font(.caption2.monospacedDigit())
+                                    }
                                 }
                                 Spacer()
                                 if earned { Image(systemName:"checkmark.circle.fill").foregroundStyle(.green) }
                             }.padding(8).background(.white.opacity(0.06),in:RoundedRectangle(cornerRadius:8))
                         }
-                        Text("Unlocks come from completed played matches, across all modes. Career milestones also appear in your career hub.").font(.caption).foregroundStyle(.secondary)
+                        Text("Match and lifetime trophies count completed played games only. Completion trophies include simulated campaigns. Existing trophies are preserved; lifetime counters start with this update.").font(.caption).foregroundStyle(.secondary)
                     }.padding()
                 }.navigationTitle("Trophy cabinet").toolbar { ToolbarItem(placement:.confirmationAction) { Button("Done") { showAchievements = false } } }
             }

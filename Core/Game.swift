@@ -35,64 +35,185 @@ public struct PlayerBox: Codable, Equatable {
         attempts += other.attempts; makes += other.makes; freeThrowsAttempted += other.freeThrowsAttempted; freeThrowsMade += other.freeThrowsMade
     }
 }
+public enum AchievementMetric: String, Codable, CaseIterable {
+    case games, wins, points, assists, rebounds, steals, dunks, threes, freeThrows, makes, conferenceTitles, nationalTitles
+    public var live: Bool { ![Self.games,.wins,.conferenceTitles,.nationalTitles].contains(self) }
+}
+public enum AchievementCategory: String, CaseIterable { case match = "In-game challenges", lifetime = "Lifetime milestones", completion = "Mode completion" }
+public struct AchievementTotals: Codable, Equatable {
+    private var counts: [String:Int] = [:]
+    public init() {}
+    public subscript(_ metric:AchievementMetric) -> Int { min(1_000_000_000,max(0,counts[metric.rawValue] ?? 0)) }
+    public mutating func add(_ other:Self) {
+        for metric in AchievementMetric.allCases { counts[metric.rawValue] = min(1_000_000_000,self[metric]+other[metric]) }
+    }
+    public static func match(finished:Bool,home:Int,away:Int,stats:PlayerBox,dunks:Int,stage:MatchStage) -> Self {
+        var value = Self()
+        let win = finished && home > away
+        let threes = max(0,stats.points-2*stats.makes-stats.freeThrowsMade)
+        value.counts = ["games":finished ? 1 : 0,"wins":win ? 1 : 0,"points":max(0,home),"assists":stats.assists,
+            "rebounds":stats.rebounds,"steals":stats.steals,"dunks":dunks,"threes":threes,"freeThrows":stats.freeThrowsMade,"makes":stats.makes,
+            "conferenceTitles":win && stage == .conferenceFinal ? 1 : 0,"nationalTitles":win && stage == .nationalFinal ? 1 : 0]
+        return value
+    }
+}
 public enum MatchAchievement: String, CaseIterable, Codable, Identifiable {
-    case firstFinish, firstWin, blowout, thriller, sharpShooter, ballMovement, glassCleaner, pickpocket, slamTime, conferenceChampion, nationalChampion
+    case firstFinish, firstWin, blowout, thriller, sharpShooter, ballMovement, glassCleaner, pickpocket, slamTime, conferenceChampion, nationalChampion, cleanWin, points30, points50, points80, lifepoints500, lifepoints2000, lifepoints5000, threes3, threes5, threes10, lifethrees50, lifethrees250, dunks2, dunks5, lifedunks10, lifedunks50, assists15, lifeassists100, lifeassists500, rebounds25, liferebounds250, liferebounds1000, steals10, lifesteals50, lifesteals250, freeThrows10, lifefreeThrows100, makes10, makes20, lifemakes250, lifemakes1000, lifegames5, lifegames10, lifegames25, lifegames50, lifegames100, lifewins5, lifewins10, lifewins25, lifewins50, lifeconferenceTitles3, lifenationalTitles3, seasonComplete, dynastyComplete, dynastyFive, careerGraduate, careerSeason, seasonNational, dynastyNational, careerNational
     public var id: String { rawValue }
-    public var title: String {
+    private var definition: (String,String,AchievementMetric?,Int,AchievementCategory) {
         switch self {
-        case .firstFinish: return "Tip-Off Complete"
-        case .firstWin: return "First of Many"
-        case .blowout: return "No Contest"
-        case .thriller: return "Heart Stopper"
-        case .sharpShooter: return "Nothing But Net"
-        case .ballMovement: return "Dimes for Days"
-        case .glassCleaner: return "Glass Cleaner"
-        case .pickpocket: return "Pickpocket"
-        case .slamTime: return "Above the Rim"
-        case .conferenceChampion: return "Conference Kings"
-        case .nationalChampion: return "Campus Kings"
+        case .firstFinish: return ("Tip-Off Complete","Complete a played game.",.games,1,.match)
+        case .firstWin: return ("First of Many","Win a played game.",.wins,1,.match)
+        case .blowout: return ("No Contest","Win by 20 or more points.",nil,0,.match)
+        case .thriller: return ("Heart Stopper","Win by 3 points or fewer.",nil,0,.match)
+        case .sharpShooter: return ("Nothing But Net","Make 5 field goals and shoot 70% or better.",nil,0,.match)
+        case .ballMovement: return ("Dimes for Days","Record 10 team assists.",.assists,10,.match)
+        case .glassCleaner: return ("Glass Cleaner","Record 15 team rebounds.",.rebounds,15,.match)
+        case .pickpocket: return ("Pickpocket","Record 5 team steals.",.steals,5,.match)
+        case .slamTime: return ("Above the Rim","Make a dunk in a completed game.",.dunks,1,.match)
+        case .conferenceChampion: return ("Conference Kings","Win a played conference final.",.conferenceTitles,1,.match)
+        case .nationalChampion: return ("Campus Kings","Win a played national final.",.nationalTitles,1,.match)
+        case .cleanWin: return ("Clean Machine","Win without a team turnover.",nil,0,.match)
+        case .points30: return ("Thirty Ball","Score 30 points in one game.",.points,30,.match)
+        case .points50: return ("Half Century","Score 50 points in one game.",.points,50,.match)
+        case .points80: return ("Scoreboard Inferno","Score 80 points in one game.",.points,80,.match)
+        case .lifepoints500: return ("Five Hundred Club","Score 500 points across completed played games.",.points,500,.lifetime)
+        case .lifepoints2000: return ("Scoring Legend","Score 2000 points across completed played games.",.points,2000,.lifetime)
+        case .lifepoints5000: return ("King of Buckets","Score 5000 points across completed played games.",.points,5000,.lifetime)
+        case .threes3: return ("Downtown Delivery","Make 3 three-pointers in one game.",.threes,3,.match)
+        case .threes5: return ("Rainmaker","Make 5 three-pointers in one game.",.threes,5,.match)
+        case .threes10: return ("Three-Point Storm","Make 10 three-pointers in one game.",.threes,10,.match)
+        case .lifethrees50: return ("Downtown Regular","Make 50 three-pointers across completed played games.",.threes,50,.lifetime)
+        case .lifethrees250: return ("Long Range Legend","Make 250 three-pointers across completed played games.",.threes,250,.lifetime)
+        case .dunks2: return ("Double Slam","Make 2 dunks in one game.",.dunks,2,.match)
+        case .dunks5: return ("Rim Wrecker","Make 5 dunks in one game.",.dunks,5,.match)
+        case .lifedunks10: return ("Flight School","Make 10 dunks across completed played games.",.dunks,10,.lifetime)
+        case .lifedunks50: return ("Air Royalty","Make 50 dunks across completed played games.",.dunks,50,.lifetime)
+        case .assists15: return ("Passing Clinic","Record 15 assists in one game.",.assists,15,.match)
+        case .lifeassists100: return ("Floor General","Record 100 assists across completed played games.",.assists,100,.lifetime)
+        case .lifeassists500: return ("Maestro","Record 500 assists across completed played games.",.assists,500,.lifetime)
+        case .rebounds25: return ("Board Meeting","Record 25 rebounds in one game.",.rebounds,25,.match)
+        case .liferebounds250: return ("Rebound Royalty","Record 250 rebounds across completed played games.",.rebounds,250,.lifetime)
+        case .liferebounds1000: return ("Board Emperor","Record 1000 rebounds across completed played games.",.rebounds,1000,.lifetime)
+        case .steals10: return ("Grand Theft Basketball","Record 10 steals in one game.",.steals,10,.match)
+        case .lifesteals50: return ("Ball Hawk","Record 50 steals across completed played games.",.steals,50,.lifetime)
+        case .lifesteals250: return ("Defensive Dynasty","Record 250 steals across completed played games.",.steals,250,.lifetime)
+        case .freeThrows10: return ("Charity Stripe","Make 10 free throws in one game.",.freeThrows,10,.match)
+        case .lifefreeThrows100: return ("Free Throw Master","Make 100 free throws across completed played games.",.freeThrows,100,.lifetime)
+        case .makes10: return ("Bucket Factory","Make 10 field goals in one game.",.makes,10,.match)
+        case .makes20: return ("Automatic","Make 20 field goals in one game.",.makes,20,.match)
+        case .lifemakes250: return ("Bucket Collector","Make 250 field goals across completed played games.",.makes,250,.lifetime)
+        case .lifemakes1000: return ("Net Destroyer","Make 1000 field goals across completed played games.",.makes,1000,.lifetime)
+        case .lifegames5: return ("Getting Warm","Complete 5 games across completed played games.",.games,5,.lifetime)
+        case .lifegames10: return ("Gym Regular","Complete 10 games across completed played games.",.games,10,.lifetime)
+        case .lifegames25: return ("Court Veteran","Complete 25 games across completed played games.",.games,25,.lifetime)
+        case .lifegames50: return ("Iron Hooper","Complete 50 games across completed played games.",.games,50,.lifetime)
+        case .lifegames100: return ("Century Club","Complete 100 games across completed played games.",.games,100,.lifetime)
+        case .lifewins5: return ("Winning Habit","Win 5 games across completed played games.",.wins,5,.lifetime)
+        case .lifewins10: return ("Ten Down","Win 10 games across completed played games.",.wins,10,.lifetime)
+        case .lifewins25: return ("Powerhouse","Win 25 games across completed played games.",.wins,25,.lifetime)
+        case .lifewins50: return ("Win Machine","Win 50 games across completed played games.",.wins,50,.lifetime)
+        case .lifeconferenceTitles3: return ("Conference Empire","Win 3 conference finals across completed played games.",.conferenceTitles,3,.lifetime)
+        case .lifenationalTitles3: return ("Three Crowns","Win 3 national finals across completed played games.",.nationalTitles,3,.lifetime)
+        case .seasonComplete: return ("Season Survivor","Complete a season-mode campaign.",nil,0,.completion)
+        case .dynastyComplete: return ("Building a Dynasty","Complete a dynasty season.",nil,0,.completion)
+        case .dynastyFive: return ("Five-Year Plan","Complete five seasons in one dynasty.",nil,0,.completion)
+        case .careerGraduate: return ("Cap and Gown","Graduate in player career mode.",nil,0,.completion)
+        case .careerSeason: return ("Fresh Start","Complete a career season.",nil,0,.completion)
+        case .seasonNational: return ("Season Supreme","Win the national title in season mode.",nil,0,.completion)
+        case .dynastyNational: return ("Dynasty Crown","Win a national title in dynasty mode.",nil,0,.completion)
+        case .careerNational: return ("College Royalty","Win a national title in career mode.",nil,0,.completion)
         }
     }
-    public var requirement: String {
-        switch self {
-        case .firstFinish: return "Complete a played game."
-        case .firstWin: return "Win a played game."
-        case .blowout: return "Win by 20 or more points."
-        case .thriller: return "Win by 3 points or fewer."
-        case .sharpShooter: return "Make at least 5 field goals and shoot 70% or better."
-        case .ballMovement: return "Record 10 team assists."
-        case .glassCleaner: return "Record 15 team rebounds."
-        case .pickpocket: return "Record 5 team steals."
-        case .slamTime: return "Make a dunk in a completed game."
-        case .conferenceChampion: return "Win a played conference final."
-        case .nationalChampion: return "Win a played national final."
-        }
-    }
+    public var title: String { definition.0 }
+    public var requirement: String { definition.1 }
+    public var metric: AchievementMetric? { definition.2 }
+    public var target: Int { definition.3 }
+    public var category: AchievementCategory { definition.4 }
     public static func earned(finished:Bool,home:Int,away:Int,stats:PlayerBox,dunks:Int,stage:MatchStage) -> Set<Self> {
         guard finished else { return [] }
-        var earned: Set<Self> = [.firstFinish]
+        let values = AchievementTotals.match(finished:true,home:home,away:away,stats:stats,dunks:dunks,stage:stage)
+        var result = Set(allCases.filter { goal in
+            guard goal.category == .match, let metric = goal.metric else { return false }
+            return values[metric] >= goal.target
+        })
         if home > away {
-            earned.insert(.firstWin)
-            if home-away >= 20 { earned.insert(.blowout) }
-            if home-away <= 3 { earned.insert(.thriller) }
-            if stage == .conferenceFinal { earned.insert(.conferenceChampion) }
-            if stage == .nationalFinal { earned.insert(.nationalChampion) }
+            if home-away >= 20 { result.insert(.blowout) }
+            if home-away <= 3 { result.insert(.thriller) }
+            if stats.turnovers == 0 { result.insert(.cleanWin) }
         }
-        if stats.makes >= 5 && stats.attempts > 0 && Double(stats.makes)/Double(stats.attempts) >= 0.70 { earned.insert(.sharpShooter) }
-        if stats.assists >= 10 { earned.insert(.ballMovement) }
-        if stats.rebounds >= 15 { earned.insert(.glassCleaner) }
-        if stats.steals >= 5 { earned.insert(.pickpocket) }
-        if dunks > 0 { earned.insert(.slamTime) }
-        return earned
+        if stats.makes >= 5 && stats.attempts > 0 && Double(stats.makes)/Double(stats.attempts) >= 0.70 { result.insert(.sharpShooter) }
+        return result
     }
+}
+public enum BadgeTier: String, CaseIterable { case bronze = "Bronze", silver = "Silver", gold = "Gold", platinum = "Platinum" }
+public enum SkillBadge: String, CaseIterable, Identifiable {
+    case scorer = "Scorer", playmaker = "Playmaker", rebounder = "Rebounder", defender = "Defender", dunker = "Dunker", sniper = "Sniper", veteran = "Veteran", winner = "Winner"
+    public var id: String { rawValue }
+    public var metric: AchievementMetric {
+        switch self {
+        case .scorer: return .points; case .playmaker: return .assists; case .rebounder: return .rebounds; case .defender: return .steals
+        case .dunker: return .dunks; case .sniper: return .threes; case .veteran: return .games; case .winner: return .wins
+        }
+    }
+    public var thresholds: [Int] {
+        switch self {
+        case .scorer: return [100,500,2000,5000]
+        case .playmaker: return [25,100,250,500]
+        case .rebounder: return [50,250,500,1000]
+        case .defender: return [10,50,100,250]
+        case .dunker: return [5,10,25,50]
+        case .sniper: return [10,50,100,250]
+        case .veteran: return [5,10,50,100]
+        case .winner: return [5,10,25,50]
+        }
+    }
+    public func tier(in totals:AchievementTotals) -> BadgeTier? {
+        zip(BadgeTier.allCases,thresholds).filter { totals[metric] >= $0.1 }.last?.0
+    }
+    public func nextTarget(in totals:AchievementTotals) -> Int? { thresholds.first { totals[metric] < $0 } }
 }
 public struct AchievementCabinet: Codable, Equatable {
     public private(set) var unlocked: Set<MatchAchievement> = []
+    // Optional so the original 11-trophy saves decode without migration.
+    private var savedTotals: AchievementTotals? = nil
+    private var lastMatchID: UUID? = nil
+    public var totals: AchievementTotals { savedTotals ?? AchievementTotals() }
     public init() {}
     @discardableResult public mutating func unlock(_ earned:Set<MatchAchievement>) -> Set<MatchAchievement> {
         let new = earned.subtracting(unlocked)
         unlocked.formUnion(earned)
         return new
+    }
+    @discardableResult public mutating func recordMatch(id:UUID,finished:Bool,home:Int,away:Int,stats:PlayerBox,dunks:Int,stage:MatchStage) -> Set<MatchAchievement> {
+        guard finished, lastMatchID != id else { return [] }
+        var sum = totals
+        sum.add(.match(finished:true,home:home,away:away,stats:stats,dunks:dunks,stage:stage))
+        savedTotals = sum; lastMatchID = id
+        var earned = MatchAchievement.earned(finished:true,home:home,away:away,stats:stats,dunks:dunks,stage:stage)
+        earned.formUnion(MatchAchievement.allCases.filter { goal in
+            guard goal.category == .lifetime, let metric = goal.metric else { return false }
+            return sum[metric] >= goal.target
+        })
+        return unlock(earned)
+    }
+    public func progressNotices(previous:AchievementTotals,current:AchievementTotals) -> [String] {
+        var notices:[String] = []
+        for goal in MatchAchievement.allCases where !unlocked.contains(goal) {
+            guard let metric = goal.metric, metric.live else { continue }
+            let saved = goal.category == .lifetime ? totals[metric] : 0
+            let old = saved+previous[metric], now = saved+current[metric]
+            if old < goal.target && now >= goal.target { notices.append(goal.title + " • target reached! Finish game to unlock") }
+            else if goal.target >= 2 && old < (goal.target+1)/2 && now >= (goal.target+1)/2 && now < goal.target {
+                notices.append(goal.title + " • \(now)/\(goal.target)")
+            }
+        }
+        for badge in SkillBadge.allCases where badge.metric.live {
+            var old = totals; old.add(previous)
+            var new = totals; new.add(current)
+            if let tier = badge.tier(in:new), tier != badge.tier(in:old) { notices.append(badge.rawValue + " • " + tier.rawValue + " badge pending") }
+        }
+        return notices
     }
 }
 public enum OffensivePlaybook: String, CaseIterable, Codable {

@@ -35,7 +35,13 @@ struct SeasonMenu: View {
         .alert("Start a new season?",isPresented:$reset) { Button("Cancel",role:.cancel) {}; Button("Delete season",role:.destructive) { season = nil; saved = Data(); unreadableSave = false } } message: { Text("This replaces your current season save.") }
         .alert("Season save error",isPresented:$saveError) { Button("OK",role:.cancel) {} } message: { Text("Season data could not be read or written. Existing save data has not been intentionally overwritten.") }
     }
-    private func commit(_ s:Season) { guard let data = try? JSONEncoder().encode(s) else { saveError = true; return }; saved = data; season = s }
+    private func commit(_ s:Season) { guard let data = try? JSONEncoder().encode(s) else { saveError = true; return }; saved = data; season = s
+        if s.phase == .complete {
+            var trophies:Set<MatchAchievement> = [.seasonComplete]
+            if s.champion == s.user { trophies.insert(.seasonNational) }
+            CompletionTrophies.award(trophies)
+        }
+    }
     private func name(_ id:String,_ s:Season) -> String { s.league.school(id)?.name ?? id }
     private var setup: some View {
         ScrollView { VStack(alignment:.leading,spacing:12) {

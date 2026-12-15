@@ -2,6 +2,19 @@ import UIKit
 import SwiftUI
 import SpriteKit
 
+enum CompletionTrophies {
+    static func award(_ trophies:Set<MatchAchievement>) {
+        guard !trophies.isEmpty else { return }
+        let key = "achievements.cabinet.v1"
+        var cabinet = AchievementCabinet()
+        if let data = UserDefaults.standard.data(forKey:key), !data.isEmpty {
+            guard let decoded = try? JSONDecoder().decode(AchievementCabinet.self,from:data) else { return }
+            cabinet = decoded
+        }
+        guard !cabinet.unlock(trophies).isEmpty, let data = try? JSONEncoder().encode(cabinet) else { return }
+        UserDefaults.standard.set(data,forKey:key)
+    }
+}
 @main struct CampusKingsApp: App {
     var body: some Scene { WindowGroup { LeagueMenu() } }
 }
@@ -44,11 +57,32 @@ struct GameView: View {
     @State private var sprinting = false
     @AppStorage("achievements.cabinet.v1") private var cabinetData = Data()
     @State private var newAchievements: [MatchAchievement] = []
+    @State private var newBadgeNames: [String] = []
+    @State private var matchID = UUID()
+    @State private var previousProgress = AchievementTotals()
+    @State private var progressNotice: String?
+    @State private var noticeID = UUID()
+    private func checkAchievementProgress() {
+        guard !model.hud.paused, !model.hud.finished else { return }
+        let current = model.court.achievementTotals(stage:stage)
+        let cabinet = (try? JSONDecoder().decode(AchievementCabinet.self,from:cabinetData)) ?? AchievementCabinet()
+        let messages = cabinet.progressNotices(previous:previousProgress,current:current)
+        previousProgress = current
+        if let message = messages.first {
+            progressNotice = message + (messages.count > 1 ? " (+\(messages.count-1) more)" : "")
+            noticeID = UUID()
+        }
+    }
     private func recordAchievements() {
         var cabinet: AchievementCabinet
         if cabinetData.isEmpty { cabinet = AchievementCabinet() }
         else { guard let existing = try? JSONDecoder().decode(AchievementCabinet.self,from:cabinetData) else { return }; cabinet = existing }
-        let new = cabinet.unlock(model.court.earnedAchievements(stage:stage))
+        let before = cabinet.totals
+        let new = cabinet.recordMatch(id:matchID,finished:model.hud.finished,home:model.hud.home,away:model.hud.away,stats:model.court.teamTotals(for:.home),dunks:model.court.homeDunks,stage:stage)
+        newBadgeNames = SkillBadge.allCases.compactMap { badge in
+            guard let tier = badge.tier(in:cabinet.totals), tier != badge.tier(in:before) else { return nil }
+            return badge.rawValue + " • " + tier.rawValue
+        }
         guard let data = try? JSONEncoder().encode(cabinet) else { return }
         cabinetData = data
         newAchievements = MatchAchievement.allCases.filter { new.contains($0) }
@@ -91,6 +125,13 @@ struct GameView: View {
                             SpriteView(scene:model.court,options:[.ignoresSiblingOrder]).frame(maxWidth:.infinity,maxHeight:.infinity)
                         }
                     }
+                    if let notice = progressNotice, !model.hud.paused && !model.hud.finished {
+                        VStack {
+                            Label(notice,systemImage:"medal.fill").font(.caption.bold()).foregroundStyle(.yellow)
+                                .padding(8).background(.black.opacity(0.86),in:RoundedRectangle(cornerRadius:8))
+                            Spacer(minLength:0)
+                        }.padding(6).allowsHitTesting(false)
+                    }
                     if model.hud.paused || model.hud.finished {
                         ScrollView {
                         VStack(spacing:12) {
@@ -101,6 +142,9 @@ struct GameView: View {
                             }
                             if model.hud.finished {
                                 finalRecognition
+                                ForEach(newBadgeNames,id:\.self) { name in
+                                    Label("Badge earned: " + name,systemImage:"medal.fill").font(.caption.bold()).foregroundStyle(.orange)
+                                }
                                 ForEach(newAchievements) { achievement in
                                     Label("Achievement unlocked: " + achievement.title,systemImage:"trophy.fill")
                                         .font(.caption.bold()).foregroundStyle(.yellow)
@@ -114,7 +158,7 @@ struct GameView: View {
                                 if lockedPlayer == nil && !model.hud.finished { Button("Playbook") { showingPlaybook = true }.buttonStyle(.bordered) }
                             }
                             if !model.hud.finished { Button(model.hud.broadcastBreak == "STARTING LINEUPS" ? "Tip off" : model.hud.broadcastBreak == "HALFTIME" ? "Start second half" : model.hud.timeoutActive ? "End timeout" : "Resume") { model.court.togglePause() }.buttonStyle(.borderedProminent) }
-                            if onFinish == nil && onBoxFinish == nil && onCareerFinish == nil { Button("Rematch") { newAchievements = []; model.reset(); stick = .zero; shooting = false; sprinting = false }.buttonStyle(.bordered) }
+                            if onFinish == nil && onBoxFinish == nil && onCareerFinish == nil { Button("Rematch") { newAchievements = []; newBadgeNames = []; matchID = UUID(); previousProgress = AchievementTotals(); progressNotice = nil; model.reset(); stick = .zero; shooting = false; sprinting = false }.buttonStyle(.bordered) }
                             Button(onFinish == nil && onBoxFinish == nil && onCareerFinish == nil ? "Return to teams" : (model.hud.finished ? "Return to hub" : "Abandon match"), action:onExit).buttonStyle(.bordered)
                         }.padding(compact ? 8 : 16).frame(maxWidth:480)
                         }.frame(maxWidth:500).background(.black.opacity(0.92),in:RoundedRectangle(cornerRadius:12)).padding(4)
@@ -161,6 +205,12 @@ struct GameView: View {
         }
         .sheet(isPresented:$showingPlaybook) { MatchPlaybookView(court:model.court) }
         .onDisappear { model.court.stopAudio() }
+        .onChange(of:model.hud.seconds) { _,_ in checkAchievementProgress() }
+        .task(id:noticeID) {
+            guard progressNotice != nil else { return }
+            do { try await Task.sleep(nanoseconds:3_000_000_000) } catch { return }
+            progressNotice = nil
+        }
         .onChange(of:model.hud.paused) { _, paused in if paused { stick = .zero; shooting = false; sprinting = false } }
         .onChange(of:model.hud.finished) { _, finished in if finished { recordAchievements(); onFinish?(model.hud.home,model.hud.away); onBoxFinish?(model.hud.home,model.hud.away,RecordedGameBox(home:model.court.boxScore(for:.home),away:model.court.boxScore(for:.away))); onCareerFinish?(model.hud.home,model.hud.away,model.court.careerStats) } }
         .onReceive(NotificationCenter.default.publisher(for:UIApplication.willResignActiveNotification)) { _ in model.court.pauseIfActive(); stick = .zero; shooting = false; sprinting = false }
