@@ -6,7 +6,7 @@
 - The **Unsigned iPhone and iPad device build (Release)** step must succeed for the same revision.
 - A simulator build should also compile. The CI launch smoke test boots an available iPhone simulator, installs and launches the app, checks that its process survives startup for 10 seconds, and captures an actual startup screenshot in the diagnostic artifact. This is a launch check, not a gameplay or physical-device test. Syntax parsing on Linux is not a substitute for either native build.
 - Review Xcode logs for blocking errors. Download the diagnostic artifact from the matching GitHub Actions run if a step fails.
-- A queued or canceled macOS job is not evidence of a passing or failing compilation.
+- A queued or canceled macOS job is not evidence of a passing or failing compilation. After repeated cancellations before runner allocation on macos-15, the default CI image is macos-26. Manual workflow dispatch offers either standard macOS image. This is an alternate build environment, not a guarantee that GitHub can allocate a runner.
 
 No signing certificates, Apple account credentials or paid membership are required to run these unsigned build checks. An unsigned device build cannot be installed on an iPhone.
 

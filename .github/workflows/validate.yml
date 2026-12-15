@@ -3,6 +3,14 @@ on:
   push:
   pull_request:
   workflow_dispatch:
+    inputs:
+      macos_runner:
+        description: macOS image for native validation
+        type: choice
+        options:
+          - macos-26
+          - macos-15
+        default: macos-26
 
 permissions:
   contents: read
@@ -18,11 +26,13 @@ jobs:
           persist-credentials: false
       - name: Parse all Swift sources (syntax only)
         shell: bash
-        run: swiftc -frontend -parse App/*.swift Core/*.swift
+        run: |
+          swiftc -frontend -parse App/*.swift Core/*.swift
+          bash -n scripts/simulator-smoke.sh
       - name: Swift core tests on Linux
         run: swift test --jobs 4
   core-and-ios:
-    runs-on: macos-15
+    runs-on: ${{ inputs.macos_runner || 'macos-26' }}
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
@@ -38,6 +48,8 @@ jobs:
           test -d App
           test -f CampusKings.xcodeproj/project.pbxproj
           plutil -lint App/PrivacyInfo.xcprivacy
+          sw_vers
+          uname -m
           swift --version
           xcodebuild -version
           xcodebuild -list -project CampusKings.xcodeproj
