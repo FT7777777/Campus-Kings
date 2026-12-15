@@ -16,6 +16,11 @@ final class CourtScene: SKScene {
     private var motionPhase: CGFloat = 0
     private var crowdSections: [SKSpriteNode] = []
     private var benchLabels: [Team:[SKLabelNode]] = [:]
+    private var displayedSubstitutionCount = -1
+    private var displayedSelection = -1
+    private var jerseyLabels: [SKLabelNode] = []
+    private var leftShoes: [SKShapeNode] = [], rightShoes: [SKShapeNode] = []
+    private var leftArms: [SKShapeNode] = [], rightArms: [SKShapeNode] = []
     private let arenaMessage = SKLabelNode(fontNamed:"AvenirNext-Heavy")
     private var previousHomeScore = 0, previousAwayScore = 0
     private let ballShadow = SKShapeNode(ellipseOf:CGSize(width:16,height:9))
@@ -70,17 +75,19 @@ final class CourtScene: SKScene {
                 arm.fillColor = skin; arm.strokeColor = .black.withAlphaComponent(0.5); arm.lineWidth = 0.8
                 arm.name = side == -1 ? "leftArm" : "rightArm"
                 arm.position = CGPoint(x:CGFloat(side)*16,y:2); arm.zRotation = CGFloat(side)*0.32; arm.zPosition = -0.2; node.addChild(arm)
+                if side == -1 { leftArms.append(arm) } else { rightArms.append(arm) }
                 let leg = SKShapeNode(rectOf:CGSize(width:6,height:12),cornerRadius:2)
                 leg.fillColor = skin; leg.strokeColor = .clear
                 leg.position = CGPoint(x:CGFloat(side)*6,y:-18); leg.zPosition = -1; node.addChild(leg)
                 let shoe = SKShapeNode(rectOf:CGSize(width:8,height:7),cornerRadius:2)
                 shoe.fillColor = ink; shoe.strokeColor = .darkGray; shoe.lineWidth = 0.8
                 shoe.name = side == -1 ? "leftShoe" : "rightShoe"; shoe.position = CGPoint(x:CGFloat(side)*6,y:-23); shoe.zPosition = -0.5; node.addChild(shoe)
+                if side == -1 { leftShoes.append(shoe) } else { rightShoes.append(shoe) }
                 let stripe = SKShapeNode(rectOf:CGSize(width:3,height:17),cornerRadius:1)
                 stripe.fillColor = teamColor(trim); stripe.strokeColor = .clear; stripe.position.x = CGFloat(side)*10; node.addChild(stripe)
             }
             let number = SKLabelNode(fontNamed:"AvenirNext-Bold"); number.name = "jerseyNumber"; number.text = "\(p.number)"; number.fontSize = 13; number.verticalAlignmentMode = .center; number.fontColor = ink; number.zPosition = 1; node.addChild(number)
-            addChild(node); playerNodes.append(node)
+            addChild(node); playerNodes.append(node); jerseyLabels.append(number)
         }
         selection.strokeColor = .yellow; selection.lineWidth = 2.5; selection.fillColor = .yellow.withAlphaComponent(0.10); selection.zPosition = 4; addChild(selection)
         let innerRing = SKShapeNode(circleOfRadius:20); innerRing.strokeColor = .white.withAlphaComponent(0.55); innerRing.lineWidth = 1; innerRing.fillColor = .clear; selection.addChild(innerRing)
@@ -170,13 +177,23 @@ final class CourtScene: SKScene {
         arenaMessage.position = CGPoint(x:470,y:509); arenaMessage.verticalAlignmentMode = .center
         arenaMessage.zPosition = 2; arenaMessage.text = "CAMPUS KINGS"; addChild(arenaMessage)
     }
-    private func updateArena() {
+    /// Roster labels change only when a substitution occurs or a match resets.
+    /// Avoid allocating and sorting full box scores on every animation frame.
+    private func refreshRosterLabels() {
+        guard displayedSubstitutionCount != game.substitutionCount else { return }
+        displayedSubstitutionCount = game.substitutionCount
+        displayedSelection = -1
+        for p in game.players where jerseyLabels.indices.contains(p.id) {
+            jerseyLabels[p.id].text = String(p.number)
+        }
         for team in Team.allCases {
             let bench = game.boxScore(for:team).filter { !$0.active }.sorted { $0.number < $1.number }
             for (i,label) in (benchLabels[team] ?? []).enumerated() {
                 label.text = i < bench.count ? String(bench[i].number) : ""
             }
         }
+    }
+    private func updateArena() {
         let homeScored = game.homeScore > previousHomeScore
         let awayScored = game.awayScore > previousAwayScore
         previousHomeScore = game.homeScore; previousAwayScore = game.awayScore
@@ -302,8 +319,8 @@ final class CourtScene: SKScene {
     override func update(_ currentTime:TimeInterval) {
         defer { lastTime = currentTime }
         guard lastTime > 0, !pausedMatch, !game.finished else { return }
-        var remaining = min(0.15,currentTime-lastTime)
-        while remaining > 0 {
+        var remaining = max(0,min(0.15,currentTime-lastTime))
+        while remaining > 0 && !game.finished {
             let dt = min(remaining,0.025)
             let oldHalf = game.half
             game.step(dt); remaining -= dt
@@ -319,19 +336,22 @@ final class CourtScene: SKScene {
         render()
     }
     private func render() {
+        refreshRosterLabels()
         for p in game.players where p.id < playerNodes.count {
             let node = playerNodes[p.id]; node.position = CGPoint(x:p.position.x,y:p.position.y)
-            (node.childNode(withName:"jerseyNumber") as? SKLabelNode)?.text = "\(p.number)"
             let moving = previousPositions.indices.contains(p.id) && p.position.distance(previousPositions[p.id]) > 0.4
             let stride = moving && !reducedMotion ? sin(motionPhase+CGFloat(p.id))*3 : 0
-            node.childNode(withName:"leftShoe")?.position.y = -23+stride
-            node.childNode(withName:"rightShoe")?.position.y = -23-stride
-            node.childNode(withName:"leftArm")?.zRotation = -0.32+stride*0.07
-            node.childNode(withName:"rightArm")?.zRotation = 0.32-stride*0.07
+            leftShoes[p.id].position.y = -23+stride
+            rightShoes[p.id].position.y = -23-stride
+            leftArms[p.id].zRotation = -0.32+stride*0.07
+            rightArms[p.id].zRotation = 0.32-stride*0.07
             if previousPositions.indices.contains(p.id) { previousPositions[p.id] = p.position }
         }
         let p = game.players[game.selected]; selection.position = CGPoint(x:p.position.x,y:p.position.y)
-        selectedName.text = p.name.isEmpty ? "#\(p.number)" : "#\(p.number) \(p.name.split(separator:" ").last.map(String.init) ?? p.name)"
+        if displayedSelection != game.selected {
+            displayedSelection = game.selected
+            selectedName.text = p.name.isEmpty ? "#\(p.number)" : "#\(p.number) \(p.name.split(separator:" ").last.map(String.init) ?? p.name)"
+        }
         selectedName.position = CGPoint(x:min(875,max(65,p.position.x)),y:min(483,max(17,p.position.y+32)))
         selectedName.isHidden = pausedMatch || game.finished
         ballShadow.position = CGPoint(x:game.ball.x,y:game.ball.y)
@@ -390,7 +410,7 @@ final class CourtScene: SKScene {
     func cancelSubstitution(slot:Int) { game.cancelSubstitution(slot:slot) }
     func stopAudio() { audio.stop() }
     func pauseIfActive() { if !pausedMatch && !game.finished {togglePause()} }
-    func resetMatch() { game = Game(seed:UInt64.random(in:1...UInt64.max),halfLength:halfLength,home:home,away:away,homeLineup:homeLineup,awayLineup:awayLineup,lockedPlayer:lockedPlayer,difficulty:difficulty); pausedMatch = true; broadcastBreak = "STARTING LINEUPS"; lastTime = 0; previousHomeScore = 0; previousAwayScore = 0; arenaMessage.removeAction(forKey:"message"); arenaMessage.text = "CAMPUS KINGS"; for section in crowdSections { section.removeAllActions(); section.setScale(1) }; lastPresentation = MatchPresentation(game); previousPositions = game.players.map { $0.position }; audio.stop(); render() }
+    func resetMatch() { game = Game(seed:UInt64.random(in:1...UInt64.max),halfLength:halfLength,home:home,away:away,homeLineup:homeLineup,awayLineup:awayLineup,lockedPlayer:lockedPlayer,difficulty:difficulty); pausedMatch = true; broadcastBreak = "STARTING LINEUPS"; lastTime = 0; previousHomeScore = 0; previousAwayScore = 0; displayedSubstitutionCount = -1; displayedSelection = -1; arenaMessage.removeAction(forKey:"message"); arenaMessage.text = "CAMPUS KINGS"; for section in crowdSections { section.removeAllActions(); section.setScale(1) }; lastPresentation = MatchPresentation(game); previousPositions = game.players.map { $0.position }; audio.stop(); render() }
 }
 
 /// All sounds are bundled, original procedural samples. Ambient session respects silent mode.
