@@ -674,4 +674,26 @@ final class DynastyTests: XCTestCase {
         XCTAssertEqual(rows,d.prospectRankings())
         XCTAssertTrue(d.recruitingWire().isEmpty)
     }
+
+    func testAIRecruitingCommitmentsAreReservedAndPersistent() throws {
+        var d = Dynasty(league:league,user:"NBR",seed:17)
+        let protected = d.recruits[0].id
+        XCTAssertTrue(d.scout(protected))
+        for _ in 0..<18 { d.advanceRound() }
+        let commitments = try XCTUnwrap(d.aiCommitments)
+        XCTAssertFalse(commitments.isEmpty)
+        XCTAssertNil(commitments[protected])
+        let recruitID = try XCTUnwrap(commitments.keys.sorted().first)
+        XCTAssertFalse(d.offer(recruitID))
+        XCTAssertFalse(d.contact(recruitID))
+        XCTAssertTrue(d.recruitingWire().contains { $0.id == "ai-commit-"+recruitID })
+        XCTAssertEqual(try Dynasty.loadSave(JSONEncoder().encode(d)).aiCommitments,commitments)
+        d.finishSeason()
+        let final = try XCTUnwrap(d.aiCommitments)
+        XCTAssertTrue(d.advanceYear())
+        XCTAssertNil(d.aiCommitments)
+        for (id,commitment) in final {
+            XCTAssertTrue(d.season.league.school(commitment.schoolID)?.roster.contains { $0.id == id } == true)
+        }
+    }
 }

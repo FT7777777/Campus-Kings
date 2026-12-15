@@ -37,6 +37,9 @@ public struct Recruit: Identifiable, Codable, Equatable {
             assists:Double(assists)/10,steals:Double(steals)/10)
     }
 }
+public struct AIRecruitCommitment: Codable, Equatable {
+    public let schoolID:String, round:Int
+}
 public struct RecruitingEffort: Codable, Equatable {
     public var scouted = false, offered = false, contact = 0
     public var visitRound: Int? = nil
@@ -142,6 +145,7 @@ public struct Dynasty: Codable, Equatable {
     public private(set) var market: RosterMarket? = nil
     public private(set) var pipelines: [String:Int]? = nil
     public private(set) var lastSigningClasses: [SigningClass]? = nil
+    public private(set) var aiCommitments: [String:AIRecruitCommitment]? = nil
     public private(set) var coachingContract: CoachContract? = nil
     public private(set) var coachingReputation: Int? = nil
     public private(set) var coachingStanding: CoachStanding? = nil
@@ -325,6 +329,7 @@ public struct Dynasty: Codable, Equatable {
         let scheduleSeed = season.seed
         season = Season(league:universe,user:schoolID,seed:scheduleSeed,injuriesEnabled:season.injuriesAreEnabled)
         recruits = Self.makeClass(league:universe,year:year,seed:seed,user:schoolID)
+        aiCommitments = nil
         coachingContract = offer.contract
         coachingStanding = .secure
         if coachingMoves == nil { coachingMoves = [] }
@@ -481,6 +486,35 @@ public struct Dynasty: Codable, Equatable {
             projected.append(recruit.player)
         }
     }
+    /// Reserve real future roster slots before announcing rival commitments.
+    /// Existing user recruiting investments are protected from surprise lockouts.
+    private mutating func resolveAICommitments(round:Int) {
+        guard (8...26).contains(round) else { return }
+        var commitments = aiCommitments ?? [:]
+        let schools = season.league.schools.filter { $0.id != season.user }
+        let byID = Dictionary(uniqueKeysWithValues:schools.map { ($0.id,$0) })
+        let recruitByID = Dictionary(uniqueKeysWithValues:recruits.map { ($0.id,$0) })
+        var projected = Dictionary(uniqueKeysWithValues:schools.map { ($0.id,$0.roster.filter { $0.year != .senior }) })
+        for (id,c) in commitments {
+            if let recruit = recruitByID[id] { projected[c.schoolID,default:[]].append(recruit.player) }
+        }
+        var weekly = Set<String>()
+        for recruit in recruits where recruit.stars >= 4 && board[recruit.id] == nil && nilPledge(recruit.id) == 0 && commitments[recruit.id] == nil {
+            guard recruit.stableHash % 19 == UInt64(round-8) else { continue }
+            let candidates = competitors(for:recruit)
+            for candidate in candidates {
+                guard let team = byID[candidate.id], !weekly.contains(team.id), let roster = projected[team.id] else { continue }
+                let missing = Position.allCases.filter { pos in pos != recruit.player.position && !roster.contains { $0.position == pos } }.count
+                guard roster.count+1+missing <= 12 else { continue }
+                commitments[recruit.id] = AIRecruitCommitment(schoolID:team.id,round:round)
+                projected[team.id,default:[]].append(recruit.player)
+                weekly.insert(team.id)
+                break
+            }
+        }
+        if !commitments.isEmpty { aiCommitments = commitments }
+    }
+    public func aiCommitment(_ id:String) -> AIRecruitCommitment? { aiCommitments?[id] }
     public static let campusVisitCost = 30
     public static let campusVisitCapacity = 3
     public func nextVisitRound(for id:String) -> Int? {
@@ -526,7 +560,7 @@ public struct Dynasty: Codable, Equatable {
     public func nilPledge(_ id:String) -> Int { market?.pledges[id] ?? 0 }
     @discardableResult public mutating func setNIL(_ id:String, amount:Int) -> Bool {
         guard !needsCoachingJob else { return false }
-        guard (0...60).contains(amount), amount % 10 == 0, amount <= nilRemaining + nilPledge(id),
+        guard aiCommitment(id) == nil, (0...60).contains(amount), amount % 10 == 0, amount <= nilRemaining + nilPledge(id),
               school.roster.contains(where:{$0.id == id && $0.year != .senior}) || recruits.contains(where:{$0.id == id}) || market?.candidates.contains(where:{$0.id == id}) == true else { return false }
         if market == nil { market = RosterMarket() }
         if amount == 0 { market?.pledges.removeValue(forKey:id) } else { market?.pledges[id] = amount }
@@ -582,17 +616,17 @@ public struct Dynasty: Codable, Equatable {
     public mutating func withdrawTransfer(_ id:String) { guard !needsCoachingJob else { return }; market?.offers.remove(id) }
     @discardableResult public mutating func scout(_ id: String) -> Bool {
         guard !needsCoachingJob else { return false }
-        guard points >= 10, !effort(id).scouted, recruits.contains(where: {$0.id == id}) else { return false }
+        guard aiCommitment(id) == nil, points >= 10, !effort(id).scouted, recruits.contains(where: {$0.id == id}) else { return false }
         points -= 10; board[id,default:RecruitingEffort()].scouted = true; return true
     }
     @discardableResult public mutating func contact(_ id: String) -> Bool {
         guard !needsCoachingJob else { return false }
-        guard points >= 20, recruits.contains(where: {$0.id == id}), effort(id).committedRound == nil, effort(id).contact < 200 else { return false }
+        guard aiCommitment(id) == nil, points >= 20, recruits.contains(where: {$0.id == id}), effort(id).committedRound == nil, effort(id).contact < 200 else { return false }
         points -= 20; board[id,default:RecruitingEffort()].contact += 20; return true
     }
     @discardableResult public mutating func offer(_ id: String) -> Bool {
         guard !needsCoachingJob else { return false }
-        guard availableOffers > 0, !effort(id).offered, recruits.contains(where: {$0.id == id}) else { return false }
+        guard aiCommitment(id) == nil, availableOffers > 0, !effort(id).offered, recruits.contains(where: {$0.id == id}) else { return false }
         board[id,default:RecruitingEffort()].offered = true; return true
     }
     public mutating func withdraw(_ id: String) {
@@ -610,6 +644,7 @@ public struct Dynasty: Codable, Equatable {
         season.simulateRound(depthCharts:depthCharts)
         resolveVisits(round:completedRound)
         resolveEarlyCommitments(round:completedRound)
+        resolveAICommitments(round:completedRound)
         points = 100
     }
     public mutating func finishSeason(depthCharts: [String:[String:String]] = [:]) { guard !needsCoachingJob else { return }; while season.phase != .complete { advanceRound(depthCharts:depthCharts) } }
@@ -646,6 +681,13 @@ public struct Dynasty: Codable, Equatable {
                 add(recruit.player,user); signed.append(recruit.player.name); claimed.insert(recruit.id)
             } else { missed.append(recruit.player.name) }
         }
+        // Reserved rival recruits sign before the transfer market or open recruiting.
+        for recruit in recruits {
+            guard let commitment = aiCommitment(recruit.id),
+                  let roster = rosters[commitment.schoolID],
+                  canAdd(recruit.player,roster,limit:12) else { continue }
+            add(recruit.player,commitment.schoolID); claimed.insert(recruit.id)
+        }
         var report = OffseasonReport(); report.nilSpent = nilSpent
         if let m = market, m.opened {
             for p in old.roster where p.year != .senior {
@@ -663,7 +705,7 @@ public struct Dynasty: Codable, Equatable {
                 } else { report.missed.append(candidate.player.name) }
             }
         }
-        for r in recruits where effort(r.id).offered && effort(r.id).committedRound == nil {
+        for r in recruits where aiCommitment(r.id) == nil && effort(r.id).offered && effort(r.id).committedRound == nil {
             if interest(r) >= signingTarget(r) && canAdd(r.player,rosters[user]!,limit:13) {
                 add(r.player,user); signed.append(r.player.name); claimed.insert(r.id)
             } else { missed.append(r.player.name) }
@@ -741,7 +783,7 @@ public struct Dynasty: Codable, Equatable {
             assistants = staff
         }
         history.append(DynastyYear(year:year,wins:r.wins,losses:r.losses,champion:champion,conferenceChampion:conferenceChamps.contains(user),prestige:newLeague.school(user)!.prestige,graduates:old.roster.filter{$0.year == .senior}.map(\.name),signed:signed,missed:missed,walkOns:walkOns,marketReport:market == nil ? nil : report,recruitingRank:lastRecruitingRank,coachReview:review,redshirtedPlayers:redshirted.isEmpty ? nil : old.roster.filter { redshirted.contains($0.id) }.map(\.name),medicalRedshirtedPlayers:season.medicalRedshirts.isEmpty ? nil : old.roster.filter { season.medicalRedshirts.contains($0.id) }.map(\.name),honors:honors,recordedStats:recordedStats.isEmpty ? nil : recordedStats,conferenceTitleSchools:conferenceChamps.sorted(),schoolArchives:season.schoolSeasonArchives()))
-        year += 1; season = Season(league:newLeague,user:user,seed:seed &+ UInt64(year),injuriesEnabled:season.injuriesAreEnabled); season.configureMedicalStaff(tier:medicalTier); recruits = Self.makeClass(league:newLeague,year:year,seed:seed,user:user); board = [:]; points = 100; market = nil; return true
+        year += 1; season = Season(league:newLeague,user:user,seed:seed &+ UInt64(year),injuriesEnabled:season.injuriesAreEnabled); season.configureMedicalStaff(tier:medicalTier); recruits = Self.makeClass(league:newLeague,year:year,seed:seed,user:user); board = [:]; aiCommitments = nil; points = 100; market = nil; return true
     }
     private static func copy(_ p:Prospect,year:ClassYear,number:Int,growth:Int) -> Prospect {
         Prospect(id:p.id,name:p.name,number:number,position:p.position,year:year,height:p.height,shooting:min(99,p.shooting+growth),speed:min(99,p.speed+growth),defense:min(99,p.defense+growth),potential:p.potential)
@@ -807,6 +849,12 @@ extension Dynasty {
               value.season.allRedshirts.isDisjoint(with:value.usedRedshirts ?? []), (2026...1_000_000).contains(value.year), (0...100).contains(value.points),
               value.recruits.count == value.recruitingClassSize, Set(value.recruits.map(\.id)).count == value.recruitingClassSize,
               value.recruits.allSatisfy({ (1...5).contains($0.stars) && (0...100).contains($0.difficulty) && schoolIDs.contains($0.rival) && regions.contains($0.region) }),
+              (value.aiCommitments ?? [:]).allSatisfy({ id, commitment in
+                  value.recruits.contains { $0.id == id && $0.stars >= 4 } &&
+                  schoolIDs.contains(commitment.schoolID) && commitment.schoolID != value.season.user &&
+                  (8...26).contains(commitment.round) && commitment.round < value.season.round &&
+                  value.board[id] == nil && value.nilPledge(id) == 0
+              }),
               value.board.values.allSatisfy({ effort in
                   (0...200).contains(effort.contact)
                     && (effort.visitRound.map { (1...26).contains($0) } ?? true)
@@ -918,7 +966,12 @@ extension Dynasty {
         let rankings = prospectRankings()
         for entry in rankings {
             let r = entry.recruit
-            if let week = board[r.id]?.committedRound {
+            if let commitment = aiCommitment(r.id) {
+                let destination = season.league.school(commitment.schoolID)?.name ?? commitment.schoolID
+                stories.append(LeagueNewsStory(id:"ai-commit-"+r.id,round:commitment.round,category:"Recruiting battle",
+                    headline:"\(destination) lands \(r.player.name)",
+                    detail:"National No. \(entry.nationalRank) • \(r.stars)-star \(r.player.position.rawValue)"))
+            } else if let week = board[r.id]?.committedRound {
                 stories.append(LeagueNewsStory(id:"commit-"+r.id,round:week,category:"Commitment",
                     headline:"\(school.name) lands \(r.player.name)",
                     detail:"National No. \(entry.nationalRank) • \(r.stars)-star \(r.player.position.rawValue) • \(r.region)"))

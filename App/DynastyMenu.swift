@@ -285,7 +285,7 @@ struct DynastyMenu: View {
                 TextField("Search recruits or regions",text:$recruitQuery).textFieldStyle(.roundedBorder).font(.caption)
                 Picker("Minimum stars",selection:$minimumStars) { ForEach(1...5,id:\.self) { Text("\($0)+★").tag($0) } }.pickerStyle(.menu)
             }
-            Text("\(d.recruits.count) national recruits • \(d.earlyCommitmentCount) early commitments").font(.caption2).foregroundStyle(.secondary)
+            Text("\(d.recruits.count) national recruits • \(d.earlyCommitmentCount) own • \(d.aiCommitments?.count ?? 0) rival commitments").font(.caption2).foregroundStyle(.secondary)
             if let pipelines = d.pipelines, !pipelines.isEmpty {
                 Text("Pipelines: " + pipelines.keys.sorted().map { "\($0) L\(pipelines[$0] ?? 0)" }.joined(separator:" • "))
                     .font(.caption2).foregroundStyle(.orange).lineLimit(2)
@@ -312,6 +312,9 @@ struct DynastyMenu: View {
                         .font(.caption2).foregroundStyle(d.interest(r) >= competitor.interest ? Color.green : Color.orange)
                 }
             }
+            if let commitment = d.aiCommitment(r.id) {
+                Label("Committed to \(d.season.league.school(commitment.schoolID)?.name ?? commitment.schoolID) • Week \(commitment.round)",systemImage:"lock.fill").font(.caption.bold()).foregroundStyle(.orange)
+            }
             if let week = e.committedRound {
                 Label("Committed to \(d.school.name) • Week \(week)",systemImage:"checkmark.seal.fill")
                     .font(.caption.bold()).foregroundStyle(.green)
@@ -337,12 +340,12 @@ struct DynastyMenu: View {
                 Button("Schedule campus visit (30 pts)") { change { _ = $0.scheduleVisit(r.id) } }
                     .font(.caption2).buttonStyle(.bordered).disabled(d.nextVisitRound(for:r.id) == nil)
             }
-            nilControls(r.id,d)
+            nilControls(r.id,d).disabled(d.aiCommitment(r.id) != nil)
             HStack(spacing:5) {
                 Button(e.scouted ? "Scouted" : "Scout") { change { _ = $0.scout(r.id) } }.disabled(e.scouted || d.points < 10)
                 Button("Contact \(e.contact)/200") { change { _ = $0.contact(r.id) } }.disabled(d.points < 20 || e.contact >= 200 || e.committedRound != nil)
                 Button(e.committedRound != nil ? "Committed" : e.offered ? "Withdraw" : "Offer") { change { if e.offered { $0.withdraw(r.id) } else { _ = $0.offer(r.id) } } }.disabled(e.committedRound != nil || (!e.offered && d.availableOffers == 0)).tint(e.offered ? .green:.blue)
-            }.font(.caption2).buttonStyle(.bordered)
+            }.font(.caption2).buttonStyle(.bordered).disabled(d.aiCommitment(r.id) != nil)
         }.padding(6).background(.white.opacity(0.06),in:RoundedRectangle(cornerRadius:6))
     }
     private func scoutingLabel(_ recruit:Recruit,_ rating:Int,_ dynasty:Dynasty) -> String {
@@ -535,7 +538,9 @@ private struct RecruitingWireView: View {
                         Text(String(repeating:"★",count:row.recruit.stars)).font(.caption).foregroundStyle(.yellow)
                     }
                     Text("\(row.recruit.player.position.rawValue) #\(row.positionRank) • \(row.recruit.region) #\(row.regionalRank)").font(.caption2)
-                    if let week = dynasty.board[row.id]?.committedRound {
+                    if let commitment = dynasty.aiCommitment(row.id) {
+                        Label("Committed to \(dynasty.season.league.school(commitment.schoolID)?.name ?? commitment.schoolID) • Week \(commitment.round)",systemImage:"lock.fill").font(.caption2.bold()).foregroundStyle(.orange)
+                    } else if let week = dynasty.board[row.id]?.committedRound {
                         Label("Committed • Week \(week)",systemImage:"checkmark.seal.fill").font(.caption2.bold()).foregroundStyle(.green)
                     } else {
                         Text("Uncommitted to your program • Interest \(dynasty.interest(row.recruit))%").font(.caption2).foregroundStyle(.secondary)

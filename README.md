@@ -82,6 +82,9 @@ Native offline single-player basketball for iPhone and iPad, using SwiftUI and S
 ## Recruiting Wire — development
 - Dynasty now has national, positional and regional prospect rankings, with position/region and own-commitment filters. Lists show the top 100 matching prospects without exposing exact unscouted ratings. Actual early commitments and prior offseason signing-class results generate recruiting headlines in the wire and League Center. AI midseason commitments are not simulated yet; final AI signings are reflected in existing offseason class rankings. No changes to recruiting budgets or signing logic. Added deterministic ranking regression coverage; native validation pending.
 
+## Midseason recruiting competition — development
+- Rival programs can secure four- and five-star prospects in weeks 8–26, using deterministic recruiting competition and reserved roster capacity. The initial implementation protects any recruit already on the user's board or with a user NIL pledge. Rival commitments lock new user recruiting actions, appear in Recruiting Wire, persist in saves, and sign before offseason transfers and open AI recruiting. New recruiting classes reset commitments. Older saves use optional storage. Added persistence and signing regression coverage; validation remains pending.
+
 ## GitHub releases
 Every push to the main branch triggers a separate source-code development prerelease, tagged by the full commit SHA (`dev-<commit>`). Release notes include the change summary, exact revision and validation link. Prereleases do not require a successful macOS build and are not marked as stable or App Store-ready. GitHub provides ZIP and tar.gz source archives. Stable versioned releases are reserved for explicitly verified milestones; no signed iOS app is included.
 
