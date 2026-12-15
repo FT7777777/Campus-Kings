@@ -310,4 +310,19 @@ final class PresentationTests: XCTestCase {
             XCTAssertFalse(season.scoringRace().isEmpty)
         }
     }
+
+    func testSchoolArchivesAndPollHistoryUseSavedResults() {
+        let league = League.generate()
+        var season = Season(league:league,user:league.schools[0].id)
+        XCTAssertEqual(season.schoolPollHistory(season.user).map(\.round),[0])
+        XCTAssertTrue(season.schoolGameRecords(season.user).isEmpty)
+        guard let game = season.next else { return XCTFail("Missing game") }
+        XCTAssertTrue(season.record(id:game.id,userPoints:88,opponentPoints:65))
+        let archive = season.schoolSeasonArchives().first { $0.id == season.user }
+        XCTAssertEqual(archive?.wins,1)
+        XCTAssertEqual(archive?.mostPoints?.scored,88)
+        XCTAssertEqual(archive?.biggestWin?.margin,23)
+        XCTAssertEqual(season.schoolPollHistory(season.user).map(\.round),[0,game.round])
+        XCTAssertEqual(season.schoolSeasonArchives().count,league.schools.count)
+    }
 }

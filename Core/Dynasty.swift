@@ -134,6 +134,7 @@ public struct DynastyYear: Identifiable, Codable, Equatable {
     public var honors: SeasonHonors? = nil
     public var recordedStats: [RecordedSeasonLine]? = nil
     public var conferenceTitleSchools: [String]? = nil
+    public var schoolArchives: [SchoolSeasonArchive]? = nil
     public var id: Int { year }
 }
 public struct Dynasty: Codable, Equatable {
@@ -739,7 +740,7 @@ public struct Dynasty: Codable, Equatable {
             }
             assistants = staff
         }
-        history.append(DynastyYear(year:year,wins:r.wins,losses:r.losses,champion:champion,conferenceChampion:conferenceChamps.contains(user),prestige:newLeague.school(user)!.prestige,graduates:old.roster.filter{$0.year == .senior}.map(\.name),signed:signed,missed:missed,walkOns:walkOns,marketReport:market == nil ? nil : report,recruitingRank:lastRecruitingRank,coachReview:review,redshirtedPlayers:redshirted.isEmpty ? nil : old.roster.filter { redshirted.contains($0.id) }.map(\.name),medicalRedshirtedPlayers:season.medicalRedshirts.isEmpty ? nil : old.roster.filter { season.medicalRedshirts.contains($0.id) }.map(\.name),honors:honors,recordedStats:recordedStats.isEmpty ? nil : recordedStats,conferenceTitleSchools:conferenceChamps.sorted()))
+        history.append(DynastyYear(year:year,wins:r.wins,losses:r.losses,champion:champion,conferenceChampion:conferenceChamps.contains(user),prestige:newLeague.school(user)!.prestige,graduates:old.roster.filter{$0.year == .senior}.map(\.name),signed:signed,missed:missed,walkOns:walkOns,marketReport:market == nil ? nil : report,recruitingRank:lastRecruitingRank,coachReview:review,redshirtedPlayers:redshirted.isEmpty ? nil : old.roster.filter { redshirted.contains($0.id) }.map(\.name),medicalRedshirtedPlayers:season.medicalRedshirts.isEmpty ? nil : old.roster.filter { season.medicalRedshirts.contains($0.id) }.map(\.name),honors:honors,recordedStats:recordedStats.isEmpty ? nil : recordedStats,conferenceTitleSchools:conferenceChamps.sorted(),schoolArchives:season.schoolSeasonArchives()))
         year += 1; season = Season(league:newLeague,user:user,seed:seed &+ UInt64(year),injuriesEnabled:season.injuriesAreEnabled); season.configureMedicalStaff(tier:medicalTier); recruits = Self.makeClass(league:newLeague,year:year,seed:seed,user:user); board = [:]; points = 100; market = nil; return true
     }
     private static func copy(_ p:Prospect,year:ClassYear,number:Int,growth:Int) -> Prospect {

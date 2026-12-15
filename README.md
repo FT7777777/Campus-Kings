@@ -76,6 +76,9 @@ Native offline single-player basketball for iPhone and iPad, using SwiftUI and S
 ## Campus Wire expansion — development
 - Top 25 movement uses results through the previous round, with rise/fall indicators. Latest-round upset alerts compare pre-round ranks, rivalry headlines use featured opponents, and poll-watch stories highlight climbers. The shared League Center adds projected 16/68-team tournament fields with automatic and at-large bids, four bubble teams, actual field after selection, and a labeled scoring race. These are projections, not changes to selection rules or actual award voting. Regression coverage added; native validation pending.
 
+## School records and rivalry history — development
+- League Center school-records section for any school: current record, highest scoring game, biggest victory, featured rivalry series and reconstructed round-by-round poll rankings. Dynasty year-end archives retain all schools' final records, rank, scoring high, largest win and featured rivalry results. Archived title counts use recorded dynasty champions. New archives are optional for legacy saves; missing old results are not invented. Existing recruiting class rankings remain available in Dynasty. Regression coverage added; native validation pending.
+
 ## GitHub releases
 Every push to the main branch triggers a separate source-code development prerelease, tagged by the full commit SHA (`dev-<commit>`). Release notes include the change summary, exact revision and validation link. Prereleases do not require a successful macOS build and are not marked as stable or App Store-ready. GitHub provides ZIP and tar.gz source archives. Stable versioned releases are reserved for explicitly verified milestones; no signed iOS app is included.
 

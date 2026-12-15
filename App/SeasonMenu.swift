@@ -187,6 +187,8 @@ struct RecordedStatsView: View {
 struct LeagueCenterView: View {
     let season: Season
     var recruitingNews: [LeagueNewsStory] = []
+    var dynastyHistory: [DynastyYear] = []
+    @State private var archiveSchool: String? = nil
     @State private var section = 0
     @State private var conference = "All"
     @State private var metric: LeagueStatCategory = .scoring
@@ -197,7 +199,7 @@ struct LeagueCenterView: View {
         VStack(alignment:.leading,spacing:9) {
             Text("LEAGUE CENTER").font(.headline.bold()).foregroundStyle(.orange)
             Picker("League section",selection:$section) {
-                Text("News").tag(0); Text("Standings").tag(1); Text("Teams").tag(2); Text("Players").tag(3); Text("Poll & bracket").tag(4); Text("Award races").tag(5)
+                Text("News").tag(0); Text("Standings").tag(1); Text("Teams").tag(2); Text("Players").tag(3); Text("Poll & bracket").tag(4); Text("Award races").tag(5); Text("School records").tag(6)
             }.pickerStyle(.menu)
             if (1...3).contains(section) {
                 Picker("Conference",selection:$conference) {
@@ -279,6 +281,12 @@ struct LeagueCenterView: View {
                     }.padding(8).background(Color.white.opacity(0.06),in:RoundedRectangle(cornerRadius:6))
                 }
                 if season.phase == .complete { CampaignHonorsView(honors:season.seasonHonors(),league:season.league) }
+            } else if section == 6 {
+                let selected = archiveSchool ?? season.user
+                SchoolSelectionButton(league:season.league,selection:Binding(get:{selected},set:{archiveSchool = $0}),label:"School")
+                if let school = season.league.school(selected) {
+                    SchoolArchivePanel(season:season,school:school,history:dynastyHistory)
+                }
             } else {
                 Picker("Statistic",selection:$metric) { ForEach(LeagueStatCategory.allCases,id:\.self) { Text($0.rawValue).tag($0) } }.pickerStyle(.menu)
                 Text("Recorded box scores only • \(season.recordedBoxCount) games").font(.caption).foregroundStyle(.secondary)
@@ -306,5 +314,75 @@ struct LeagueCenterView: View {
                 }
             }
         }
+    }
+}
+
+
+private struct SchoolArchivePanel: View {
+    let season:Season
+    let school:School
+    let history:[DynastyYear]
+    @State private var showPoll = false
+    private func name(_ id:String) -> String { season.league.school(id)?.name ?? id }
+    private func result(_ row:SchoolGameRecord) -> String {
+        "\(row.won ? "W" : "L") \(row.scored)–\(row.allowed) vs \(name(row.opponent))"
+    }
+    var body: some View {
+        let rows = season.schoolGameRecords(school.id)
+        let previous = history.compactMap { year in
+            year.schoolArchives?.first { $0.id == school.id }.map { (year.year,$0) }
+        }
+        let rivals = season.league.featuredRival(for:school.id)
+        let rivalry = rows.filter { $0.opponent == rivals?.id }
+        let archivedRivalry = previous.flatMap { entry in entry.1.rivalryGames.filter { $0.opponent == rivals?.id } }
+        let series = archivedRivalry + rivalry
+        VStack(alignment:.leading,spacing:8) {
+            HStack {
+                Text(school.identity.mascotSymbol).font(.largeTitle)
+                VStack(alignment:.leading) {
+                    Text(school.fullName).font(.headline.bold())
+                    Text(school.conference + " • School records").font(.caption)
+                }
+            }.padding(10).frame(maxWidth:.infinity,alignment:.leading)
+                .background(Color(teamHex:school.primary).opacity(0.55),in:RoundedRectangle(cornerRadius:10))
+            Text("CURRENT SEASON").font(.caption.bold()).foregroundStyle(.orange)
+            Text("\(rows.filter(\.won).count)–\(rows.filter { !$0.won }.count) • \(rows.count) games").font(.subheadline.bold())
+            if let high = rows.max(by:{ $0.scored < $1.scored }) { Text("Most points: " + result(high)).font(.caption) }
+            if let win = rows.filter(\.won).max(by:{ $0.margin < $1.margin }) { Text("Biggest win: +\(win.margin) • " + result(win)).font(.caption) }
+            if let rival = rivals {
+                Text("RIVALRY • \(rival.name.uppercased())").font(.caption.bold()).foregroundStyle(.orange)
+                Text("Recorded series: \(series.filter(\.won).count)–\(series.filter { !$0.won }.count)").font(.subheadline.bold())
+                if series.isEmpty { Text("No recorded rivalry games yet.").font(.caption).foregroundStyle(.secondary) }
+                ForEach(rivalry.reversed()) { row in Text("Round \(row.round) • " + result(row)).font(.caption) }
+                ForEach(Array(previous.reversed()),id:\.0) { entry in
+                    ForEach(entry.1.rivalryGames.filter { $0.opponent == rival.id }) { row in
+                        Text("\(entry.0) • Round \(row.round) • " + result(row)).font(.caption2)
+                    }
+                }
+            }
+            Text("DYNASTY HISTORY").font(.caption.bold()).foregroundStyle(.orange)
+            let national = history.filter { $0.champion == school.id }.map(\.year)
+            let conference = history.filter { $0.conferenceTitleSchools?.contains(school.id) ?? false }.map(\.year)
+            Text("Archived national titles: \(national.count) • Conference titles: \(conference.count)").font(.caption)
+            if previous.isEmpty { Text("Season records are archived after advancing a completed dynasty year. Older saves may lack detailed archives.").font(.caption2).foregroundStyle(.secondary) }
+            ForEach(Array(previous.reversed()),id:\.0) { entry in
+                VStack(alignment:.leading,spacing:3) {
+                    Text("\(entry.0) • \(entry.1.wins)–\(entry.1.losses) • Final ranking #\(entry.1.finalRank)").font(.caption.bold())
+                    if let high = entry.1.mostPoints { Text("Most points: " + result(high)).font(.caption2) }
+                    if let win = entry.1.biggestWin { Text("Biggest win: +\(win.margin) • " + result(win)).font(.caption2) }
+                }.padding(6)
+            }
+            DisclosureGroup("Current-season poll history",isExpanded:$showPoll) {
+                if showPoll {
+                    ForEach(season.schoolPollHistory(school.id).reversed()) { entry in
+                        HStack {
+                            Text(entry.round == 0 ? "Preseason" : "Round \(entry.round)")
+                            Spacer()
+                            Text("#\(entry.rank)").monospacedDigit()
+                        }.font(.caption)
+                    }
+                }
+            }.font(.subheadline.bold())
+        }.frame(maxWidth:.infinity,alignment:.leading)
     }
 }

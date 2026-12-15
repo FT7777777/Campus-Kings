@@ -1081,3 +1081,55 @@ extension Season {
         }.prefix(10))
     }
 }
+
+
+public struct SchoolPollEntry: Identifiable, Codable, Equatable {
+    public let round:Int, rank:Int
+    public var id:Int { round }
+}
+public struct SchoolGameRecord: Identifiable, Codable, Equatable {
+    public let id:String, round:Int, opponent:String, scored:Int, allowed:Int
+    public var won:Bool { scored > allowed }
+    public var margin:Int { scored-allowed }
+}
+public struct SchoolSeasonArchive: Codable, Equatable, Identifiable {
+    public let id:String, wins:Int, losses:Int, finalRank:Int
+    public let mostPoints:SchoolGameRecord?, biggestWin:SchoolGameRecord?
+    public let rivalryGames:[SchoolGameRecord]
+}
+extension Season {
+    public func schoolGameRecords(_ schoolID:String) -> [SchoolGameRecord] {
+        games.compactMap { game in
+            guard game.involves(schoolID), let h = game.homeScore, let a = game.awayScore else { return nil }
+            let home = game.home == schoolID
+            return SchoolGameRecord(id:game.id,round:game.round,opponent:home ? game.away : game.home,scored:home ? h : a,allowed:home ? a : h)
+        }
+    }
+    public func schoolPollHistory(_ schoolID:String) -> [SchoolPollEntry] {
+        guard league.school(schoolID) != nil else { return [] }
+        let rounds = [0] + Set(games.filter { $0.winner != nil }.map(\.round)).sorted()
+        return rounds.compactMap { round in
+            guard let index = rankings(throughRound:round).firstIndex(where: { $0.id == schoolID }) else { return nil }
+            return SchoolPollEntry(round:round,rank:index+1)
+        }
+    }
+    public func schoolSeasonArchives() -> [SchoolSeasonArchive] {
+        let ranks = Dictionary(uniqueKeysWithValues:rankings().enumerated().map { ($0.element.id,$0.offset+1) })
+        let records = records()
+        var logs:[String:[SchoolGameRecord]] = [:]
+        for game in games {
+            guard let h = game.homeScore, let a = game.awayScore else { continue }
+            logs[game.home,default:[]].append(SchoolGameRecord(id:game.id,round:game.round,opponent:game.away,scored:h,allowed:a))
+            logs[game.away,default:[]].append(SchoolGameRecord(id:game.id,round:game.round,opponent:game.home,scored:a,allowed:h))
+        }
+        return league.schools.map { school in
+            let rows = logs[school.id] ?? []
+            let rival = league.featuredRival(for:school.id)?.id
+            return SchoolSeasonArchive(id:school.id,wins:records[school.id]?.wins ?? 0,losses:records[school.id]?.losses ?? 0,
+                finalRank:ranks[school.id] ?? 0,
+                mostPoints:rows.max { $0.scored == $1.scored ? $0.id > $1.id : $0.scored < $1.scored },
+                biggestWin:rows.filter(\.won).max { $0.margin == $1.margin ? $0.id > $1.id : $0.margin < $1.margin },
+                rivalryGames:rows.filter { $0.opponent == rival })
+        }
+    }
+}

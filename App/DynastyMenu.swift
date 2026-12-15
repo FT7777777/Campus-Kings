@@ -126,7 +126,7 @@ struct DynastyMenu: View {
                             return LeagueNewsStory(id:"recruit-"+recruit.id,round:round,category:"Recruiting",
                                 headline:"\(recruit.player.name) commits to \(d.school.name)",
                                 detail:"\(recruit.stars)-star prospect • \(recruit.player.position.rawValue)")
-                        }.sorted { a,b in a.round == b.round ? a.id < b.id : a.round > b.round }.prefix(12).map { $0 })
+                        }.sorted { a,b in a.round == b.round ? a.id < b.id : a.round > b.round }.prefix(12).map { $0 },dynastyHistory:d.history)
                     }
                     else if tab == 10 {
                         if d.season.phase == .complete { CampaignHonorsView(honors:d.season.seasonHonors(),league:d.season.league) }
