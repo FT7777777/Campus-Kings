@@ -9,6 +9,7 @@ final class CourtScene: SKScene {
     private let halfLength: Double
     private let lockedPlayer: Int?
     private let difficulty: Difficulty, courtStyle: CourtStyle
+    private let ballReward: CosmeticReward?, courtReward: CosmeticReward?, uniformReward: CosmeticReward?
     private let audio: MatchAudio
     private let reducedMotion: Bool
     private let stage: MatchStage
@@ -40,6 +41,10 @@ final class CourtScene: SKScene {
         self.stage = stage; self.scenario = scenario
         audio = MatchAudio(settings:settings); reducedMotion = (settings.reducedMotion ?? false) || UIAccessibility.isReduceMotionEnabled
         self.difficulty = difficulty; self.courtStyle = courtStyle
+        let unlocked = CosmeticCollection.read()
+        var validated = settings
+        validated.validateCosmetics(gameplay:unlocked.gameplay,campaign:unlocked.campaign,medals:unlocked.medals)
+        ballReward = validated.ballReward; courtReward = validated.courtReward; uniformReward = validated.uniformReward
         self.lockedPlayer = lockedPlayer
         self.halfLength = halfLength; self.home = home; self.away = away; self.homeLineup = homeLineup; self.awayLineup = awayLineup
         game = Game(seed:UInt64.random(in:1...UInt64.max),halfLength:halfLength,home:home,away:away,homeLineup:homeLineup,awayLineup:awayLineup,lockedPlayer:lockedPlayer,difficulty:difficulty,scenario:scenario)
@@ -74,8 +79,10 @@ final class CourtScene: SKScene {
         addChild(arcadePlate)
         for p in game.players {
             let node = SKShapeNode(rectOf:CGSize(width:27,height:25),cornerRadius:6)
-            let jersey = p.team == .home ? home.primary : away.secondary
-            let trim = p.team == .home ? home.secondary : away.primary
+            let homeJersey = uniformReward?.color ?? home.primary
+            let visitorJersey: UInt32 = uniformReward == nil ? away.secondary : 0x202536
+            let jersey = p.team == .home ? homeJersey : visitorJersey
+            let trim = p.team == .home ? (uniformReward == nil ? home.secondary : home.primary) : away.primary
             let r = Double((jersey >> 16) & 255), g = Double((jersey >> 8) & 255), b = Double(jersey & 255)
             let ink: SKColor = (0.299*r + 0.587*g + 0.114*b) > 150 ? .black : .white
             node.fillColor = teamColor(jersey); node.strokeColor = .black.withAlphaComponent(0.75); node.lineWidth = 1.2; node.zPosition = 5
@@ -114,8 +121,8 @@ final class CourtScene: SKScene {
         let innerRing = SKShapeNode(circleOfRadius:20); innerRing.strokeColor = .white.withAlphaComponent(0.55); innerRing.lineWidth = 1; innerRing.fillColor = .clear; selection.addChild(innerRing)
         ballShadow.fillColor = .black.withAlphaComponent(0.35); ballShadow.strokeColor = .clear; ballShadow.zPosition = 3; addChild(ballShadow)
         let seams = CGMutablePath(); seams.move(to:CGPoint(x:-6,y:0)); seams.addLine(to:CGPoint(x:6,y:0)); seams.move(to:CGPoint(x:0,y:-6)); seams.addQuadCurve(to:CGPoint(x:0,y:6),control:CGPoint(x:5,y:0))
-        let seamNode = SKShapeNode(path:seams); seamNode.strokeColor = .black; seamNode.lineWidth = 1; seamNode.zPosition = 1; ballNode.addChild(seamNode)
-        ballNode.fillColor = .orange; ballNode.strokeColor = .black; ballNode.lineWidth = 1.5; ballNode.zPosition = 8; addChild(ballNode)
+        let seamNode = SKShapeNode(path:seams); seamNode.strokeColor = ballReward == .midnightBall ? .white : .black; seamNode.lineWidth = 1; seamNode.zPosition = 1; ballNode.addChild(seamNode)
+        ballNode.fillColor = ballReward.map { teamColor($0.color) } ?? .orange; ballNode.strokeColor = ballReward == .midnightBall ? .white : .black; ballNode.lineWidth = 1.5; ballNode.zPosition = 8; addChild(ballNode)
         selectedName.fontSize = 10; selectedName.fontColor = .white; selectedName.zPosition = 9
         selectedName.verticalAlignmentMode = .center; addChild(selectedName)
         previousPositions = game.players.map { $0.position }; render()
@@ -329,7 +336,9 @@ final class CourtScene: SKScene {
         case .classic, .team: break
         case .light: floor.fillColor = SKColor(red:0.89,green:0.75,blue:0.52,alpha:1)
         case .dark: floor.fillColor = SKColor(red:0.40,green:0.25,blue:0.15,alpha:1)
-        }; addChild(floor)
+        }
+        if let courtReward { floor.fillColor = teamColor(courtReward.color) }
+        addChild(floor)
         // Bake deterministic plank variation, staggered joints and grain into one texture.
         // Only built when the scene is first presented; never allocate textures in update().
         let format = UIGraphicsImageRendererFormat()

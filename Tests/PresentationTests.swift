@@ -235,4 +235,23 @@ final class PresentationTests: XCTestCase {
         XCTAssertTrue(book.observe(CampaignAchievementBook.careerValues(career)).isEmpty)
         XCTAssertEqual(book.unlockedCount,0)
     }
+
+    func testCosmeticUnlocksAndSettingsValidation() throws {
+        var gameplay = GameplayAchievementBook()
+        var campaign = CampaignAchievementBook()
+        let medals = ArcadeMedalBook()
+        var settings = ExhibitionSettings()
+        settings.ballReward = .goldBall; settings.courtReward = .iceUniform
+        settings.validateCosmetics(gameplay:gameplay,campaign:campaign,medals:medals)
+        XCTAssertNil(settings.ballReward); XCTAssertNil(settings.courtReward)
+        campaign.observe([.nationalTitle:1])
+        settings.ballReward = .goldBall
+        settings.validateCosmetics(gameplay:gameplay,campaign:campaign,medals:medals)
+        XCTAssertEqual(settings.ballReward,.goldBall)
+        var stats = PlayerBox(); stats.points = 20; stats.makes = 8
+        gameplay.observe(MatchAchievementSnapshot(stats:stats))
+        XCTAssertTrue(CosmeticReward.iceBall.unlocked(gameplay:gameplay,campaign:campaign,medals:medals))
+        XCTAssertEqual(try JSONDecoder().decode(ExhibitionSettings.self,from:JSONEncoder().encode(settings)),settings)
+        XCTAssertEqual(CosmeticReward.allCases.count,8)
+    }
 }

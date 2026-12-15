@@ -159,6 +159,9 @@ public struct ExhibitionSettings: Codable, Equatable {
     public var depthCharts: [String:[String:String]] = [:]
     public var difficulty: Difficulty? = nil
     public var courtStyle: CourtStyle? = nil
+    public var ballReward: CosmeticReward? = nil
+    public var courtReward: CosmeticReward? = nil
+    public var uniformReward: CosmeticReward? = nil
     public var exhibitionMinutes: Int? = nil
     public var soundEffects: Bool? = nil
     public var crowdAudio: Bool? = nil
@@ -346,5 +349,75 @@ extension School {
     }
     public var reportCard: [SchoolGrade] {
         SchoolGradeCategory.allCases.map { grade($0) }
+    }
+}
+
+
+public enum CosmeticReward: String, Codable, CaseIterable, Identifiable {
+    case iceBall, goldBall, midnightBall, neonCourt, royalCourt, blackoutCourt, goldUniform, iceUniform
+    public var id: String { rawValue }
+    public var category: String {
+        switch self {
+        case .iceBall,.goldBall,.midnightBall: return "Basketballs"
+        case .neonCourt,.royalCourt,.blackoutCourt: return "Court themes"
+        case .goldUniform,.iceUniform: return "Alternate uniforms"
+        }
+    }
+    public var title: String {
+        switch self {
+        case .iceBall: return "Glacier"
+        case .goldBall: return "Golden Crown"
+        case .midnightBall: return "Midnight"
+        case .neonCourt: return "Neon Nights"
+        case .royalCourt: return "Royal Hardwood"
+        case .blackoutCourt: return "Blackout"
+        case .goldUniform: return "Gold Edition"
+        case .iceUniform: return "Ice Edition"
+        }
+    }
+    public var color: UInt32 {
+        switch self {
+        case .iceBall,.iceUniform: return 0x68E7FF
+        case .goldBall,.goldUniform: return 0xF5C84B
+        case .midnightBall: return 0x252942
+        case .neonCourt: return 0x24516A
+        case .royalCourt: return 0x513178
+        case .blackoutCourt: return 0x282B35
+        }
+    }
+    public var requirement: String {
+        switch self {
+        case .iceBall: return "Unlock 3 gameplay achievements"
+        case .goldBall: return "Win a national championship in a campaign"
+        case .midnightBall: return "Earn 9 arcade medal points"
+        case .neonCourt: return "Unlock 6 gameplay achievements"
+        case .royalCourt: return "Win a conference championship in a campaign"
+        case .blackoutCourt: return "Earn 18 arcade medal points"
+        case .goldUniform: return "Unlock 15 campaign achievements"
+        case .iceUniform: return "Unlock 15 gameplay achievements"
+        }
+    }
+    public func unlocked(gameplay:GameplayAchievementBook,campaign:CampaignAchievementBook,medals:ArcadeMedalBook) -> Bool {
+        switch self {
+        case .iceBall: return gameplay.unlockedCount >= 3
+        case .goldBall: return campaign.progress(.nationalTitle) >= 1
+        case .midnightBall: return medals.medalPoints >= 9
+        case .neonCourt: return gameplay.unlockedCount >= 6
+        case .royalCourt: return campaign.progress(.conferenceTitle) >= 1
+        case .blackoutCourt: return medals.medalPoints >= 18
+        case .goldUniform: return campaign.unlockedCount >= 15
+        case .iceUniform: return gameplay.unlockedCount >= 15
+        }
+    }
+}
+extension ExhibitionSettings {
+    public mutating func validateCosmetics(gameplay:GameplayAchievementBook,campaign:CampaignAchievementBook,medals:ArcadeMedalBook) {
+        func allowed(_ reward:CosmeticReward?, category:String) -> CosmeticReward? {
+            guard let reward, reward.category == category, reward.unlocked(gameplay:gameplay,campaign:campaign,medals:medals) else { return nil }
+            return reward
+        }
+        ballReward = allowed(ballReward,category:"Basketballs")
+        courtReward = allowed(courtReward,category:"Court themes")
+        uniformReward = allowed(uniformReward,category:"Alternate uniforms")
     }
 }

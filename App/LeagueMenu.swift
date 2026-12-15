@@ -29,6 +29,7 @@ struct LeagueMenu: View {
     @State private var careerMode = false
     @State private var arcadeMode = false
     @State private var showingAchievements = false
+    @State private var showingRewards = false
     @State private var rosterSide = 0
     @State private var profileSchool: School?
     private var home: School { league.school(settings.homeID) ?? league.schools[0] }
@@ -72,6 +73,7 @@ struct LeagueMenu: View {
                                 Button { careerMode = true } label: { Label("PLAYER CAREER",systemImage:"person.fill").font(.headline.bold()).frame(maxWidth:.infinity).padding(5) }.buttonStyle(.borderedProminent).tint(.purple)
                                 Button { arcadeMode = true } label: { Label("ARCADE CHALLENGES",systemImage:"bolt.fill").font(.headline.bold()).frame(maxWidth:.infinity).padding(5) }.buttonStyle(.borderedProminent).tint(.pink)
                                 Button { showingAchievements = true } label: { Label("ACHIEVEMENTS",systemImage:"medal.fill").font(.headline.bold()).frame(maxWidth:.infinity).padding(5) }.buttonStyle(.borderedProminent).tint(.orange)
+                                Button { showingRewards = true } label: { Label("REWARDS LOCKER",systemImage:"gift.fill").font(.headline.bold()).frame(maxWidth:.infinity).padding(5) }.buttonStyle(.borderedProminent).tint(.teal)
                                 Button { editing = true } label: { Label("CUSTOMIZE & SETTINGS",systemImage:"slider.horizontal.3").font(.headline.bold()).frame(maxWidth:.infinity).padding(5) }.buttonStyle(.bordered)
                                 Text("1.2 development • Testing build").font(.caption2).foregroundStyle(.secondary)
                             }.padding(.vertical,8)
@@ -97,6 +99,7 @@ struct LeagueMenu: View {
             }
         }.preferredColorScheme(.dark)
         .sheet(isPresented:$showingAchievements) { GameplayAchievementGallery() }
+        .sheet(isPresented:$showingRewards) { CosmeticLocker(settings:$settings) }
         .sheet(item:$profileSchool) { school in
             SchoolProfileView(school:school,rival:league.featuredRival(for:school.id),
                 conferenceStyle:league.conferenceStyle(school.conference))
@@ -585,5 +588,75 @@ struct CampaignAwardNotice: ViewModifier {
             try? await Task.sleep(nanoseconds:3_000_000_000)
             if !Task.isCancelled { notice = nil }
         }
+    }
+}
+
+
+struct CosmeticCollection {
+    let gameplay: GameplayAchievementBook
+    let campaign: CampaignAchievementBook
+    let medals: ArcadeMedalBook
+    static func read() -> Self {
+        let defaults = UserDefaults.standard
+        let decoder = JSONDecoder()
+        let gameplay = (try? decoder.decode(GameplayAchievementBook.self,from:defaults.data(forKey:"gameplay.achievements.v1") ?? Data())) ?? GameplayAchievementBook()
+        let campaign = (try? decoder.decode(CampaignAchievementBook.self,from:defaults.data(forKey:"campaign.achievements.v1") ?? Data())) ?? CampaignAchievementBook()
+        var medals = (try? decoder.decode(ArcadeMedalBook.self,from:defaults.data(forKey:"arcade.challenge.medals.v1") ?? Data())) ?? ArcadeMedalBook()
+        medals.importLegacy(Set((defaults.string(forKey:"arcade.challenge.badges.v1") ?? "").split(separator:",").map(String.init)))
+        return Self(gameplay:gameplay,campaign:campaign,medals:medals)
+    }
+    func unlocked(_ reward:CosmeticReward) -> Bool { reward.unlocked(gameplay:gameplay,campaign:campaign,medals:medals) }
+}
+private struct CosmeticLocker: View {
+    @Binding var settings: ExhibitionSettings
+    @Environment(\.dismiss) private var dismiss
+    private let collection = CosmeticCollection.read()
+    private func selection(_ category:String) -> Binding<CosmeticReward?> {
+        switch category {
+        case "Basketballs": return $settings.ballReward
+        case "Court themes": return $settings.courtReward
+        default: return $settings.uniformReward
+        }
+    }
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(alignment:.leading,spacing:14) {
+                    Text("\(CosmeticReward.allCases.filter { collection.unlocked($0) }.count)/\(CosmeticReward.allCases.count) rewards unlocked").font(.title2.bold()).foregroundStyle(.yellow)
+                    Text("Earn cosmetics by playing. No purchases, rating bonuses or competitive advantages.").font(.caption).foregroundStyle(.secondary)
+                    ForEach(["Basketballs","Court themes","Alternate uniforms"],id:\.self) { category in
+                        let selected = selection(category)
+                        Text(category).font(.headline)
+                        Button {
+                            selected.wrappedValue = nil
+                        } label: {
+                            Label("Default school appearance",systemImage:selected.wrappedValue == nil ? "checkmark.circle.fill" : "circle")
+                        }.buttonStyle(.bordered)
+                        ForEach(CosmeticReward.allCases.filter { $0.category == category }) { reward in
+                            let available = collection.unlocked(reward)
+                            Button {
+                                selected.wrappedValue = reward
+                            } label: {
+                                HStack(spacing:12) {
+                                    RoundedRectangle(cornerRadius:8).fill(Color(teamHex:reward.color))
+                                        .frame(width:44,height:44)
+                                        .overlay(Image(systemName:category == "Basketballs" ? "basketball.fill" : category == "Court themes" ? "rectangle" : "tshirt.fill").foregroundStyle(.white))
+                                    VStack(alignment:.leading,spacing:4) {
+                                        Text(reward.title).font(.headline)
+                                        Text(reward.requirement).font(.caption).foregroundStyle(.secondary)
+                                    }
+                                    Spacer()
+                                    Image(systemName:!available ? "lock.fill" : selected.wrappedValue == reward ? "checkmark.circle.fill" : "circle")
+                                        .foregroundStyle(available ? Color.green : Color.gray)
+                                }.padding(10).frame(maxWidth:.infinity,alignment:.leading)
+                                    .background(Color.white.opacity(0.07),in:RoundedRectangle(cornerRadius:10))
+                            }.buttonStyle(.plain).disabled(!available)
+                        }
+                    }
+                }.padding(16).frame(maxWidth:620).frame(maxWidth:.infinity)
+            }.navigationTitle("Rewards Locker").toolbar {
+                ToolbarItem(placement:.confirmationAction) { Button("Done") { dismiss() } }
+            }
+        }.preferredColorScheme(.dark)
     }
 }
