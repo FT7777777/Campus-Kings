@@ -22,6 +22,32 @@ final class GameTests: XCTestCase {
         for _ in 0..<25 { game.step(0.05) }
         if let holder = game.possession, game.players[holder].team == .home { XCTAssertEqual(holder,target) }
     }
+    func testShotPointPreviewUsesSharedCourtGeometry() {
+        XCTAssertEqual(Game.fieldGoalPoints(at:Vec(850,250),for:.home),2)
+        XCTAssertEqual(Game.fieldGoalPoints(at:Vec(600,250),for:.home),3)
+        XCTAssertEqual(Game.fieldGoalPoints(at:Vec(890,460),for:.home),3)
+        XCTAssertEqual(Game.fieldGoalPoints(at:Vec(90,250),for:.away),2)
+        var game = Game()
+        XCTAssertEqual(game.availableShotPoints,Game.fieldGoalPoints(at:game.players[0].position,for:.home))
+        game.pass()
+        XCTAssertNil(game.availableShotPoints)
+        game.registerFoul(defender:5,shooter:0,shots:2)
+        XCTAssertEqual(game.availableShotPoints,1)
+    }
+    func testStealRewardsPositionAndAssistedDefense() {
+        let close = Game.stealChances(distance:12,defense:0.8,stamina:0.8,guarding:true)
+        let reach = Game.stealChances(distance:47,defense:0.5,stamina:0.4,guarding:false)
+        XCTAssertGreaterThan(close.steal,reach.steal)
+        XCTAssertLessThan(close.foul,reach.foul)
+        XCTAssertLessThanOrEqual(close.steal+close.foul,1)
+        XCTAssertEqual(Game.stealChances(distance:48,defense:1,stamina:1,guarding:true).steal,0)
+    }
+    func testAttackingTeamPersistsDuringPassFlight() {
+        var game = Game()
+        game.pass()
+        XCTAssertNil(game.possession)
+        XCTAssertEqual(game.attackingTeam,.home)
+    }
     func testShotOpennessFeedback() {
         var game = Game()
         XCTAssertTrue(["OPEN","LIGHT PRESSURE","CONTESTED"].contains(game.shotOpenness))

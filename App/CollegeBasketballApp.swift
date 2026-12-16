@@ -52,7 +52,9 @@ final class MatchController: ObservableObject {
             let wasInWindow = hud.meter.map { ShotTiming.isPerfect($0) } ?? false
             let inWindow = value.meter.map { ShotTiming.isPerfect($0) } ?? false
             if inWindow && !wasInWindow { UISelectionFeedbackGenerator().selectionChanged() }
-            if value.stealReady && !hud.stealReady && !value.offense { UIImpactFeedbackGenerator(style:.light).impactOccurred() }
+            if value.steals > hud.steals { UINotificationFeedbackGenerator().notificationOccurred(.success) }
+            else if value.stealReady && !hud.stealReady && !value.offense { UIImpactFeedbackGenerator(style:.light).impactOccurred() }
+            if value.home > hud.home { UIImpactFeedbackGenerator(style:value.home-hud.home >= 3 ? .medium : .light).impactOccurred() }
         }
         if hud != value { hud = value }
     }
@@ -82,6 +84,7 @@ struct HUD: Equatable {
     var canSwitchPlayer = false
     var canPumpFake = false
     var guarding = false
+    var shotPoints: Int? = nil
     var clock: String { String(format: "%d:%02d",seconds/60,seconds%60) }
     var period: String { half <= 2 ? "H\(half)" : "OT\(half-2)" }
 }
@@ -451,7 +454,7 @@ struct GameView: View {
     }
     private var shootControl: some View {
         return ZStack(alignment:.bottom) {
-            Text(shotCancel ? "CANCEL" : shooting ? ShotTiming.cue(model.hud.meter ?? 0) : model.hud.closeRangeShot ? "FINISH" : "SHOOT")
+            Text(shotCancel ? "CANCEL" : shooting ? ShotTiming.cue(model.hud.meter ?? 0) : model.hud.shotPoints == 1 ? "FT" : model.hud.closeRangeShot ? "FINISH" : model.hud.shotPoints == 3 ? "3PT" : model.hud.shotPoints == 2 ? "2PT" : "SHOOT")
                 .font(.system(size:11,weight:.heavy))
                 .frame(maxWidth:.infinity,maxHeight:.infinity)
             if shooting, let meter = model.hud.meter {
@@ -481,7 +484,8 @@ struct GameView: View {
             })
             .onChange(of:shotHeld) { _, held in if !held && shooting { shooting = false; shotCancel = false; model.court.cancelShotInput() } }
             .onDisappear { if shooting { shooting = false; shotCancel = false; model.court.cancelShotInput() } }
-            .accessibilityLabel(model.quickTapShooting ? "Tap to shoot, hold for timing, swipe down to cancel" : "Tap to fake, hold and release to shoot")
+            .accessibilityLabel(model.hud.shotPoints.map { "Shot, \($0) points" } ?? "Shoot")
+            .accessibilityHint(model.quickTapShooting ? "Tap to shoot, hold for timing, swipe down to cancel" : "Tap to fake, hold and release to shoot")
             .accessibilityAddTraits(.isButton)
             .accessibilityAction { model.court.shoot() }
     }

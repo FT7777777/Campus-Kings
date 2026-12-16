@@ -473,6 +473,7 @@ public struct Game {
     private var freeThrowTimer = 0.0
     private var passCooldown = 0.0
     private var offenseTeam: Team = .home
+    public var attackingTeam: Team { offenseTeam }
     private let halfLength: Double
     public let scenario: ArcadeScenario?
     public let homeName: String, awayName: String
@@ -732,6 +733,17 @@ public struct Game {
         guard let p = possession, let target = passTarget(aim:aim) else { return }
         startPass(p,target)
     }
+    /// Shared scoring-line geometry for the shot preview and actual shot.
+    public static func fieldGoalPoints(at position:Vec,for team:Team) -> Int {
+        let hoop = team.hoop
+        return position.distance(hoop) >= 213 || (abs(position.y-250) >= 205 && abs(position.x-hoop.x) <= 58) ? 3 : 2
+    }
+    public var availableShotPoints: Int? {
+        guard canShoot else { return nil }
+        if isHomeFreeThrow { return 1 }
+        guard let p = possession else { return nil }
+        return Self.fieldGoalPoints(at:players[p].position,for:players[p].team)
+    }
     public var shotOpenness: String {
         guard canShoot, let p = possession else { return "" }
         if isHomeFreeThrow { return "FREE THROW" }
@@ -782,22 +794,26 @@ public struct Game {
         let player = players[p], hoop = player.team.hoop, distance = player.position.distance(hoop)
         let contest = pressure(p)
         clearFake()
-        let three = distance >= 213 || (abs(player.position.y-250) >= 205 && abs(player.position.x-hoop.x) <= 58)
+        let three = Self.fieldGoalPoints(at:player.position,for:player.team) == 3
         let finish: ShotFinish = alleyOop ? .alleyOop : player.team == .home && p == selected
             ? ShotFinish.choose(distance:distance,timing:timing,stamina:player.stamina,contest:contest) : .jumpShot
         let finishBonus: Double = finish.isDunk ? 0.14 : finish == .layup ? 0.06 : 0
         let arcadeBonus = player.team == .home && p == selected ? Self.arcadeReleaseBonus(timing:timing,contest:contest) : 0
         let heatBonus = player.team == .home && p == selected ? shootingHeat[p].bonus(timing:timing,contest:contest) : 0
         let chance = min(0.97,max(0.02,player.shooting + 0.28 - distance/530 - contest*0.38 + (timing-0.65)*0.35 - (1-player.stamina)*0.20 + arcadeBonus + finishBonus + heatBonus))
-        lastShotFeedback = timing > 0.88 ? "Excellent release" : timing > 0.55 ? "Good release" : "Poor release"
-        if contest > 0.55 { lastShotFeedback += " • contested" }
-        else if arcadeBonus > 0 { lastShotFeedback = "Excellent release • perfect open shot" }
+        if player.team == .home {
+            lastShotFeedback = timing > 0.88 ? "Excellent release" : timing > 0.55 ? "Good release" : "Poor release"
+            if contest > 0.55 { lastShotFeedback += " • contested" }
+            else if arcadeBonus > 0 { lastShotFeedback = "Excellent release • perfect open shot" }
+        } else { lastShotFeedback = "" }
         if contest > 0.55 && random() < 0.075, let defender = nearestOpponent(to:p) {
             registerFoul(defender: defender, shooter:p, shots:three ? 3 : 2); return
         }
         let made = random() < chance
-        if finish != .jumpShot { lastShotFeedback += " • " + finish.rawValue }
-        if heatBonus > 0 { lastShotFeedback += " • On fire" }
+        if player.team == .home {
+            if finish != .jumpShot { lastShotFeedback += " • " + finish.rawValue }
+            if heatBonus > 0 { lastShotFeedback += " • On fire" }
+        }
         if player.team == .home { attempts += 1 }; playerStats[p].attempts += 1
         players[p].stamina = max(0.15,player.stamina-(finish.isDunk ? 0.085 : 0.025))
         flight = Flight(start:player.position,end:hoop,elapsed:0,duration:finish.isDunk ? 0.38 : max(0.42,min(1.05,distance/360)),kind:.shot(p,three ? 3 : 2,made,finish)); possession = nil
@@ -830,17 +846,30 @@ public struct Game {
         playerStats[p].freeThrowsAttempted += 1; if made { playerStats[p].freeThrowsMade += 1; playerStats[p].points += 1 }
         if team == .home { freeThrowsAttempted += 1; if made { freeThrowsMade += 1 } }
         if made { if team == .home { homeScore += 1 } else { awayScore += 1 } }
+        lastShotFeedback = team == .home ? (made ? "Free throw made" : "Free throw missed") : ""
         freeThrowsRemaining -= 1; freeThrowTimer = 0; shotMeter = nil
         if freeThrowsRemaining == 0 { restartPossession(team.other) }
         status = made ? "Free throw made" : "Free throw missed"
     }
+    /// Reward a well-positioned steal over a reach at maximum distance.
+    public static func stealChances(distance:Double,defense:Double,stamina:Double,guarding:Bool) -> (steal:Double,foul:Double) {
+        guard distance.isFinite, distance >= 0, distance < 48 else { return (0,0) }
+        let proximity = 1-distance/48
+        let rating = defense.isFinite ? min(1,max(0,defense)) : 0.65
+        let energy = stamina.isFinite ? min(1,max(0,stamina)) : 0.5
+        let steal = min(0.65,max(0.18,0.28+proximity*0.19+(rating-0.65)*0.22+(energy-0.5)*0.08+(guarding ? 0.07 : 0)))
+        let foul = min(0.35,max(0.08,0.27-proximity*0.09-(rating-0.65)*0.12-(guarding ? 0.05 : 0)))
+        return (steal,foul)
+    }
     public mutating func defend() {
         guard !finished, !timeoutActive, freeThrowShooter == nil, stealCooldown <= 0, let p = possession, players[p].team == .away else { return }
         stealCooldown = 0.9
-        if players[selected].position.distance(players[p].position) < 48 {
+        let distance = players[selected].position.distance(players[p].position)
+        if distance < 48 {
+            let chances = Self.stealChances(distance:distance,defense:players[selected].defense,stamina:players[selected].stamina,guarding:guarding)
             let roll = random()
-            if roll < 0.40 { steals += 1; playerStats[selected].steals += 1; playerStats[p].turnovers += 1; changePossession(selected,message:"Steal!") }
-            else if roll < 0.65 { registerFoul(defender:selected,shooter:p,shots:homeFouls >= 6 ? 2 : 0) }
+            if roll < chances.steal { steals += 1; playerStats[selected].steals += 1; playerStats[p].turnovers += 1; changePossession(selected,message:"Steal!") }
+            else if roll < chances.steal+chances.foul { registerFoul(defender:selected,shooter:p,shots:homeFouls >= 6 ? 2 : 0) }
             else { status = "Steal attempt" }
         } else { status = "Too far to steal" }
     }
