@@ -155,3 +155,7 @@ See [development and testing notes](docs/DEVELOPMENT.md) for additional details.
 ### One-handed control preferences
 
 Choose Precision, Balanced or Responsive thumb travel, enable stronger control contrast, and choose whether tapping SHOOT attempts a quick shot or pump fakes. Optional haptic feedback signals the timed-release window. Existing settings keep their defaults; physical-device comfort and haptics still need verification.
+
+### Portrait HUD refinement
+
+The iPhone keeps a full-bleed arena, with a compact transparent scoreboard, 44-point pause and timeout targets, additional baseline clearance, and smaller scoring notifications. The iPad layout is unchanged. Visual verification requires fresh simulator screenshots.

@@ -230,7 +230,7 @@ final class CourtScene: SKScene {
             selectedNameShadow.zRotation = -.pi/2
             selectionPointer.zRotation = -.pi/2
             arcadePlate.zRotation = -.pi/2
-            arcadePlate.position = CGPoint(x:745,y:250)
+            arcadePlate.position = CGPoint(x:765,y:250)
         }
         previousPositions = game.players.map { $0.position }; render()
         #if targetEnvironment(simulator)
@@ -244,7 +244,9 @@ final class CourtScene: SKScene {
     // cutting off either basket on narrower and wider iPhones.
     private func fitPortraitCamera() {
         guard portraitCourt, let camera, size.width > 0, size.height > 0 else { return }
-        camera.setScale(max(530 / size.width, 1100 / size.height))
+        // Give compact score and thumb controls more baseline clearance on tall phones.
+        // The SpriteView remains full bleed and both baskets stay visible.
+        camera.setScale(max(530 / size.width, 1240 / size.height))
     }
     override func didChangeSize(_ oldSize: CGSize) {
         super.didChangeSize(oldSize)
@@ -557,15 +559,17 @@ final class CourtScene: SKScene {
             arcadeBanner.fontSize = buzzer && !homeScored ? 18 : 23
             arcadeBanner.fontColor = buzzer ? .orange : homeScored ? .yellow : .white
             arcadePlate.strokeColor = buzzer ? .orange : homeScored ? .yellow : .cyan
-            arcadePlate.alpha = 1; arcadePlate.setScale(1)
+            let bannerScale: CGFloat = portraitCourt ? 0.68 : 1
+            arcadePlate.alpha = 1; arcadePlate.setScale(bannerScale)
+            arcadePlate.fillColor = .black.withAlphaComponent(portraitCourt ? 0.58 : 0.85)
             if reducedMotion {
                 arcadePlate.run(.sequence([.wait(forDuration:1.15),.hide()]))
                 arcadePlate.isHidden = false
             } else {
                 arcadePlate.isHidden = false
-                arcadePlate.setScale(0.88)
-                arcadePlate.run(.sequence([.scale(to:1.04,duration:0.10),.scale(to:1,duration:0.09),
-                    .wait(forDuration:0.95),.fadeOut(withDuration:0.22)]))
+                arcadePlate.setScale(bannerScale*0.88)
+                arcadePlate.run(.sequence([.scale(to:bannerScale*1.04,duration:0.10),.scale(to:bannerScale,duration:0.09),
+                    .wait(forDuration:portraitCourt ? 0.68 : 0.95),.fadeOut(withDuration:0.22)]))
             }
         }
         if homeScored || awayScored {

@@ -116,7 +116,7 @@ struct GameView: View {
                     SpriteView(scene:model.court,options:[.ignoresSiblingOrder])
                         .ignoresSafeArea()
                     VStack(spacing:4) {
-                        scoreboard(portrait:true)
+                        compactPhoneScoreboard
                         achievementOverlay
                         Spacer(minLength:0)
                         if !model.hud.paused && !model.hud.finished {
@@ -161,6 +161,59 @@ struct GameView: View {
         .onChange(of:model.hud.paused) { _, paused in if paused { stick = .zero; passAim = .zero; moveAim = .zero; shooting = false; shotCancel = false; sprinting = false } }
         .onChange(of:model.hud.finished) { _, finished in if finished { onFinish?(model.hud.home,model.hud.away); onBoxFinish?(model.hud.home,model.hud.away,RecordedGameBox(home:model.court.boxScore(for:.home),away:model.court.boxScore(for:.away))); onCareerFinish?(model.hud.home,model.hud.away,model.court.careerStats) } }
         .onReceive(NotificationCenter.default.publisher(for:UIApplication.willResignActiveNotification)) { _ in model.court.pauseIfActive(); stick = .zero; shooting = false; sprinting = false }
+    }
+    private var compactPhoneScoreboard: some View {
+        HStack(spacing:5) {
+            compactPhoneTeam(model.home,score:model.hud.home,possesses:model.hud.offense,fouls:model.hud.homeFouls)
+            VStack(spacing:2) {
+                Text("\(model.hud.period)  \(model.hud.clock)")
+                    .font(.system(size:15,weight:.heavy,design:.monospaced))
+                    .lineLimit(1).minimumScaleFactor(0.72)
+                Text(model.hud.freeThrows > 0 ? "FT \(model.hud.freeThrows) LEFT" : "SHOT \(model.hud.shot)")
+                    .font(.system(size:10,weight:.bold,design:.monospaced))
+                    .foregroundStyle(model.hud.freeThrows == 0 && model.hud.shot <= 5 ? Color.red : Color.orange)
+                    .lineLimit(1).minimumScaleFactor(0.75)
+            }.frame(minWidth:70,maxWidth:95)
+            compactPhoneTeam(model.away,score:model.hud.away,possesses:!model.hud.offense,fouls:model.hud.awayFouls)
+            if lockedPlayer == nil {
+                Button { model.court.callTimeout() } label: {
+                    VStack(spacing:1) {
+                        Text("TO").font(.system(size:9,weight:.heavy))
+                        Text("\(model.hud.homeTimeouts)").font(.system(size:15,weight:.bold,design:.monospaced))
+                    }.frame(width:44,height:44)
+                }.buttonStyle(.plain)
+                    .disabled(!model.hud.canCallTimeout || model.hud.finished || model.hud.broadcastBreak != nil)
+                    .accessibilityLabel("Call timeout, \(model.hud.homeTimeouts) remaining")
+            }
+            Button { model.court.togglePause() } label: {
+                Image(systemName:model.hud.paused ? "play.fill" : "pause.fill")
+                    .font(.system(size:16,weight:.bold)).frame(width:44,height:44)
+            }.buttonStyle(.plain)
+                .accessibilityLabel(model.hud.paused ? "Resume" : "Pause")
+        }
+        .padding(.horizontal,8)
+        .frame(height:44)
+        .background(.black.opacity(model.strongerControlContrast ? 0.48 : 0.16),in:RoundedRectangle(cornerRadius:10))
+        .shadow(color:.black.opacity(0.9),radius:1,x:0,y:1)
+        .padding(.horizontal,8)
+    }
+    private func compactPhoneTeam(_ school:School,score:Int,possesses:Bool,fouls:Int) -> some View {
+        HStack(spacing:4) {
+            Capsule().fill(Color(teamHex:school.primary)).frame(width:4,height:30)
+            VStack(alignment:.leading,spacing:1) {
+                HStack(spacing:3) {
+                    Text(school.abbreviation).font(.system(size:10,weight:.heavy)).lineLimit(1).minimumScaleFactor(0.7)
+                    if possesses && !model.hud.finished {
+                        Circle().fill(.orange).frame(width:6,height:6).accessibilityLabel("Possession")
+                    }
+                }
+                HStack(alignment:.firstTextBaseline,spacing:3) {
+                    Text("\(score)").font(.system(size:19,weight:.heavy,design:.monospaced)).lineLimit(1).minimumScaleFactor(0.7)
+                    Text("F\(fouls)").font(.system(size:8,weight:.semibold,design:.monospaced)).foregroundStyle(.white.opacity(0.8)).lineLimit(1).minimumScaleFactor(0.75)
+                }
+            }
+        }.frame(maxWidth:.infinity,alignment:.leading)
+            .accessibilityElement(children:.combine)
     }
     private func scoreboard(portrait:Bool) -> some View {
                 HStack(spacing: portrait ? 4 : 12) {
