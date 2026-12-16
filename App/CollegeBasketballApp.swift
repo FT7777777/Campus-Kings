@@ -130,7 +130,7 @@ struct GameView: View {
                 }.padding(.top,2)
                 if model.hud.opponentTimeout {
                     Label("OPPONENT TIMEOUT",systemImage:"clock.badge.checkmark")
-                        .font(.headline.heavy()).foregroundStyle(.white)
+                        .font(.headline.weight(.heavy)).foregroundStyle(.white)
                         .padding(14).background(.black.opacity(0.76),in:RoundedRectangle(cornerRadius:16))
                         .allowsHitTesting(false)
                 }

@@ -112,8 +112,17 @@ final class GameTests: XCTestCase {
     }
     func testShotClockAndOpponentAI() {
         var game = Game(halfLength: 120)
-        for _ in 0..<610 {game.step(0.05)}
-        XCTAssertGreaterThan(game.turnovers,0); XCTAssertEqual(game.possession.map {game.players[$0].team},.away)
+        // Advance into the frontcourt first so the shot clock, not the
+        // new backcourt clock, is responsible for this turnover.
+        game.input = Vec(1,0)
+        for _ in 0..<6 { game.step(0.05) }
+        game.input = .zero
+        for _ in 0..<610 {
+            game.step(0.05)
+            if game.status == "Shot clock violation" { break }
+        }
+        XCTAssertEqual(game.status,"Shot clock violation")
+        XCTAssertGreaterThan(game.turnovers,0); XCTAssertEqual(game.attackingTeam,.away)
         for _ in 0..<450 {game.step(0.05)}
         XCTAssertTrue(game.awayScore >= 0); XCTAssertTrue(game.players.allSatisfy{$0.position.x >= 20 && $0.position.x <= 920})
     }
@@ -134,7 +143,12 @@ final class GameTests: XCTestCase {
         var game = Game()
         XCTAssertFalse(game.canSwitchPlayer)
         XCTAssertNil(game.defensiveSwitchTarget())
-        for _ in 0..<610 { game.step(0.05) }
+        // Stop at the actual possession change, rather than an arbitrary
+        // 30-second timestamp after the new 10-second violation may occur.
+        for _ in 0..<610 {
+            game.step(0.05)
+            if game.canSwitchPlayer { break }
+        }
         XCTAssertTrue(game.canSwitchPlayer)
         let before = game.selected
         let target = game.defensiveSwitchTarget()
