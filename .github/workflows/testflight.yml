@@ -7,6 +7,15 @@ on:
         required: true
         type: boolean
         default: false
+      upload_runner:
+        description: Choose one signing runner to prevent duplicate uploads
+        type: choice
+        options:
+          - macos-26-intel
+          - macos-15
+          - macos-26
+          - macos-15-intel
+        default: macos-26-intel
 permissions:
   contents: read
 
@@ -15,9 +24,47 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  upload:
+  verify-candidate:
     if: github.ref == 'refs/heads/main' && inputs.validated
-    runs-on: macos-15-intel
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - name: Require successful checks for this exact commit
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          runs() {
+            gh api --paginate "repos/$GITHUB_REPOSITORY/actions/workflows/$1/runs?head_sha=$GITHUB_SHA&event=push&per_page=100" --jq '.workflow_runs[] | .id'
+          }
+          core_ok=false
+          for run in $(runs validate.yml); do
+            if gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs/$run/jobs?per_page=100" | jq -es 'any(.[].jobs[]; .name == "core-linux" and .conclusion == "success" and any(.steps[]?; .name == "Swift core tests on Linux" and .conclusion == "success"))' >/dev/null; then
+              core_ok=true
+              echo "Core checks passed: $run" >> "$GITHUB_STEP_SUMMARY"
+              break
+            fi
+          done
+          native_ok=false
+          for run in $(runs iphone-compile.yml); do
+            if gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs/$run/jobs?per_page=100" | jq -es 'any(.[].jobs[]; .conclusion == "success" and any(.steps[]?; .name == "Compile unsigned iPhone device app" and .conclusion == "success") and any(.steps[]?; .name == "Build iPhone simulator app" and .conclusion == "success") and any(.steps[]?; .name == "Launch iPhone simulator and capture actual screenshot" and .conclusion == "success"))' >/dev/null; then
+              native_ok=true
+              echo "Native and simulator checks passed: $run" >> "$GITHUB_STEP_SUMMARY"
+              break
+            fi
+          done
+          if [[ "$core_ok" != true || "$native_ok" != true ]]; then
+            echo "::error::This exact commit must pass the Linux core suite and at least one complete native iPhone job before signing."
+            exit 1
+          fi
+  upload:
+    needs: verify-candidate
+    if: github.ref == 'refs/heads/main' && inputs.validated
+    runs-on: ${{ inputs.upload_runner }}
     timeout-minutes: 45
     environment: testflight
     steps:
