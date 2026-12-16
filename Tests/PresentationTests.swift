@@ -1,6 +1,25 @@
 import XCTest
 @testable import CollegeBasketballCore
 final class PresentationTests: XCTestCase {
+    func testRefereeWhistleUsesEventSequence() {
+        let old = MatchPresentation()
+        let foul = MatchPresentation(fouls:1,refereeCallSequence:1)
+        XCTAssertEqual(foul.cues(since:old),[.whistle])
+        XCTAssertTrue(foul.cues(since:foul).isEmpty)
+        let violation = MatchPresentation(fouls:1,refereeCallSequence:2)
+        XCTAssertEqual(violation.cues(since:foul),[.whistle])
+    }
+    func testRefereeEventsPersistAcrossPossessionReset() {
+        var game = Game()
+        game.registerFoul(defender:5,shooter:0,shots:2)
+        XCTAssertEqual(game.refereeCall,.shootingFoul)
+        XCTAssertEqual(game.refereeCallSequence,1)
+        game.shoot(timing:1); game.shoot(timing:1)
+        XCTAssertEqual(game.refereeCallSequence,1)
+        XCTAssertTrue(game.registerOutOfBounds(handler:5))
+        XCTAssertEqual(game.refereeCall,.outOfBounds)
+        XCTAssertEqual(game.refereeCallSequence,2)
+    }
     func testCueEdges() {
         let start = MatchPresentation()
         let scored = MatchPresentation(score: 2, fouls: 1, turnovers: 1)

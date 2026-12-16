@@ -120,7 +120,24 @@ struct BackcourtTracker {
         return elapsed >= 10 ? .tenSeconds : nil
     }
 }
+public enum RefereeCall: String, Equatable {
+    case shootingFoul = "SHOOTING FOUL"
+    case reachIn = "REACH-IN FOUL"
+    case bonus = "BONUS • ONE-AND-ONE"
+    case doubleBonus = "DOUBLE BONUS"
+    case clockStop = "CLOCK-STOP FOUL"
+    case shotClock = "SHOT CLOCK VIOLATION"
+    case backcourt = "BACKCOURT VIOLATION"
+    case tenSeconds = "10-SECOND VIOLATION"
+    case outOfBounds = "OUT OF BOUNDS"
+    case timeout = "TEAM TIMEOUT"
+}
 public struct Game {
+    public private(set) var refereeCall: RefereeCall? = nil
+    public private(set) var refereeCallSequence = 0
+    private mutating func announce(_ call:RefereeCall) {
+        refereeCall = call; refereeCallSequence += 1
+    }
     public static let width = 940.0, height = 500.0
     public private(set) var players: [Player] = []
     public private(set) var possession: Int? = 0
@@ -159,6 +176,7 @@ public struct Game {
         restartPossession(team.other)
         inboundDelay = 0.65
         status = "Out of bounds • " + teamName(team.other) + " inbound"
+        announce(.outOfBounds)
         return true
     }
     public private(set) var timeoutTeam: Team? = nil
@@ -210,6 +228,7 @@ public struct Game {
         let changed = applyQueuedSubstitutions()
         rotateAtStoppage(excluding:changed)
         status = "Timeout • " + teamName(team)
+        announce(.timeout)
     }
     @discardableResult public mutating func endTimeout() -> Bool {
         guard timeoutActive else { return false }
@@ -924,6 +943,7 @@ public struct Game {
             if isHomeFreeThrow { selected = shooter }
             status = shots > 0 ? "Shooting foul • \(awarded) free throws" : oneAndOnePending ? "BONUS • One-and-one" : "DOUBLE BONUS • 2 free throws"
         } else { status = "Reach-in foul"; shotClock = max(20,shotClock); aiTimer = 0 }
+        announce(shots > 0 ? .shootingFoul : bonus == .double ? .doubleBonus : oneAndOnePending ? .bonus : .reachIn)
     }
     private mutating func takeFreeThrow(timing:Double) {
         guard let p = freeThrowShooter, freeThrowsRemaining > 0 else { return }
@@ -962,6 +982,7 @@ public struct Game {
         stealCooldown = 1.8
         registerFoul(defender:selected,shooter:p,shots:0)
         status = "Intentional clock-stop foul • " + status
+        refereeCall = .clockStop
         return true
     }
     public mutating func defend() {
@@ -1023,7 +1044,7 @@ public struct Game {
         if shotClock <= 0 && (flight == nil || passing) {
             if offense == .home { turnovers += 1 }
             if let p = possession ?? pendingPasser { playerStats[p].turnovers += 1 }
-            restartPossession(offense.other); status = "Shot clock violation"; return
+            restartPossession(offense.other); status = "Shot clock violation"; announce(.shotClock); return
         }
         advanceScreen(dt)
         crossoverCooldown = max(0,crossoverCooldown-dt)
@@ -1147,6 +1168,7 @@ public struct Game {
                 playerStats[p].turnovers += 1
                 restartPossession(players[p].team.other)
                 status = violation.rawValue
+                announce(violation == .overAndBack ? .backcourt : .tenSeconds)
                 return
             }
             ball = players[p].position + Vec(9,0)
@@ -1163,6 +1185,7 @@ public struct Game {
                     lastIntentionalFoulClock = gameClock
                     registerFoul(defender:defender.id,shooter:p,shots:0)
                     status = "Opponent clock-stop foul • " + status
+                    refereeCall = .clockStop
                     return
                 }
             }
@@ -1198,14 +1221,16 @@ public struct Game {
 public enum MatchCue: String, Hashable { case score, whistle, horn, turnover }
 public struct MatchPresentation: Equatable {
     public var score: Int, fouls: Int, half: Int, turnovers: Int, finished: Bool
-    public init(score: Int = 0, fouls: Int = 0, half: Int = 1, turnovers: Int = 0, finished: Bool = false) {
+    public var refereeCallSequence: Int
+    public init(score: Int = 0, fouls: Int = 0, half: Int = 1, turnovers: Int = 0, finished: Bool = false, refereeCallSequence:Int = 0) {
         self.score = score; self.fouls = fouls; self.half = half; self.turnovers = turnovers; self.finished = finished
+        self.refereeCallSequence = refereeCallSequence
     }
-    public init(_ game: Game) { self.init(score: game.homeScore + game.awayScore, fouls: game.homeFouls + game.awayFouls, half: game.half, turnovers: game.turnovers + game.steals, finished: game.finished) }
+    public init(_ game: Game) { self.init(score: game.homeScore + game.awayScore, fouls: game.homeFouls + game.awayFouls, half: game.half, turnovers: game.turnovers + game.steals, finished: game.finished, refereeCallSequence:game.refereeCallSequence) }
     public func cues(since old: Self) -> [MatchCue] {
         var result: [MatchCue] = []
         if score > old.score { result.append(.score) }
-        if half == old.half && fouls > old.fouls { result.append(.whistle) }
+        if refereeCallSequence > old.refereeCallSequence || (half == old.half && fouls > old.fouls) { result.append(.whistle) }
         if half > old.half || (finished && !old.finished) { result.append(.horn) }
         if turnovers > old.turnovers { result.append(.turnover) }
         return result

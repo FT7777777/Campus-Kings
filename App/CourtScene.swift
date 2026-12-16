@@ -815,6 +815,25 @@ final class CourtScene: SKScene {
         }
         #endif
     }
+    /// A short officiating overlay survives the possession reset and does not
+    /// intercept touch input. Reduced motion retains the same readable hold.
+    private func showRefereeCall(_ call:RefereeCall) {
+        arcadePlate.removeAllActions()
+        arcadePlate.isHidden = false
+        arcadePlate.alpha = 1
+        let scale:CGFloat = portraitCourt ? 0.68 : 1
+        arcadePlate.setScale(scale)
+        arcadePlate.fillColor = .black.withAlphaComponent(0.82)
+        arcadePlate.strokeColor = .white
+        arcadeBanner.fontColor = .white
+        arcadeBanner.fontSize = call.rawValue.count > 20 ? 18 : 22
+        arcadeBanner.text = call.rawValue
+        if reducedMotion {
+            arcadePlate.run(.sequence([.wait(forDuration:1.4),.hide()]))
+        } else {
+            arcadePlate.run(.sequence([.wait(forDuration:1.2),.fadeOut(withDuration:0.20)]))
+        }
+    }
     private func render() {
         refreshRosterLabels()
         for p in game.players where p.id < playerNodes.count {
@@ -891,6 +910,9 @@ final class CourtScene: SKScene {
         ballShadow.alpha = reducedMotion ? 1 : max(0.35,1-CGFloat(height)*0.012)
         updateArena()
         let presentation = MatchPresentation(game)
+        if presentation.refereeCallSequence > lastPresentation.refereeCallSequence, let call = game.refereeCall, !game.finished {
+            showRefereeCall(call)
+        }
         for cue in presentation.cues(since:lastPresentation) { audio.play(cue) }
         lastPresentation = presentation
         if game.finished { audio.stopCrowd() }
