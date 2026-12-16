@@ -41,6 +41,11 @@ final class CourtScene: SKScene {
     private var leftShoes: [SKShapeNode] = [], rightShoes: [SKShapeNode] = []
     private var leftArms: [SKShapeNode] = [], rightArms: [SKShapeNode] = []
     private let arenaMessage = SKLabelNode(fontNamed:"AvenirNext-Heavy")
+    private var officials:[SKNode] = []
+    private var officialArms:[SKShapeNode] = []
+    private var officialSignalTime:TimeInterval = 0
+    private var officialSignalIndex = 0
+    private var officialDirection:Team = .home
     private var previousHomeScore = 0, previousAwayScore = 0
     private var arcadeScoring = ArcadeScoring()
     private var previousDunks = 0, previousAlleyOops = 0
@@ -126,6 +131,7 @@ final class CourtScene: SKScene {
         backgroundColor = SKColor(red:0.07,green:0.09,blue:0.13,alpha:1)
         buildArena()
         buildCourt()
+        buildOfficials()
         confettiLayer.zPosition = 15; addChild(confettiLayer)
         arcadePlate.position = CGPoint(x:470,y:415)
         arcadePlate.fillColor = .black.withAlphaComponent(0.85)
@@ -239,6 +245,44 @@ final class CourtScene: SKScene {
         }
         #endif
         if !pausedMatch { audio.startCrowd() }
+    }
+    /// Officials are visual only, outside the playing boundary. They never
+    /// obstruct players or alter collision, passing or shot outcomes.
+    private func buildOfficials() {
+        for side in 0..<2 {
+            let official = SKNode()
+            official.zPosition = 5
+            official.position = CGPoint(x:side == 0 ? 360 : 580,y:side == 0 ? 506 : -6)
+            official.zRotation = portraitCourt ? -.pi/2 : 0
+            let torso = SKShapeNode(rectOf:CGSize(width:15,height:15),cornerRadius:3)
+            torso.fillColor = .white; torso.strokeColor = .black; torso.lineWidth = 1
+            official.addChild(torso)
+            for stripe in [-4.0,0,4.0] {
+                athleteDetail(torso,rect:CGRect(x:stripe-0.9,y:-6,width:1.8,height:12),color:.black)
+            }
+            let head = SKShapeNode(circleOfRadius:4.5)
+            head.position = CGPoint(x:0,y:11); head.fillColor = SKColor(red:0.73,green:0.49,blue:0.31,alpha:1)
+            head.strokeColor = .black; head.lineWidth = 0.7; official.addChild(head)
+            for x in [-4.0,4.0] {
+                athleteDetail(official,rect:CGRect(x:x-2.5,y:-15,width:5,height:8),color:.black,radius:2)
+            }
+            let arm = SKShapeNode(rectOf:CGSize(width:5,height:12),cornerRadius:2)
+            arm.fillColor = .white; arm.strokeColor = .black; arm.lineWidth = 0.6
+            arm.position = CGPoint(x:10,y:-2); official.addChild(arm)
+            athleteDetail(official,rect:CGRect(x:-13,y:-8,width:5,height:12),color:.white,radius:2)
+            addChild(official); officials.append(official); officialArms.append(arm)
+        }
+    }
+    private func updateOfficials() {
+        for (i,official) in officials.enumerated() {
+            let target = CGFloat(max(90,min(850,game.ball.x+(i == 0 ? -70 : 70))))
+            if !pausedMatch && !game.finished {
+                official.position.x = reducedMotion ? target : official.position.x+(target-official.position.x)*0.08
+            }
+            let signaling = i == officialSignalIndex && officialSignalTime > 0
+            officialArms[i].position = signaling ? CGPoint(x:10,y:7) : CGPoint(x:10,y:-2)
+            officialArms[i].zRotation = signaling ? (officialDirection == .home ? -.pi/3 : .pi/3) : 0
+        }
     }
     // Match the camera to the full-bleed view without stretching the court or
     // cutting off either basket on narrower and wider iPhones.
@@ -799,6 +843,7 @@ final class CourtScene: SKScene {
                 break
             }
         }
+        officialSignalTime = max(0,officialSignalTime-min(0.15,max(0,currentTime-lastTime)))
         motionPhase += CGFloat(min(0.15,max(0,currentTime-lastTime)))*16
         render()
         #if targetEnvironment(simulator)
@@ -818,6 +863,9 @@ final class CourtScene: SKScene {
     /// A short officiating overlay survives the possession reset and does not
     /// intercept touch input. Reduced motion retains the same readable hold.
     private func showRefereeCall(_ call:RefereeCall) {
+        officialSignalTime = 1.4
+        officialSignalIndex = game.ball.y >= 250 ? 0 : 1
+        officialDirection = game.attackingTeam
         arcadePlate.removeAllActions()
         arcadePlate.isHidden = false
         arcadePlate.alpha = 1
@@ -900,7 +948,7 @@ final class CourtScene: SKScene {
         } else { passTargetRing.isHidden = true; passTargetLine.isHidden = true }
         ballShadow.position = CGPoint(x:game.ball.x,y:game.ball.y)
         let height = reducedMotion ? 0 : game.ballHeight
-        let bounce = game.possession != nil && !reducedMotion && !pausedMatch ? abs(sin(motionPhase*0.7))*5 : 0
+        let bounce = game.possession != nil && !reducedMotion && !pausedMatch && !game.inboundActive && !game.timeoutActive && game.freeThrowsRemaining == 0 ? abs(sin(motionPhase*0.7))*5 : 0
         ballNode.position = CGPoint(x:game.ball.x+(portraitCourt ? height+bounce : 0),y:game.ball.y+(portraitCourt ? 0 : height+bounce))
         ballNode.zRotation = reducedMotion ? 0 : motionPhase*0.35
         ballNode.setScale((portraitCourt ? 1.12 : 1)+CGFloat(height)*0.004)
@@ -915,6 +963,7 @@ final class CourtScene: SKScene {
         }
         for cue in presentation.cues(since:lastPresentation) { audio.play(cue) }
         lastPresentation = presentation
+        updateOfficials()
         if game.finished { audio.stopCrowd() }
         let offense = game.attackingTeam == .home
         let hud = HUD(home:game.homeScore,away:game.awayScore,half:game.half,seconds:Int(ceil(game.gameClock)),shot:Int(ceil(game.shotClock)),makes:game.makes,attempts:game.attempts,turnovers:game.turnovers,status:game.status + (p.name.isEmpty ? "" : " • " + p.name),offense:offense,finished:game.finished,paused:pausedMatch, stamina:Int(p.stamina*100),homeFouls:game.homeFouls,awayFouls:game.awayFouls,freeThrows:game.freeThrowsRemaining,ftMade:game.freeThrowsMade,ftAttempts:game.freeThrowsAttempted,steals:game.steals,meter:game.shotMeter,feedback:game.lastShotFeedback,canShoot:game.canShoot,canPass:game.canPass,canDefend:game.canGuard, careerStats:careerStats, requestPass:game.isPlayerLocked && game.possession != game.selected, canCallScreen:game.canCallScreen, canRollPass:game.canRollPass, screenPhase:game.screenPhase, homeTimeouts:game.homeTimeoutsRemaining, timeoutActive:game.timeoutActive, canCallTimeout:game.canCallTimeout, broadcastBreak:broadcastBreak,canCrossover:game.canCrossover,closeRangeShot:game.closeRangeShot,canAlleyOop:game.canAlleyOop,prefersSpin:game.prefersSpin,heat:game.selectedHeat.streak,buzzerTeam:game.lastBuzzerPeriod == game.half ? game.lastBuzzerTeam : nil,achievement:game.achievementSnapshot,stealReady:game.canSteal,shotOpenness:game.shotOpenness,canSwitchPlayer:game.canSwitchPlayer,canPumpFake:game.canPumpFake,guarding:game.guarding,shotPoints:game.availableShotPoints,awayTimeouts:game.awayTimeoutsRemaining,opponentTimeout:game.timeoutTeam == .away,canIntentionalFoul:game.canIntentionalFoul)
@@ -982,7 +1031,7 @@ final class CourtScene: SKScene {
     func cancelSubstitution(slot:Int) { game.cancelSubstitution(slot:slot) }
     func stopAudio() { audio.stop() }
     func pauseIfActive() { if !pausedMatch && !game.finished {togglePause()} }
-    func resetMatch() { game = Game(seed:UInt64.random(in:1...UInt64.max),halfLength:halfLength,home:home,away:away,homeLineup:homeLineup,awayLineup:awayLineup,lockedPlayer:lockedPlayer,difficulty:difficulty,scenario:scenario); pausedMatch = true; broadcastBreak = "STARTING LINEUPS"; lastTime = 0; previousHomeScore = game.homeScore; previousAwayScore = game.awayScore; arcadeScoring = ArcadeScoring(home:game.homeScore,away:game.awayScore); previousDunks = 0; previousAlleyOops = 0; previousBuzzers = 0; celebratedFinal = false; confettiLayer.removeAllChildren(); scoringEffects.removeAllChildren(); for rail in arenaRails { rail.removeAllActions(); rail.alpha = 0.68 }; motionPhase = 0; gaitPhases = game.players.map { CGFloat($0.id)*0.67 }; for mascot in mascotNodes.values { mascot.removeAllActions(); mascot.setScale(1); mascot.zRotation = 0 }; arcadePlate.removeAllActions(); arcadePlate.alpha = 0; displayedSubstitutionCount = -1; displayedSelection = -1; arenaMessage.removeAction(forKey:"message"); arenaMessage.text = arenaIdleMessage; for section in crowdSections { section.removeAllActions(); section.setScale(1) }; lastPresentation = MatchPresentation(game); previousPositions = game.players.map { $0.position }; audio.stop(); render() }
+    func resetMatch() { officialSignalTime = 0; game = Game(seed:UInt64.random(in:1...UInt64.max),halfLength:halfLength,home:home,away:away,homeLineup:homeLineup,awayLineup:awayLineup,lockedPlayer:lockedPlayer,difficulty:difficulty,scenario:scenario); pausedMatch = true; broadcastBreak = "STARTING LINEUPS"; lastTime = 0; previousHomeScore = game.homeScore; previousAwayScore = game.awayScore; arcadeScoring = ArcadeScoring(home:game.homeScore,away:game.awayScore); previousDunks = 0; previousAlleyOops = 0; previousBuzzers = 0; celebratedFinal = false; confettiLayer.removeAllChildren(); scoringEffects.removeAllChildren(); for rail in arenaRails { rail.removeAllActions(); rail.alpha = 0.68 }; motionPhase = 0; gaitPhases = game.players.map { CGFloat($0.id)*0.67 }; for mascot in mascotNodes.values { mascot.removeAllActions(); mascot.setScale(1); mascot.zRotation = 0 }; arcadePlate.removeAllActions(); arcadePlate.alpha = 0; displayedSubstitutionCount = -1; displayedSelection = -1; arenaMessage.removeAction(forKey:"message"); arenaMessage.text = arenaIdleMessage; for section in crowdSections { section.removeAllActions(); section.setScale(1) }; lastPresentation = MatchPresentation(game); previousPositions = game.players.map { $0.position }; audio.stop(); render() }
 }
 
 /// All sounds are bundled, original procedural samples. Ambient session respects silent mode.

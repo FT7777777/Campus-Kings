@@ -888,6 +888,14 @@ public struct Game {
             return max(0,1-defender.position.distance(player.position)/80) * (0.65 + defender.defense*0.35/0.65) * hesitation
         }.max().map { min(1,$0) } ?? 0
     }
+    /// Contact is more likely on tightly contested close-range finishes,
+    /// without punishing ordinary open shots or passive defense.
+    public static func shootingFoulChance(contest:Double,distance:Double) -> Double {
+        guard contest.isFinite, distance.isFinite, distance >= 0, contest > 0.55 else { return 0 }
+        let pressure = min(1,contest)
+        let closeContact = distance <= 105 ? 0.025 : 0
+        return min(0.14,0.055+(pressure-0.55)*0.09+closeContact)
+    }
     private mutating func startShot(_ p:Int,timing:Double = 0.65, alleyOop:Bool = false) {
         screen = nil
         substitutionWindow = false
@@ -907,7 +915,7 @@ public struct Game {
             if contest > 0.55 { lastShotFeedback += " • contested" }
             else if arcadeBonus > 0 { lastShotFeedback = "Excellent release • perfect open shot" }
         } else { lastShotFeedback = "" }
-        if contest > 0.55 && random() < 0.075, let defender = nearestOpponent(to:p) {
+        if contest > 0.55 && random() < Self.shootingFoulChance(contest:contest,distance:distance), let defender = nearestOpponent(to:p) {
             registerFoul(defender: defender, shooter:p, shots:three ? 3 : 2); return
         }
         let made = random() < chance

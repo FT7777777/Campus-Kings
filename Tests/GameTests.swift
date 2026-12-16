@@ -69,6 +69,14 @@ final class GameTests: XCTestCase {
         game.step(0.05)
         XCTAssertLessThan(game.gameClock,clock)
     }
+    func testShootingContactFoulProbability() {
+        XCTAssertEqual(Game.shootingFoulChance(contest:0.4,distance:40),0)
+        XCTAssertEqual(Game.shootingFoulChance(contest:.nan,distance:40),0)
+        XCTAssertEqual(Game.shootingFoulChance(contest:0.9,distance:-1),0)
+        XCTAssertGreaterThan(Game.shootingFoulChance(contest:0.9,distance:40),Game.shootingFoulChance(contest:0.9,distance:200))
+        XCTAssertGreaterThan(Game.shootingFoulChance(contest:0.9,distance:40),Game.shootingFoulChance(contest:0.6,distance:40))
+        XCTAssertLessThanOrEqual(Game.shootingFoulChance(contest:1,distance:30),0.14)
+    }
     func testInitialStateAndMovement() {
         var game = Game(); XCTAssertEqual(game.players.count,10); XCTAssertEqual(game.possession,0)
         let start = game.players[0].position; game.input = Vec(1,0); for _ in 0..<20 {game.step(0.05)}
