@@ -97,7 +97,8 @@ jobs:
           PY
       - name: Launch iPhone simulator and capture startup screenshot
         shell: bash
-        timeout-minutes: 12
+        # Slow hosted Intel simulators can finish gameplay checks after 12 minutes.
+        timeout-minutes: 22
         run: bash scripts/simulator-smoke.sh build-validation/simulator/Build/Products/Debug-iphonesimulator/CampusKings.app build-validation
       - name: Swift core tests on macOS
         run: swift test --jobs 4

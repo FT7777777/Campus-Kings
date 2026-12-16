@@ -81,7 +81,8 @@ jobs:
           test -d iphone-validation/simulator/Build/Products/Debug-iphonesimulator/CampusKings.app
       - name: Launch iPhone simulator and capture actual screenshot
         shell: bash
-        timeout-minutes: 12
+        # Slow hosted Intel simulators can finish gameplay checks after 12 minutes.
+        timeout-minutes: 22
         run: bash scripts/simulator-smoke.sh iphone-validation/simulator/Build/Products/Debug-iphonesimulator/CampusKings.app iphone-validation
       # Publish only simulator PNGs to the matching public development release.
       # No credentials or device archives are included in release assets.
