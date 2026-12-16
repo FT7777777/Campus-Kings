@@ -107,6 +107,24 @@ final class GameTests: XCTestCase {
             XCTAssertLessThanOrEqual(PhoneControlLayout.joystickDiameter(availableWidth:width)+218,width)
         }
     }
+    func testShotTimingCueAndQualityAgree() {
+        XCTAssertEqual(ShotTiming.cue(0.2),"HOLD")
+        XCTAssertEqual(ShotTiming.cue(0.68),"RELEASE!")
+        XCTAssertEqual(ShotTiming.cue(0.9),"LATE")
+        XCTAssertTrue(ShotTiming.isPerfect(0.65))
+        XCTAssertFalse(ShotTiming.isPerfect(0.60))
+        XCTAssertEqual(ShotTiming.quality(0.68),1,accuracy:0.0001)
+        XCTAssertEqual(ShotTiming.quality(.nan),0)
+        XCTAssertLessThan(ShotTiming.quality(0.9),ShotTiming.quality(0.68))
+    }
+    func testGuardToggleUnavailableOnOffense() {
+        var game = Game()
+        game.toggleGuard()
+        XCTAssertFalse(game.guarding)
+        game.registerFoul(defender:5,shooter:0,shots:2)
+        game.toggleGuard()
+        XCTAssertFalse(game.guarding)
+    }
     func testThumbDeadZoneAndSprintHysteresis() {
         XCTAssertEqual(ThumbControl.movement(Vec(2,1),radius:32,wasSprinting:false).input,.zero)
         XCTAssertEqual(ThumbControl.movement(Vec(.nan,0),radius:32,wasSprinting:true).input,.zero)

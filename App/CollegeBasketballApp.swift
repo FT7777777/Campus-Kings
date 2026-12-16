@@ -49,9 +49,10 @@ final class MatchController: ObservableObject {
             if let data = try? JSONEncoder().encode(lifetime) { UserDefaults.standard.set(data,forKey:key) }
         }
         if hapticControls, !value.paused, !value.finished {
-            let wasInWindow = hud.meter.map { abs($0-0.68) <= 0.045 } ?? false
-            let inWindow = value.meter.map { abs($0-0.68) <= 0.045 } ?? false
+            let wasInWindow = hud.meter.map { ShotTiming.isPerfect($0) } ?? false
+            let inWindow = value.meter.map { ShotTiming.isPerfect($0) } ?? false
             if inWindow && !wasInWindow { UISelectionFeedbackGenerator().selectionChanged() }
+            if value.stealReady && !hud.stealReady && !value.offense { UIImpactFeedbackGenerator(style:.light).impactOccurred() }
         }
         if hud != value { hud = value }
     }
@@ -80,6 +81,7 @@ struct HUD: Equatable {
     var shotOpenness = ""
     var canSwitchPlayer = false
     var canPumpFake = false
+    var guarding = false
     var clock: String { String(format: "%d:%02d",seconds/60,seconds%60) }
     var period: String { half <= 2 ? "H\(half)" : "OT\(half-2)" }
 }
@@ -97,7 +99,7 @@ struct GameView: View {
     init(home: School, away: School, settings: ExhibitionSettings, halfLength: Double = 120, stage: MatchStage = .exhibition, visitorVenue: Bool = false, onFinish: ((Int,Int) -> Void)? = nil, onBoxFinish: ((Int,Int,RecordedGameBox) -> Void)? = nil, lockedPlayer: Int? = nil, onCareerFinish: ((Int,Int,PlayerBox) -> Void)? = nil, challengeObjective: String? = nil, scenario: ArcadeScenario? = nil, arcadeChallenge: ArcadeChallenge? = nil, onExit: @escaping () -> Void) { _model = StateObject(wrappedValue: MatchController(home: home, away: away, settings: settings, halfLength: halfLength, lockedPlayer:lockedPlayer, stage:stage, visitorVenue:visitorVenue, scenario:scenario)); self.stage = stage; self.onExit = onExit; self.onFinish = onFinish; self.onBoxFinish = onBoxFinish; self.lockedPlayer = lockedPlayer; self.onCareerFinish = onCareerFinish; self.challengeObjective = challengeObjective; self.arcadeChallenge = arcadeChallenge; self.arcadeDifficulty = settings.difficulty ?? .standard }
     @State private var stick = CGSize.zero
     @GestureState private var thumbDragging = false
-    @GestureState private var guardHeld = false
+    @GestureState private var moveHeld = false
     @GestureState private var passHeld = false
     @GestureState private var shotHeld = false
     @State private var shooting = false
@@ -219,7 +221,7 @@ struct GameView: View {
                                         Label("Drag to move • drag farther to sprint",systemImage:"move.3d")
                                         Label(model.quickTapShooting ? "Tap shoot • hold for timing • swipe down to cancel" : "Tap to fake • hold to shoot • swipe down to cancel",systemImage:"basketball")
                                         Label("Swipe pass or switch to aim",systemImage:"hand.draw")
-                                        Label("Hold guard • steal when green",systemImage:"shield")
+                                        Label("Tap guard on or off • steal when green",systemImage:"shield")
                                 }.font(.caption2).foregroundStyle(.secondary).frame(maxWidth:.infinity,alignment:.leading)
                             }
                             if model.hud.finished {
@@ -296,16 +298,17 @@ struct GameView: View {
                         .lineLimit(1).minimumScaleFactor(0.75)
                 }
                 if model.hud.heat > 0 {
-                    Image(systemName:"flame.fill").foregroundStyle(.orange)
+                    Label("\(model.hud.heat)",systemImage:"flame.fill").font(.system(size:10,weight:.heavy)).foregroundStyle(.orange)
+                        .accessibilityLabel("Hot streak \(model.hud.heat)")
                 }
             }
             if let meter = model.hud.meter {
                 GeometryReader { g in
                     ZStack(alignment:.leading) {
                         Capsule().fill(.black.opacity(0.25))
-                        Capsule().fill(abs(meter-0.68) <= 0.045 ? Color.green : Color.orange)
+                        Capsule().fill(ShotTiming.isPerfect(meter) ? Color.green : Color.orange)
                             .frame(width:g.size.width*CGFloat(meter))
-                        Rectangle().fill(.green).frame(width:4).offset(x:g.size.width*0.68-2)
+                        Rectangle().fill(.green).frame(width:4).offset(x:g.size.width*CGFloat(ShotTiming.target)-2)
                     }
                 }.frame(height:7).frame(height:12).accessibilityLabel("Shot timing meter")
             } else {
@@ -344,7 +347,7 @@ struct GameView: View {
                     phoneMoveControl
                     phoneAux("FAKE",icon:"arrow.uturn.up",enabled:model.hud.canPumpFake) { model.court.pumpFake() }
                 } else {
-                    // Hold to shade the ball; release or drag the joystick to take over.
+                    // Toggle assisted defense, then use the same thumb to move or steal.
                     guardControl
                     Color.clear.frame(width:64,height:44).allowsHitTesting(false)
                     Color.clear.frame(width:44,height:44).allowsHitTesting(false)
@@ -369,17 +372,20 @@ struct GameView: View {
             .accessibilityAction { if enabled { model.court.switchPlayer() } }
     }
     private var guardControl: some View {
-        Text(guardHeld ? "GUARDING" : "GUARD").font(.system(size:10,weight:.heavy))
-            .frame(width:64,height:44)
-            .background(controlSurface(guardHeld ? .green : .cyan,enabled:model.hud.canDefend))
-            .contentShape(Rectangle())
-            .gesture(DragGesture(minimumDistance:0)
-                .updating($guardHeld) { _, active, _ in active = true }
-                .onChanged { _ in model.court.setGuard(model.hud.canDefend) }
-                .onEnded { _ in model.court.setGuard(false) })
-            .onChange(of:guardHeld) { _, held in if !held { model.court.setGuard(false) } }
-            .onDisappear { model.court.setGuard(false) }
-            .accessibilityLabel("Hold to guard ball handler")
+        let enabled = model.hud.canDefend && !model.hud.paused && !model.hud.finished
+        return Button {
+            model.court.toggleGuard()
+        } label: {
+            Text(model.hud.guarding ? "GUARD ON" : "GUARD")
+                .font(.system(size:10,weight:.heavy))
+                .frame(width:64,height:44)
+                .background(controlSurface(model.hud.guarding ? .green : .cyan,enabled:enabled))
+                .foregroundStyle(enabled ? Color.white : Color.gray)
+        }.buttonStyle(.plain)
+            .disabled(!enabled)
+            .accessibilityLabel("Assisted defense")
+            .accessibilityValue(model.hud.guarding ? "On" : "Off")
+            .accessibilityHint("Tap to toggle. Manual movement overrides assistance.")
     }
     private func phoneAux(_ title:String,icon:String,enabled:Bool,perform:@escaping () -> Void) -> some View {
         Button(action:perform) {
@@ -398,7 +404,7 @@ struct GameView: View {
             .frame(width:64,height:44)
             .background(controlSurface(Color.cyan,enabled:enabled)).shadow(color:.black.opacity(0.65),radius:1,x:0,y:1)
             .contentShape(Rectangle())
-            .gesture(DragGesture(minimumDistance:0).onChanged { value in
+            .gesture(DragGesture(minimumDistance:0).updating($moveHeld) { _, active, _ in active = true }.onChanged { value in
                 if enabled { moveAim = value.translation }
             }.onEnded { value in
                 moveAim = .zero
@@ -406,6 +412,9 @@ struct GameView: View {
                 let dx = Double(value.translation.width), dy = Double(-value.translation.height)
                 model.court.crossover(aim:hypot(dx,dy) > 12 ? Vec(dx,dy).unit : nil)
             })
+            .onChange(of:moveHeld) { _, held in if !held { moveAim = .zero } }
+            .onDisappear { moveAim = .zero }
+            .foregroundStyle(enabled ? Color.white : Color.gray)
             .accessibilityLabel("Tap to cross, swipe sideways to spin")
             .accessibilityAddTraits(.isButton)
             .accessibilityAction { if enabled { model.court.crossover() } }
@@ -442,15 +451,15 @@ struct GameView: View {
     }
     private var shootControl: some View {
         return ZStack(alignment:.bottom) {
-            Text(shotCancel ? "CANCEL" : shooting ? "RELEASE" : model.hud.closeRangeShot ? "FINISH" : "SHOOT")
+            Text(shotCancel ? "CANCEL" : shooting ? ShotTiming.cue(model.hud.meter ?? 0) : model.hud.closeRangeShot ? "FINISH" : "SHOOT")
                 .font(.system(size:11,weight:.heavy))
                 .frame(maxWidth:.infinity,maxHeight:.infinity)
             if shooting, let meter = model.hud.meter {
                 GeometryReader { g in
                     ZStack(alignment:.leading) {
                         Capsule().fill(.black.opacity(0.55))
-                        Capsule().fill(abs(meter-0.68) <= 0.045 ? Color.green : Color.orange).frame(width:g.size.width*CGFloat(meter))
-                        Rectangle().fill(.green).frame(width:3).offset(x:g.size.width*0.68-1.5)
+                        Capsule().fill(ShotTiming.isPerfect(meter) ? Color.green : Color.orange).frame(width:g.size.width*CGFloat(meter))
+                        Rectangle().fill(.green).frame(width:3).offset(x:g.size.width*CGFloat(ShotTiming.target)-1.5)
                     }
                 }.frame(height:5).padding(.horizontal,5).padding(.bottom,4)
             }

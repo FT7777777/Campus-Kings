@@ -29,6 +29,22 @@ public enum PhoneControlLayout {
         return min(112,max(80,availableWidth-218))
     }
 }
+public enum ShotTiming {
+    public static let target = 0.68
+    public static let perfectHalfWidth = 0.045
+    public static func isPerfect(_ meter:Double) -> Bool {
+        meter.isFinite && abs(meter-target) <= perfectHalfWidth
+    }
+    public static func quality(_ meter:Double) -> Double {
+        guard meter.isFinite else { return 0 }
+        return max(0,1-abs(meter-target)/0.45)
+    }
+    public static func cue(_ meter:Double) -> String {
+        guard meter.isFinite else { return "HOLD" }
+        if isPerfect(meter) { return "RELEASE!" }
+        return meter < target ? "HOLD" : "LATE"
+    }
+}
 public enum ThumbControl {
     public static func movement(_ drag:Vec,radius:Double,wasSprinting:Bool) -> (input:Vec,sprint:Bool) {
         guard drag.x.isFinite, drag.y.isFinite, radius.isFinite, radius > 0 else { return (.zero,false) }
@@ -357,6 +373,7 @@ public struct Game {
     public mutating func setGuard(_ enabled:Bool) {
         guarding = enabled && canGuard
     }
+    public mutating func toggleGuard() { setGuard(!guarding) }
     /// Help the player stay between the ball and the defending basket.
     /// A manual joystick input always overrides this optional assistance.
     public static func guardDirection(defender:Vec,handler:Vec,hoop:Vec) -> Vec {
@@ -742,7 +759,7 @@ public struct Game {
             return
         }
         if meter < 0.15 && quickTap { shoot(timing:0.65); return }
-        shoot(timing: max(0, 1 - abs(meter - 0.68) / 0.45))
+        shoot(timing: ShotTiming.quality(meter))
     }
     public mutating func shoot(timing: Double = 0.65) {
         guard !finished else { return }

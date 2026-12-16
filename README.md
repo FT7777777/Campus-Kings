@@ -159,3 +159,5 @@ Choose Precision, Balanced or Responsive thumb travel, enable stronger control c
 The iPhone keeps a full-bleed arena, with a compact transparent scoreboard, 44-point pause and timeout targets, additional baseline clearance, and smaller scoring notifications. Visual verification requires fresh simulator screenshots.
 
 The portrait control cluster adapts the joystick diameter to the available screen width without shrinking action buttons below 44 points. A compact stamina bar and fixed-height shot feedback region keep the thumb controls stable while gameplay status changes.
+
+One-thumb arcade refinements: tap GUARD to toggle assisted defensive positioning, with manual joystick override and automatic cancellation on possession changes or pauses. STEAL readiness has optional haptic feedback; the shot button gives HOLD, RELEASE! and LATE cues from the same timing model used to score releases. Hot streak count is visible on the HUD and interrupted dribble gestures clear their preview.
