@@ -29,6 +29,17 @@ final class GameTests: XCTestCase {
         game.step(0.05)
         XCTAssertLessThan(game.gameClock,clock)
     }
+    func testDribblingPastSidelineTriggersInbound() {
+        var game = Game()
+        game.input = Vec(0,1)
+        for _ in 0..<80 {
+            game.step(0.05)
+            if game.inboundActive { break }
+        }
+        XCTAssertTrue(game.inboundActive)
+        XCTAssertEqual(game.attackingTeam,.away)
+        XCTAssertEqual(game.turnovers,1)
+    }
     func testBoundaryTolerance() {
         XCTAssertFalse(Game.crossedBoundary(Vec(20,480)))
         XCTAssertFalse(Game.crossedBoundary(Vec(19,481)))
@@ -259,8 +270,15 @@ final class GameTests: XCTestCase {
         XCTAssertNil(legacy.shotMeter)
     }
     func testSprintConsumesEnergyAndRestRecovers() {
-        var g = Game(); g.input = Vec(0,1); g.sprinting = true
-        for _ in 0..<80 {g.step(0.05)}
+        var g = Game(); g.sprinting = true
+        // Stay in the frontcourt while alternating short sprint segments.
+        g.input = Vec(1,0)
+        for _ in 0..<10 { g.step(0.05) }
+        for tick in 0..<70 {
+            g.input = Vec(0,(tick/10)%2 == 0 ? 1 : -1)
+            g.step(0.05)
+        }
+        XCTAssertEqual(g.possession,0)
         XCTAssertLessThan(g.players[0].stamina,0.8)
         let energy = g.players[0].stamina; g.input = .zero; g.sprinting = false
         for _ in 0..<40 {g.step(0.05)}
@@ -409,7 +427,12 @@ final class GameTests: XCTestCase {
         var g = Game(home:school)
         let original = g.players[0].rosterID!
         g.input = Vec(1,0); g.sprinting = true
-        for _ in 0..<120 { g.step(0.05) }
+        for _ in 0..<10 { g.step(0.05) }
+        for tick in 0..<110 {
+            g.input = Vec(0,(tick/10)%2 == 0 ? 1 : -1)
+            g.step(0.05)
+        }
+        XCTAssertEqual(g.possession,0)
         XCTAssertLessThan(g.players[0].stamina,0.58)
         g.registerFoul(defender:5,shooter:0,shots:1)
         g.shoot(timing:1)
@@ -612,8 +635,13 @@ final class GameTests: XCTestCase {
 
     func testTimeoutFreezesClocksAndRecoversEnergy() {
         var g = Game(seed:17)
-        g.input = Vec(0,1); g.sprinting = true
-        for _ in 0..<35 { g.step(0.05) }
+        g.input = Vec(1,0); g.sprinting = true
+        for _ in 0..<10 { g.step(0.05) }
+        for tick in 0..<25 {
+            g.input = Vec(0,(tick/10)%2 == 0 ? 1 : -1)
+            g.step(0.05)
+        }
+        XCTAssertEqual(g.possession,0)
         let energy = g.players[g.selected].stamina
         let clock = g.gameClock, shot = g.shotClock, possession = g.possession
         let score = g.homeScore
