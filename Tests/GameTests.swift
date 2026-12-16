@@ -97,6 +97,16 @@ final class GameTests: XCTestCase {
         XCTAssertFalse(game.guarding)
         XCTAssertFalse(game.canSteal)
     }
+    func testPortraitControlLayoutKeepsTouchTargetsOnSmallAndLargePhones() {
+        XCTAssertEqual(PhoneControlLayout.joystickDiameter(availableWidth:320),102)
+        XCTAssertEqual(PhoneControlLayout.joystickDiameter(availableWidth:375),112)
+        XCTAssertEqual(PhoneControlLayout.joystickDiameter(availableWidth:430),112)
+        XCTAssertEqual(PhoneControlLayout.joystickDiameter(availableWidth:300),82)
+        XCTAssertEqual(PhoneControlLayout.joystickDiameter(availableWidth:.nan),100)
+        for width in [300.0,320,375,390,430] {
+            XCTAssertLessThanOrEqual(PhoneControlLayout.joystickDiameter(availableWidth:width)+218,width)
+        }
+    }
     func testThumbDeadZoneAndSprintHysteresis() {
         XCTAssertEqual(ThumbControl.movement(Vec(2,1),radius:32,wasSprinting:false).input,.zero)
         XCTAssertEqual(ThumbControl.movement(Vec(.nan,0),radius:32,wasSprinting:true).input,.zero)

@@ -19,6 +19,16 @@ public enum CourtOrientation {
     }
 }
 /// Thumb-relative movement with a dead zone and sprint hysteresis.
+/// Keeps the action targets at least 44 points while adapting the movement pad
+/// to the available portrait width and reserving space for the safe margins.
+public enum PhoneControlLayout {
+    public static func joystickDiameter(availableWidth:Double) -> Double {
+        guard availableWidth.isFinite else { return 100 }
+        // Two 64-point actions, one 44-point action, two 5-point gaps,
+        // an 8-point cluster gap, 8 points of cluster padding, 20 outer points.
+        return min(112,max(80,availableWidth-218))
+    }
+}
 public enum ThumbControl {
     public static func movement(_ drag:Vec,radius:Double,wasSprinting:Bool) -> (input:Vec,sprint:Bool) {
         guard drag.x.isFinite, drag.y.isFinite, radius.isFinite, radius > 0 else { return (.zero,false) }

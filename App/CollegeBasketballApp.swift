@@ -118,7 +118,7 @@ struct GameView: View {
                     achievementOverlay
                     Spacer(minLength:0)
                     if !model.hud.paused && !model.hud.finished {
-                        portraitControls
+                        portraitControls(availableWidth:proxy.size.width)
                     }
                 }.padding(.top,2)
                 if model.hud.paused || model.hud.finished {
@@ -254,17 +254,18 @@ struct GameView: View {
                         }.frame(maxWidth:500).background(.black.opacity(0.92),in:RoundedRectangle(cornerRadius:12)).padding(4)
                     }
     }
-    private var portraitControls: some View {
-                    VStack(spacing:6) {
+    private func portraitControls(availableWidth:CGFloat) -> some View {
+        let diameter = CGFloat(PhoneControlLayout.joystickDiameter(availableWidth:Double(availableWidth)))
+        return VStack(spacing:6) {
                         floatingMatchStatus
                             .frame(maxWidth:.infinity,alignment:.leading)
                             .allowsHitTesting(false)
                         HStack(spacing:8) {
                             if !model.leftHanded { Spacer(minLength:0) }
                             HStack(spacing:8) {
-                                if model.leftHanded { joystick(size:100) }
+                                if model.leftHanded { joystick(size:diameter) }
                                 phoneActions
-                                if !model.leftHanded { joystick(size:100) }
+                                if !model.leftHanded { joystick(size:diameter) }
                             }.padding(4)
                             if model.leftHanded { Spacer(minLength:0) }
                         }
@@ -279,9 +280,20 @@ struct GameView: View {
             HStack(spacing:8) {
                 Text(model.hud.status).font(.caption2.bold()).lineLimit(1)
                 Spacer(minLength:0)
-                Text("ENERGY \(model.hud.stamina)%").font(.system(size:10,weight:.bold,design:.monospaced))
+                HStack(spacing:4) {
+                    Capsule().fill(.black.opacity(0.35))
+                        .overlay(alignment:.leading) {
+                            GeometryReader { geometry in
+                                Capsule().fill(model.hud.stamina < 25 ? Color.orange : Color.green)
+                                    .frame(width:geometry.size.width*CGFloat(min(100,max(0,model.hud.stamina)))/100)
+                            }
+                        }.frame(width:30,height:5)
+                    Text("\(model.hud.stamina)%").font(.system(size:10,weight:.bold,design:.monospaced))
+                }.accessibilityLabel("Energy \(model.hud.stamina) percent")
                 if !model.hud.shotOpenness.isEmpty {
-                    Text(model.hud.shotOpenness).font(.system(size:9,weight:.heavy)).foregroundStyle(model.hud.shotOpenness == "OPEN" ? Color.green : model.hud.shotOpenness == "CONTESTED" ? Color.red : Color.yellow)
+                    Text(model.hud.shotOpenness).font(.system(size:9,weight:.heavy))
+                        .foregroundStyle(model.hud.shotOpenness == "OPEN" ? Color.green : model.hud.shotOpenness == "CONTESTED" ? Color.red : Color.yellow)
+                        .lineLimit(1).minimumScaleFactor(0.75)
                 }
                 if model.hud.heat > 0 {
                     Image(systemName:"flame.fill").foregroundStyle(.orange)
@@ -295,9 +307,12 @@ struct GameView: View {
                             .frame(width:g.size.width*CGFloat(meter))
                         Rectangle().fill(.green).frame(width:4).offset(x:g.size.width*0.68-2)
                     }
-                }.frame(height:7).accessibilityLabel("Shot timing meter")
-            } else if !model.hud.feedback.isEmpty {
-                Text(model.hud.feedback).font(.caption2.bold()).foregroundStyle(.white).lineLimit(1)
+                }.frame(height:7).frame(height:12).accessibilityLabel("Shot timing meter")
+            } else {
+                Text(model.hud.feedback.isEmpty ? " " : model.hud.feedback)
+                    .font(.caption2.bold()).foregroundStyle(.white).lineLimit(1)
+                    .frame(height:12,alignment:.leading)
+                    .accessibilityHidden(model.hud.feedback.isEmpty)
             }
         }.foregroundStyle(.white)
             .shadow(color:.black.opacity(0.95),radius:2,x:0,y:1)

@@ -157,3 +157,5 @@ Choose Precision, Balanced or Responsive thumb travel, enable stronger control c
 ### Portrait HUD refinement
 
 The iPhone keeps a full-bleed arena, with a compact transparent scoreboard, 44-point pause and timeout targets, additional baseline clearance, and smaller scoring notifications. Visual verification requires fresh simulator screenshots.
+
+The portrait control cluster adapts the joystick diameter to the available screen width without shrinking action buttons below 44 points. A compact stamina bar and fixed-height shot feedback region keep the thumb controls stable while gameplay status changes.
