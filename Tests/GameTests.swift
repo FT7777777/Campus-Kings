@@ -29,6 +29,35 @@ final class GameTests: XCTestCase {
         game.step(0.05)
         XCTAssertLessThan(game.gameClock,clock)
     }
+    func testBoundaryTolerance() {
+        XCTAssertFalse(Game.crossedBoundary(Vec(20,480)))
+        XCTAssertFalse(Game.crossedBoundary(Vec(19,481)))
+        XCTAssertTrue(Game.crossedBoundary(Vec(17,250)))
+        XCTAssertTrue(Game.crossedBoundary(Vec(923,250)))
+        XCTAssertTrue(Game.crossedBoundary(Vec(470,17)))
+        XCTAssertTrue(Game.crossedBoundary(Vec(470,483)))
+        XCTAssertFalse(Game.crossedBoundary(Vec(.nan,250)))
+    }
+    func testOutOfBoundsTurnsBallOverAndFreezesClocks() {
+        var game = Game()
+        XCTAssertFalse(game.registerOutOfBounds(handler:1))
+        XCTAssertTrue(game.registerOutOfBounds(handler:0))
+        XCTAssertEqual(game.attackingTeam,.away)
+        XCTAssertEqual(game.turnovers,1)
+        XCTAssertEqual(game.playerStats[0].turnovers,1)
+        XCTAssertTrue(game.inboundActive)
+        XCTAssertFalse(game.canSwitchPlayer)
+        XCTAssertFalse(game.canGuard)
+        let clock = game.gameClock, shot = game.shotClock
+        for _ in 0..<13 { game.step(0.05) }
+        XCTAssertEqual(game.gameClock,clock)
+        XCTAssertEqual(game.shotClock,shot)
+        if game.inboundActive { game.step(0.05) }
+        XCTAssertFalse(game.inboundActive)
+        XCTAssertTrue(game.canSwitchPlayer)
+        game.step(0.05)
+        XCTAssertLessThan(game.gameClock,clock)
+    }
     func testInitialStateAndMovement() {
         var game = Game(); XCTAssertEqual(game.players.count,10); XCTAssertEqual(game.possession,0)
         let start = game.players[0].position; game.input = Vec(1,0); for _ in 0..<20 {game.step(0.05)}

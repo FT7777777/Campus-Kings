@@ -142,6 +142,25 @@ public struct Game {
     public private(set) var homeTimeoutsRemaining = 4
     public private(set) var awayTimeoutsRemaining = 4
     public private(set) var timeoutActive = false
+    private var inboundDelay = 0.0
+    public var inboundActive: Bool { inboundDelay > 0 }
+    /// Player-center boundary with a small buffer outside the movement clamp.
+    /// Only a deliberate dribble out of play triggers a whistle.
+    static func crossedBoundary(_ proposed:Vec) -> Bool {
+        proposed.x.isFinite && proposed.y.isFinite &&
+        (proposed.x < 18 || proposed.x > 922 || proposed.y < 18 || proposed.y > 482)
+    }
+    @discardableResult mutating func registerOutOfBounds(handler:Int) -> Bool {
+        guard !finished, !timeoutActive, !inboundActive, freeThrowShooter == nil,
+              flight == nil, possession == handler, players.indices.contains(handler) else { return false }
+        let team = players[handler].team
+        if team == .home { turnovers += 1 }
+        playerStats[handler].turnovers += 1
+        restartPossession(team.other)
+        inboundDelay = 0.65
+        status = "Out of bounds • " + teamName(team.other) + " inbound"
+        return true
+    }
     public private(set) var timeoutTeam: Team? = nil
     private var opponentTimeoutTime = 0.0
     private var lastOpponentTimeoutClock = Double.infinity
@@ -154,7 +173,7 @@ public struct Game {
         half >= 2 && seconds > 0.5 && seconds <= 18 && (1...6).contains(deficit) && shotClock >= seconds
     }
     public var canCallTimeout: Bool {
-        guard !finished, !timeoutActive, lockedPlayer == nil, homeTimeoutsRemaining > 0,
+        guard !finished, !timeoutActive, !inboundActive, lockedPlayer == nil, homeTimeoutsRemaining > 0,
               gameClock > 0, shotClock > 0, flight == nil, freeThrowShooter == nil,
               shotMeter == nil, let p = possession else { return false }
         return players[p].team == .home
@@ -167,7 +186,7 @@ public struct Game {
         return true
     }
     @discardableResult mutating func callOpponentTimeout() -> Bool {
-        guard !finished, !timeoutActive, awayTimeoutsRemaining > 0, gameClock > 0, shotClock > 0, flight == nil, freeThrowShooter == nil, shotMeter == nil, let p = possession, players[p].team == .away else { return false }
+        guard !finished, !timeoutActive, !inboundActive, awayTimeoutsRemaining > 0, gameClock > 0, shotClock > 0, flight == nil, freeThrowShooter == nil, shotMeter == nil, let p = possession, players[p].team == .away else { return false }
         awayTimeoutsRemaining -= 1
         lastOpponentTimeoutClock = gameClock
         opponentTimeoutTime = 1.8
@@ -399,8 +418,8 @@ public struct Game {
         status = "Alley-oop lob!"
         return true
     }
-    public var canShoot: Bool { !finished && !timeoutActive && (isHomeFreeThrow || (freeThrowShooter == nil && flight == nil && possession.map { players[$0].team == .home && (lockedPlayer == nil || $0 == lockedPlayer) } == true)) }
-    public var canPass: Bool { !finished && !timeoutActive && freeThrowShooter == nil && shotMeter == nil && flight == nil && possession.map { players[$0].team == .home } == true }
+    public var canShoot: Bool { !finished && !timeoutActive && !inboundActive && (isHomeFreeThrow || (freeThrowShooter == nil && flight == nil && possession.map { players[$0].team == .home && (lockedPlayer == nil || $0 == lockedPlayer) } == true)) }
+    public var canPass: Bool { !finished && !timeoutActive && !inboundActive && freeThrowShooter == nil && shotMeter == nil && flight == nil && possession.map { players[$0].team == .home } == true }
     public var isPlayerLocked: Bool { lockedPlayer != nil }
     public private(set) var homeScore = 0, awayScore = 0
     public private(set) var half = 1
@@ -413,7 +432,7 @@ public struct Game {
     public var sprinting = false
     public private(set) var guarding = false
     public var canGuard: Bool {
-        !finished && !timeoutActive && freeThrowShooter == nil && possession.map { players[$0].team == .away } == true
+        !finished && !timeoutActive && !inboundActive && freeThrowShooter == nil && possession.map { players[$0].team == .away } == true
     }
     public var canSteal: Bool {
         canGuard && stealCooldown <= 0 && possession.map { players[selected].position.distance(players[$0].position) < 48 } == true
@@ -473,7 +492,7 @@ public struct Game {
         return true
     }
     public var canCrossover: Bool {
-        !finished && !timeoutActive && freeThrowShooter == nil && flight == nil &&
+        !finished && !timeoutActive && !inboundActive && freeThrowShooter == nil && flight == nil &&
         shotMeter == nil && possession == selected && players[selected].team == .home &&
         crossoverCooldown <= 0 && players[selected].stamina >= 0.30
     }
@@ -729,7 +748,7 @@ public struct Game {
         aiTimer = 0; status = message
     }
     public var canSwitchPlayer: Bool {
-        lockedPlayer == nil && !finished && !timeoutActive && freeThrowShooter == nil && offenseTeam == .away
+        lockedPlayer == nil && !finished && !timeoutActive && !inboundActive && freeThrowShooter == nil && offenseTeam == .away
     }
     public func defensiveSwitchTarget(aim:Vec? = nil) -> Int? {
         guard canSwitchPlayer else { return nil }
@@ -946,7 +965,7 @@ public struct Game {
         return true
     }
     public mutating func defend() {
-        guard !finished, !timeoutActive, freeThrowShooter == nil, stealCooldown <= 0, let p = possession, players[p].team == .away else { return }
+        guard !finished, !timeoutActive, !inboundActive, freeThrowShooter == nil, stealCooldown <= 0, let p = possession, players[p].team == .away else { return }
         stealCooldown = 0.9
         let distance = players[selected].position.distance(players[p].position)
         if distance < 48 {
@@ -969,6 +988,12 @@ public struct Game {
                 opponentTimeoutTime -= dt
                 if opponentTimeoutTime <= 0 { _ = endTimeout() }
             }
+            return
+        }
+        if inboundActive {
+            input = .zero; sprinting = false; guarding = false
+            inboundDelay = max(0,inboundDelay-dt)
+            if !inboundActive { status = teamName(offenseTeam) + " ball" }
             return
         }
         substitutionWindow = false
@@ -1012,7 +1037,10 @@ public struct Game {
         let manual = input.length > 1 ? input.unit : input
         let direction = bursting ? crossoverDirection : assisted ? Self.guardDirection(defender:players[selected].position,handler:players[possession!].position,hoop:Team.away.hoop) : manual
         let running = sprinting && !assisted && direction.length > 0.2 && players[selected].stamina > 0.25
-        players[selected].position = (players[selected].position+direction*players[selected].speed*dt*(0.72+0.28*players[selected].stamina)*(bursting ? 1.75 : running ? 1.32 : 1)).bounded()
+        let proposed = players[selected].position+direction*players[selected].speed*dt*(0.72+0.28*players[selected].stamina)*(bursting ? 1.75 : running ? 1.32 : 1)
+        if possession == selected && direction.length > 0.2 && Self.crossedBoundary(proposed),
+           registerOutOfBounds(handler:selected) { return }
+        players[selected].position = proposed.bounded()
         for i in players.indices {
             let drain = i == selected && running ? 0.095 : (i == selected && direction.length > 0.2 ? 0.009 : -0.014)
             let pressureDrain = players[i].team == .home && offense == .away && pressureDefense ? (homeDefense == .fullCourtPress ? 0.052 : 0.032) : 0.0
