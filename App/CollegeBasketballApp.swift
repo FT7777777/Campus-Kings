@@ -85,6 +85,7 @@ struct HUD: Equatable {
     var canPumpFake = false
     var guarding = false
     var shotPoints: Int? = nil
+    var awayTimeouts = 4, opponentTimeout = false, canIntentionalFoul = false
     var clock: String { String(format: "%d:%02d",seconds/60,seconds%60) }
     var period: String { half <= 2 ? "H\(half)" : "OT\(half-2)" }
 }
@@ -123,10 +124,16 @@ struct GameView: View {
                     compactPhoneScoreboard
                     achievementOverlay
                     Spacer(minLength:0)
-                    if !model.hud.paused && !model.hud.finished {
+                    if !model.hud.paused && !model.hud.finished && !model.hud.opponentTimeout {
                         portraitControls(availableWidth:proxy.size.width)
                     }
                 }.padding(.top,2)
+                if model.hud.opponentTimeout {
+                    Label("OPPONENT TIMEOUT",systemImage:"clock.badge.checkmark")
+                        .font(.headline.heavy()).foregroundStyle(.white)
+                        .padding(14).background(.black.opacity(0.76),in:RoundedRectangle(cornerRadius:16))
+                        .allowsHitTesting(false)
+                }
                 if model.hud.paused || model.hud.finished {
                     pauseOverlay(compact:compact)
                         .frame(maxHeight:proxy.size.height*0.82)
@@ -171,7 +178,7 @@ struct GameView: View {
                     }.frame(width:44,height:44)
                 }.buttonStyle(.plain)
                     .disabled(!model.hud.canCallTimeout || model.hud.finished || model.hud.broadcastBreak != nil)
-                    .accessibilityLabel("Call timeout, \(model.hud.homeTimeouts) remaining")
+                    .accessibilityLabel("Call timeout, \(model.hud.homeTimeouts) remaining; opponent \(model.hud.awayTimeouts) remaining")
             }
             Button { model.court.togglePause() } label: {
                 Image(systemName:model.hud.paused ? "play.fill" : "pause.fill")
@@ -376,6 +383,8 @@ struct GameView: View {
                     action(model.hud.canRollPass ? "ROLL!" : model.hud.screenPhase == .planted ? "SET" : model.hud.screenPhase == .approaching ? "WAIT" : "SCREEN",icon:"person.2.fill",color:model.hud.canRollPass ? .green : .purple,enabled:lockedPlayer == nil && (model.hud.canCallScreen || model.hud.canRollPass)) {
                         if model.hud.canRollPass { model.court.passToRoller() } else { model.court.callScreen() }
                     }
+                } else if model.hud.canIntentionalFoul {
+                    action("FOUL",icon:"hand.raised.slash",color:.red,enabled:true) { model.court.intentionalFoul() }
                 } else { Color.clear.frame(width:64,height:48).allowsHitTesting(false) }
             } extra: {
                 if model.hud.offense { phoneAux("FAKE",icon:"arrow.uturn.up",enabled:model.hud.canPumpFake) { model.court.pumpFake() } }

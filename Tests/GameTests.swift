@@ -1,6 +1,34 @@
 import XCTest
 @testable import CollegeBasketballCore
 final class GameTests: XCTestCase {
+    func testLateGameCoachingPolicy() {
+        XCTAssertTrue(Game.shouldUseOpponentTimeout(half:2,seconds:20,deficit:4))
+        XCTAssertFalse(Game.shouldUseOpponentTimeout(half:1,seconds:20,deficit:4))
+        XCTAssertFalse(Game.shouldUseOpponentTimeout(half:2,seconds:20,deficit:0))
+        XCTAssertTrue(Game.shouldFoulLate(half:2,seconds:12,deficit:3,shotClock:15))
+        XCTAssertFalse(Game.shouldFoulLate(half:2,seconds:12,deficit:3,shotClock:8))
+        XCTAssertFalse(Game.shouldFoulLate(half:2,seconds:30,deficit:3,shotClock:30))
+        XCTAssertFalse(Game.shouldFoulLate(half:2,seconds:12,deficit:7,shotClock:15))
+    }
+    func testOpponentTimeoutAutomaticallyResumesWithoutClockLoss() {
+        var game = Game()
+        XCTAssertFalse(game.callOpponentTimeout())
+        game.registerFoul(defender:5,shooter:0,shots:1)
+        game.shoot(timing:1)
+        XCTAssertTrue(game.callOpponentTimeout())
+        XCTAssertEqual(game.awayTimeoutsRemaining,3)
+        XCTAssertEqual(game.homeTimeoutsRemaining,4)
+        XCTAssertEqual(game.timeoutTeam,.away)
+        let clock = game.gameClock, shot = game.shotClock
+        for _ in 0..<36 { game.step(0.05) }
+        XCTAssertEqual(game.gameClock,clock)
+        XCTAssertEqual(game.shotClock,shot)
+        if game.timeoutActive { game.step(0.05) }
+        XCTAssertFalse(game.timeoutActive)
+        XCTAssertNil(game.timeoutTeam)
+        game.step(0.05)
+        XCTAssertLessThan(game.gameClock,clock)
+    }
     func testInitialStateAndMovement() {
         var game = Game(); XCTAssertEqual(game.players.count,10); XCTAssertEqual(game.possession,0)
         let start = game.players[0].position; game.input = Vec(1,0); for _ in 0..<20 {game.step(0.05)}

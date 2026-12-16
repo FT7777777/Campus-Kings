@@ -140,7 +140,19 @@ public struct Game {
     private var originalStarters: [Int:String] = [:]
     public var automaticHomeRotations = true
     public private(set) var homeTimeoutsRemaining = 4
+    public private(set) var awayTimeoutsRemaining = 4
     public private(set) var timeoutActive = false
+    public private(set) var timeoutTeam: Team? = nil
+    private var opponentTimeoutTime = 0.0
+    private var lastOpponentTimeoutClock = Double.infinity
+    private var lastIntentionalFoulClock = Double.infinity
+    /// Arcade coaching policy: use short stoppages in close, late situations.
+    static func shouldUseOpponentTimeout(half:Int,seconds:Double,deficit:Int) -> Bool {
+        half >= 2 && seconds > 3 && seconds <= 25 && (1...8).contains(deficit)
+    }
+    static func shouldFoulLate(half:Int,seconds:Double,deficit:Int,shotClock:Double) -> Bool {
+        half >= 2 && seconds > 0.5 && seconds <= 18 && (1...6).contains(deficit) && shotClock >= seconds
+    }
     public var canCallTimeout: Bool {
         guard !finished, !timeoutActive, lockedPlayer == nil, homeTimeoutsRemaining > 0,
               gameClock > 0, shotClock > 0, flight == nil, freeThrowShooter == nil,
@@ -151,7 +163,19 @@ public struct Game {
     @discardableResult public mutating func callTimeout() -> Bool {
         guard canCallTimeout else { return false }
         homeTimeoutsRemaining -= 1
-        timeoutActive = true
+        beginTimeout(team:.home)
+        return true
+    }
+    @discardableResult mutating func callOpponentTimeout() -> Bool {
+        guard !finished, !timeoutActive, awayTimeoutsRemaining > 0, gameClock > 0, shotClock > 0, flight == nil, freeThrowShooter == nil, shotMeter == nil, let p = possession, players[p].team == .away else { return false }
+        awayTimeoutsRemaining -= 1
+        lastOpponentTimeoutClock = gameClock
+        opponentTimeoutTime = 1.8
+        beginTimeout(team:.away)
+        return true
+    }
+    private mutating func beginTimeout(team:Team) {
+        timeoutActive = true; timeoutTeam = team
         screen = nil; trapTimer = 0
         input = .zero; sprinting = false; guarding = false
         for i in players.indices {
@@ -166,14 +190,15 @@ public struct Game {
         substitutionWindow = true
         let changed = applyQueuedSubstitutions()
         rotateAtStoppage(excluding:changed)
-        status = "Timeout • " + homeName
-        return true
+        status = "Timeout • " + teamName(team)
     }
     @discardableResult public mutating func endTimeout() -> Bool {
         guard timeoutActive else { return false }
-        timeoutActive = false
+        let team = timeoutTeam ?? offenseTeam
+        timeoutActive = false; timeoutTeam = nil; opponentTimeoutTime = 0
+        input = .zero; sprinting = false; guarding = false
         substitutionWindow = true
-        status = homeName + " ball"
+        status = teamName(team) + " ball"
         return true
     }
     public private(set) var homeOffense: OffensivePlaybook = .balanced
@@ -907,6 +932,19 @@ public struct Game {
         let foul = min(0.35,max(0.08,0.27-proximity*0.09-(rating-0.65)*0.12-(guarding ? 0.05 : 0)))
         return (steal,foul)
     }
+    public var canIntentionalFoul: Bool {
+        guard canGuard, stealCooldown <= 0, let p = possession,
+              players[selected].fouls < 5,
+              players[selected].position.distance(players[p].position) <= 58 else { return false }
+        return Self.shouldFoulLate(half:half,seconds:gameClock,deficit:awayScore-homeScore,shotClock:shotClock)
+    }
+    @discardableResult public mutating func intentionalFoul() -> Bool {
+        guard canIntentionalFoul, let p = possession else { return false }
+        stealCooldown = 1.8
+        registerFoul(defender:selected,shooter:p,shots:0)
+        status = "Intentional clock-stop foul • " + status
+        return true
+    }
     public mutating func defend() {
         guard !finished, !timeoutActive, freeThrowShooter == nil, stealCooldown <= 0, let p = possession, players[p].team == .away else { return }
         stealCooldown = 0.9
@@ -924,8 +962,15 @@ public struct Game {
         players[id].position = (players[id].position+delta.unit*step).bounded()
     }
     public mutating func step(_ raw:Double) {
-        guard !finished, !timeoutActive, raw.isFinite, raw > 0 else { return }
+        guard !finished, raw.isFinite, raw > 0 else { return }
         let dt = min(0.05,raw)
+        if timeoutActive {
+            if timeoutTeam == .away {
+                opponentTimeoutTime -= dt
+                if opponentTimeoutTime <= 0 { _ = endTimeout() }
+            }
+            return
+        }
         substitutionWindow = false
         if let meter = shotMeter { shotMeter = min(1,meter + dt/0.85) }
         if freeThrowShooter != nil {
@@ -943,7 +988,7 @@ public struct Game {
                 return
             }
             if half == 1 { half = 2; homeFouls = 0; awayFouls = 0; for i in players.indices { players[i].stamina = min(1,players[i].stamina+0.35) }; gameClock = halfLength; restartPossession(.away); status = "Second half" }
-            else if homeScore == awayScore { half += 1; gameClock = min(60,halfLength); restartPossession(half%2 == 0 ? .away : .home); status = "Overtime" }
+            else if homeScore == awayScore { half += 1; lastOpponentTimeoutClock = .infinity; lastIntentionalFoulClock = .infinity; gameClock = min(60,halfLength); restartPossession(half%2 == 0 ? .away : .home); status = "Overtime" }
             else { screen = nil; finished = true; status = homeScore > awayScore ? "\(homeName) wins!" : "\(awayName) wins!" }; return
         }
         let offense = offenseTeam
@@ -1077,6 +1122,22 @@ public struct Game {
                 return
             }
             ball = players[p].position + Vec(9,0)
+            // Avoid interrupting very short practice games and fixed arcade challenges.
+            if scenario == nil && halfLength >= 30 {
+                if players[p].team == .away && aiTimer >= 0.8 &&
+                    lastOpponentTimeoutClock-gameClock >= 8 &&
+                    Self.shouldUseOpponentTimeout(half:half,seconds:gameClock,deficit:homeScore-awayScore),
+                    callOpponentTimeout() { return }
+                if players[p].team == .home && shotMeter == nil &&
+                    lastIntentionalFoulClock-gameClock >= 2.5 &&
+                    Self.shouldFoulLate(half:half,seconds:gameClock,deficit:homeScore-awayScore,shotClock:shotClock),
+                    let defender = players.filter({$0.team == .away && $0.fouls < 5 && $0.position.distance(players[p].position) <= 58}).min(by:{$0.position.distance(players[p].position) < $1.position.distance(players[p].position)}) {
+                    lastIntentionalFoulClock = gameClock
+                    registerFoul(defender:defender.id,shooter:p,shots:0)
+                    status = "Opponent clock-stop foul • " + status
+                    return
+                }
+            }
             if players[p].team == .away || (lockedPlayer != nil && p != selected) {
                 let team = players[p].team
                 let distance = players[p].position.distance(team.hoop)
