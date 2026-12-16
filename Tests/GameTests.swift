@@ -204,7 +204,7 @@ final class GameTests: XCTestCase {
     func testOneAndOneEarnsSecondShotOnlyOnMake() {
         var sawMake = false, sawMiss = false
         for seed in 1...64 {
-            var game = Game(seed:UInt64(seed))
+            var game = Game(seed:UInt64(seed) &* 0x9E3779B97F4A7C15)
             for i in 0..<7 { game.registerFoul(defender:5+i%5,shooter:0,shots:0) }
             XCTAssertEqual(game.freeThrowsRemaining,1)
             XCTAssertTrue(game.oneAndOnePending)
