@@ -4,7 +4,7 @@
 
 **Recruit. Compete. Conquer.**
 
-Campus Kings is a native, offline, single-player college basketball game for iPhone and iPad. Take control of a fictional program, recruit the next generation of stars and chase a national championship in colorful, top-down 5-on-5 arcade basketball. Build a dynasty or experience college hoops through the eyes of your own athlete.
+Campus Kings is a native, offline, single-player college basketball game for iPhone. Take control of a fictional program, recruit the next generation of stars and chase a national championship in colorful, top-down 5-on-5 arcade basketball. Build a dynasty or experience college hoops through the eyes of your own athlete.
 
 [![Core validation](https://github.com/FT7777777/Campus-Kings/actions/workflows/validate.yml/badge.svg?branch=main)](https://github.com/FT7777777/Campus-Kings/actions/workflows/validate.yml)
 [![Native iPhone validation](https://github.com/FT7777777/Campus-Kings/actions/workflows/iphone-compile.yml/badge.svg?branch=main)](https://github.com/FT7777777/Campus-Kings/actions/workflows/iphone-compile.yml)
@@ -60,12 +60,10 @@ Schools feature distinct colors, school-colored vector sports crests, fictional 
 
 ## Presentation and controls
 
-| iPhone | iPad |
-| --- | --- |
-| Portrait-only, edge-to-edge vertical court | Landscape, horizontal court |
-| Transparent scores and translucent controls | Separate movement and action controls |
-| One-handed, left- or right-handed layout | Two-handed arcade layout |
-| Thumb-relative joystick with dead zone and sprint hysteresis, tap or timed shooting, directional passing and moves | Dedicated sprint and action controls |
+- iPhone-only, portrait orientation and edge-to-edge vertical court.
+- Transparent scores and translucent controls.
+- One-handed, left- or right-handed layout.
+- Thumb-relative joystick with dead zone and automatic sprinting, tap or timed shooting, directional passing and moves.
 
 The current source includes illustrated player uniforms, distance-based running animations, dribbling and shooting poses, dunk animations and a rotating basketball. School branding includes hardwood textures, painted lanes, custom crests and team-colored arena ribbons. Scoring triggers floating point indicators, localized basket effects and crowd celebrations. Reduced-motion settings limit animated effects.
 
@@ -100,10 +98,10 @@ Requirements: a Mac with Xcode and an iOS 17 or later simulator runtime.
 
 1. Clone this repository or download a development source archive.
 2. Open `CampusKings.xcodeproj` in Xcode.
-3. Select the **CampusKings** scheme and an iPhone or iPad simulator.
+3. Select the **CampusKings** scheme and an iPhone simulator.
 4. Build and run with **Cmd+R**.
 
-Season, Dynasty and Player Career use full-width tabbed campaign panels on narrow screens while preserving two-pane layouts on iPad. Simulator validation has succeeded on earlier revisions; physical-device usability and performance remain unverified. For physical-device signing, TestFlight and distribution, follow the [iOS readiness checklist](docs/IOS-TESTFLIGHT.md).
+Season, Dynasty and Player Career use full-width tabbed campaign panels on narrow screens. Simulator validation has succeeded on earlier revisions; physical-device usability and performance remain unverified. For physical-device signing, TestFlight and distribution, follow the [iOS readiness checklist](docs/IOS-TESTFLIGHT.md).
 
 ## Developer guide
 
@@ -140,7 +138,7 @@ Every push to `main` automatically publishes a separate source prerelease tagged
 ### Development priorities
 
 - Refine athlete artwork, fluid animation, arcade responsiveness and arena presentation.
-- Verify edge-to-edge iPhone gameplay and transparent HUD on real devices; optimize landscape iPad controls.
+- Verify edge-to-edge iPhone gameplay and transparent HUD on real devices.
 - Verify regular-season home/away venues, expand distinctive school identities, neutral venues, tournaments and dynasty presentation.
 - Maintain gameplay balance, save compatibility, native build reliability and release readiness.
 
@@ -158,4 +156,4 @@ Choose Precision, Balanced or Responsive thumb travel, enable stronger control c
 
 ### Portrait HUD refinement
 
-The iPhone keeps a full-bleed arena, with a compact transparent scoreboard, 44-point pause and timeout targets, additional baseline clearance, and smaller scoring notifications. The iPad layout is unchanged. Visual verification requires fresh simulator screenshots.
+The iPhone keeps a full-bleed arena, with a compact transparent scoreboard, 44-point pause and timeout targets, additional baseline clearance, and smaller scoring notifications. Visual verification requires fresh simulator screenshots.

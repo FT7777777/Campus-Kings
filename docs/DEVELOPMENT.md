@@ -16,8 +16,8 @@ Campus Kings uses native Swift for the simulation and SwiftUI and SpriteKit for 
 ## Manual test checklist
 
 - Run a complete match in each mode, including halftime, timeouts, free throws, substitutions, pause, interruption and final-score recording.
-- Verify touch layout, handedness, audio, haptics, reduced motion and accessibility on actual iPhone and iPad devices.
-- Check iPhone portrait and iPad landscape, including the compact one-handed phone controls and full-width phone main menu. Season, Dynasty and Player Career now use full-width switchable panels on narrow screens; verify management actions, roster and recruiting readability, navigation, saves and return from matches on real devices.
+- Verify touch layout, handedness, audio, haptics, reduced motion and accessibility on actual iPhones.
+- Check iPhone portrait, including the compact one-handed phone controls and full-width phone main menu. Season, Dynasty and Player Career now use full-width switchable panels on narrow screens; verify management actions, roster and recruiting readability, navigation, saves and return from matches on real devices.
 - Exercise recruiting commitments, signing classes, tournament brackets, achievements, rewards and save upgrades.
 - Restart the app and resume every campaign; use disposable saves when testing invalid data.
 - Check custom-league import/export, color editing, frame rate, memory, battery and thermal behavior.

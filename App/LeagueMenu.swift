@@ -385,7 +385,7 @@ private struct LeagueEditor: View {
             Toggle("Crowd ambience",isOn:Binding(get:{settings.crowdAudio ?? true},set:{settings.crowdAudio = $0}))
             Toggle("Haptic feedback",isOn:Binding(get:{settings.haptics ?? true},set:{settings.haptics = $0}))
             Toggle("Left-handed controls",isOn:Binding(get:{settings.leftHanded ?? false},set:{settings.leftHanded = $0}))
-            if UIDevice.current.userInterfaceIdiom == .phone {
+            Group {
                 Text("ONE-HANDED CONTROLS").font(.caption.bold()).foregroundStyle(.secondary)
                 Picker("Thumb sensitivity",selection:Binding(get:{settings.thumbSensitivity ?? .balanced},set:{settings.thumbSensitivity = $0})) {
                     ForEach(ThumbSensitivity.allCases,id:\.self) { Text($0.rawValue).tag($0) }

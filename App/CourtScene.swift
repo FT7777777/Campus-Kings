@@ -5,7 +5,7 @@ import AVFoundation
 
 final class CourtScene: SKScene {
     private var game: Game
-    private let portraitCourt = UIDevice.current.userInterfaceIdiom == .phone
+    private let portraitCourt = true
     private let home: School, away: School
     private let visitorVenue: Bool
     private var venue: School { visitorVenue ? away : home }

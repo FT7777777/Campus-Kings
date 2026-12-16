@@ -70,7 +70,7 @@ jobs:
           xcodebuild -list -project CampusKings.xcodeproj
           xcodebuild -showsdks
           mkdir -p build-validation
-      - name: Unsigned iPhone and iPad device build (Release)
+      - name: Unsigned iPhone device build (Release)
         shell: bash
         run: |
           set -o pipefail
@@ -84,7 +84,7 @@ jobs:
           set -o pipefail
           xcodebuild -project CampusKings.xcodeproj -scheme CampusKings -configuration Debug -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -derivedDataPath build-validation/simulator -resultBundlePath build-validation/simulator.xcresult CODE_SIGNING_ALLOWED=NO build 2>&1 | tee build-validation/simulator.log
           test -d build-validation/simulator/Build/Products/Debug-iphonesimulator/CampusKings.app
-      - name: Verify iPhone portrait and iPad landscape declarations
+      - name: Verify iPhone-only portrait declarations
         shell: bash
         run: |
           python3 - <<'PY'
@@ -92,7 +92,8 @@ jobs:
           with open("build-validation/simulator/Build/Products/Debug-iphonesimulator/CampusKings.app/Info.plist", "rb") as f:
               p = plistlib.load(f)
           assert p["UISupportedInterfaceOrientations"] == ["UIInterfaceOrientationPortrait"], p
-          assert set(p["UISupportedInterfaceOrientations~ipad"]) == {"UIInterfaceOrientationLandscapeLeft", "UIInterfaceOrientationLandscapeRight"}, p
+          assert p["UIDeviceFamily"] == [1], p
+          assert "UISupportedInterfaceOrientations~ipad" not in p, p
           PY
       - name: Launch iPhone simulator and capture startup screenshot
         shell: bash

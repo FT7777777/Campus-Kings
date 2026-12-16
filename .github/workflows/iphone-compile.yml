@@ -68,7 +68,8 @@ jobs:
           with open(sys.argv[1], "rb") as f:
               info = plistlib.load(f)
           assert info["UISupportedInterfaceOrientations"] == ["UIInterfaceOrientationPortrait"], info["UISupportedInterfaceOrientations"]
-          assert set(info["UISupportedInterfaceOrientations~ipad"]) == {"UIInterfaceOrientationLandscapeLeft", "UIInterfaceOrientationLandscapeRight"}
+          assert info["UIDeviceFamily"] == [1], info["UIDeviceFamily"]
+          assert "UISupportedInterfaceOrientations~ipad" not in info
           PY
           ditto -c -k --keepParent "$app" iphone-validation/CampusKings-unsigned-device.zip
           echo "Unsigned arm64 iPhone build passed. This artifact is not signed or installable on a normal iPhone." >> "$GITHUB_STEP_SUMMARY"

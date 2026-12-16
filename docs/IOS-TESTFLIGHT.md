@@ -3,7 +3,7 @@
 ## Gate A: Before paying for developer membership
 
 - A current candidate must pass the Linux core tests.
-- The **Unsigned iPhone and iPad device build (Release)** step must succeed for the same revision.
+- The **Unsigned iPhone device build (Release)** step must succeed for the same revision.
 - A simulator build should also compile. The CI launch smoke test boots an available iPhone simulator, installs and launches the app, checks that its process survives startup for 10 seconds, and captures an actual startup screenshot in the diagnostic artifact. This is a launch check, not a gameplay or physical-device test. Syntax parsing on Linux is not a substitute for either native build.
 - Review Xcode logs for blocking errors. Download the diagnostic artifact from the matching GitHub Actions run if a step fails.
 - A queued or canceled macOS job is not evidence of passing or failing compilation. On main, verify the core validation workflow and the independent native jobs in the iPhone compilation workflow. Eligible pushes automatically request macos-26-intel and macos-15 (Apple Silicon) in parallel with fail-fast disabled. Manual runs default to both; a single runner may be selected for troubleshooting. Artifacts and release screenshots carry the runner label to avoid collisions. A successful complete native job for the current gameplay revision is sufficient native evidence even if the other runner is canceled; inspect individual jobs rather than only the overall matrix conclusion. Earlier native builds and simulator captures are not evidence for a newer gameplay revision, signing, or physical-device readiness.
@@ -27,7 +27,7 @@ Subsequent uploads can be initiated from GitHub Actions without opening Xcode on
 
 ## Gate C: Public release
 
-- Inspect the real simulator startup screenshot and then test on physical iPhone and iPad; verify portrait-only iPhone and landscape iPad layouts, one-handed phone controls, two-handed tablet controls, audio, accessibility and performance. The startup image alone does not prove that the UI is correct.
+- Inspect the real simulator startup screenshot and then test on physical iPhones; verify portrait-only layout, one-handed controls, audio, accessibility and performance. The startup image alone does not prove that the UI is correct.
 - Play an exhibition, season, dynasty and career match from start to finish, including halftime, timeout, substitution, final score, return to hub and resume after relaunch.
 - Verify old save upgrades and new save round trips. Test malformed data only in disposable saves.
 - Check tournament title recognition and career progression; compare expected stats with recorded results.
@@ -39,3 +39,6 @@ Subsequent uploads can be initiated from GitHub Actions without opening Xcode on
 Record revision, validation run URL, Xcode version, device/OS, test date, result and unresolved issue for each candidate. A published GitHub source prerelease alone is not release readiness. Do not mark checks complete without evidence.
 
 This project does not yet contain signing credentials, a signed IPA, a TestFlight app record or verified physical-device results. Never commit Apple credentials, private keys, provisioning profiles or API keys to this public repository.
+
+## Device scope
+The app targets iPhone only (`TARGETED_DEVICE_FAMILY = 1`). Apple may permit iPhone compatibility mode on iPad; there is no dedicated iPad app or layout. Both native build paths verify the generated device family and portrait orientation.
