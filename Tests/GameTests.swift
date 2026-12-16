@@ -195,6 +195,69 @@ final class GameTests: XCTestCase {
         for _ in 0..<40 {g.step(0.05)}
         XCTAssertGreaterThan(g.players[0].stamina,energy)
     }
+    func testCollegeBonusThresholds() {
+        XCTAssertEqual(FoulBonus.forFouls(6),.none)
+        XCTAssertEqual(FoulBonus.forFouls(7),.oneAndOne)
+        XCTAssertEqual(FoulBonus.forFouls(9),.oneAndOne)
+        XCTAssertEqual(FoulBonus.forFouls(10),.double)
+    }
+    func testOneAndOneEarnsSecondShotOnlyOnMake() {
+        var sawMake = false, sawMiss = false
+        for seed in 1...64 {
+            var game = Game(seed:UInt64(seed))
+            for i in 0..<7 { game.registerFoul(defender:5+i%5,shooter:0,shots:0) }
+            XCTAssertEqual(game.freeThrowsRemaining,1)
+            XCTAssertTrue(game.oneAndOnePending)
+            game.shoot(timing:0.65)
+            XCTAssertFalse(game.oneAndOnePending)
+            if game.freeThrowsMade == 1 {
+                sawMake = true; XCTAssertEqual(game.freeThrowsRemaining,1)
+                game.shoot(timing:0.65)
+                XCTAssertEqual(game.freeThrowsAttempted,2)
+            } else {
+                sawMiss = true; XCTAssertEqual(game.freeThrowsRemaining,0)
+                XCTAssertEqual(game.possession,5)
+            }
+        }
+        XCTAssertTrue(sawMake && sawMiss)
+    }
+    func testDoubleBonusAndShootingFoulRemainDistinct() {
+        var game = Game()
+        for i in 0..<10 { game.registerFoul(defender:5+i%5,shooter:0,shots:0) }
+        XCTAssertEqual(game.freeThrowsRemaining,2)
+        XCTAssertFalse(game.oneAndOnePending)
+        game.registerFoul(defender:6,shooter:0,shots:3)
+        XCTAssertEqual(game.freeThrowsRemaining,3)
+    }
+    func testBackcourtBothDirectionsAndTolerance() {
+        for team in Team.allCases {
+            var tracker = BackcourtTracker()
+            let front = team == .home ? 490.0 : 450.0
+            let back = 940-front
+            XCTAssertNil(tracker.observe(team:team,x:back,dt:1))
+            XCTAssertNil(tracker.observe(team:team,x:front,dt:1))
+            XCTAssertTrue(tracker.established)
+            XCTAssertNil(tracker.observe(team:team,x:470,dt:1))
+            XCTAssertEqual(tracker.observe(team:team,x:back,dt:1),.overAndBack)
+            tracker.reset()
+            for _ in 0..<9 { XCTAssertNil(tracker.observe(team:team,x:back,dt:1)) }
+            XCTAssertEqual(tracker.observe(team:team,x:back,dt:1),.tenSeconds)
+        }
+    }
+    func testBackcourtViolationTransfersPossession() {
+        var game = Game()
+        game.input = Vec(1,0)
+        for _ in 0..<5 { game.step(0.05) }
+        game.input = Vec(-1,0)
+        for _ in 0..<20 {
+            game.step(0.05)
+            if game.status == "Backcourt violation" { break }
+        }
+        XCTAssertEqual(game.status,"Backcourt violation")
+        XCTAssertEqual(game.attackingTeam,.away)
+        XCTAssertEqual(game.turnovers,1)
+        XCTAssertEqual(game.playerStats[0].turnovers,1)
+    }
     func testShootingFoulAndFreeThrows() {
         var g = Game(); g.registerFoul(defender:5,shooter:0,shots:3)
         XCTAssertEqual(g.awayFouls,1); XCTAssertEqual(g.players[5].fouls,1)

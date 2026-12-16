@@ -97,6 +97,29 @@ public enum ShotFinish: String, Equatable {
         return .layup
     }
 }
+/// Men's college-inspired arcade bonus: seventh through ninth team foul is
+/// one-and-one, tenth and later is two shots. Shooting fouls are separate.
+public enum FoulBonus: Equatable {
+    case none, oneAndOne, double
+    public static func forFouls(_ fouls:Int) -> Self {
+        fouls >= 10 ? .double : fouls >= 7 ? .oneAndOne : .none
+    }
+}
+/// Tracks team control rather than the selected player. The 12-point buffer
+/// around midcourt keeps tiny collision corrections from causing whistles.
+struct BackcourtTracker {
+    enum Violation: String { case overAndBack = "Backcourt violation", tenSeconds = "10-second violation" }
+    private(set) var established = false
+    private var elapsed = 0.0
+    mutating func reset() { established = false; elapsed = 0 }
+    mutating func observe(team:Team,x:Double,dt:Double) -> Violation? {
+        let forward = (x-470)*(team == .home ? 1 : -1)
+        if forward >= 12 { established = true; elapsed = 0 }
+        if established { return forward <= -12 ? .overAndBack : nil }
+        elapsed += max(0,dt)
+        return elapsed >= 10 ? .tenSeconds : nil
+    }
+}
 public struct Game {
     public static let width = 940.0, height = 500.0
     public private(set) var players: [Player] = []
@@ -470,7 +493,9 @@ public struct Game {
     public private(set) var freeThrowsRemaining = 0
     public private(set) var freeThrowShooter: Int? = nil
     public var isHomeFreeThrow: Bool { freeThrowShooter.map { players[$0].team == .home && (lockedPlayer == nil || $0 == lockedPlayer) } ?? false }
+    public private(set) var oneAndOnePending = false
     private var freeThrowTimer = 0.0
+    private var backcourt = BackcourtTracker()
     private var passCooldown = 0.0
     private var offenseTeam: Team = .home
     public var attackingTeam: Team { offenseTeam }
@@ -648,6 +673,7 @@ public struct Game {
     }
     private mutating func restartPossession(_ team: Team) {
         screen = nil; trapTimer = 0; crossoverTime = 0; spinning = false; lobReceiver = nil; clearFake()
+        backcourt.reset(); oneAndOnePending = false
         let start = team.rawValue*5
         for t in Team.allCases { let f = formation(t,attacking:t == team); for i in 0..<5 { players[t.rawValue*5+i].position = f[i] } }
         if team == .away && homeDefense == .fullCourtPress {
@@ -672,7 +698,7 @@ public struct Game {
         if offenseTeam != .away { guarding = false }
         shotMeter = nil
         possession = id; ball = players[id].position; flight = nil
-        if oldTeam != players[id].team { shotClock = 30 }
+        if oldTeam != players[id].team { shotClock = 30; backcourt.reset() }
         if oldTeam != players[id].team { lastPasser = nil; assistReceiver = nil; assistTime = 0 }
         if players[id].team == .home && lockedPlayer == nil { selected = id }
         aiTimer = 0; status = message
@@ -841,14 +867,18 @@ public struct Game {
         players[defender].fouls += 1; playerStats[defender].fouls += 1
         if players[defender].team == .home { homeFouls += 1 } else { awayFouls += 1 }
         shotMeter = nil; flight = nil; input = .zero; guarding = false
-        if shots > 0 {
-            freeThrowShooter = shooter; freeThrowsRemaining = shots; freeThrowTimer = 0
+        let foulCount = players[defender].team == .home ? homeFouls : awayFouls
+        let bonus = FoulBonus.forFouls(foulCount)
+        oneAndOnePending = shots == 0 && bonus == .oneAndOne
+        let awarded = shots > 0 ? shots : bonus == .double ? 2 : oneAndOnePending ? 1 : 0
+        if awarded > 0 {
+            freeThrowShooter = shooter; freeThrowsRemaining = awarded; freeThrowTimer = 0
             possession = shooter; offenseTeam = players[shooter].team
             let hoop = players[shooter].team.hoop
             players[shooter].position = Vec(hoop.x + (players[shooter].team == .home ? -153 : 153),250)
             ball = players[shooter].position
             if isHomeFreeThrow { selected = shooter }
-            status = "Shooting foul • \(shots) free throws"
+            status = shots > 0 ? "Shooting foul • \(awarded) free throws" : oneAndOnePending ? "BONUS • One-and-one" : "DOUBLE BONUS • 2 free throws"
         } else { status = "Reach-in foul"; shotClock = max(20,shotClock); aiTimer = 0 }
     }
     private mutating func takeFreeThrow(timing:Double) {
@@ -860,6 +890,10 @@ public struct Game {
         if made { if team == .home { homeScore += 1 } else { awayScore += 1 } }
         lastShotFeedback = team == .home ? (made ? "Free throw made" : "Free throw missed") : ""
         freeThrowsRemaining -= 1; freeThrowTimer = 0; shotMeter = nil
+        if oneAndOnePending {
+            oneAndOnePending = false
+            if made { freeThrowsRemaining = 1 }
+        }
         if freeThrowsRemaining == 0 { restartPossession(team.other) }
         status = made ? "Free throw made" : "Free throw missed"
     }
@@ -881,7 +915,7 @@ public struct Game {
             let chances = Self.stealChances(distance:distance,defense:players[selected].defense,stamina:players[selected].stamina,guarding:guarding)
             let roll = random()
             if roll < chances.steal { steals += 1; playerStats[selected].steals += 1; playerStats[p].turnovers += 1; changePossession(selected,message:"Steal!") }
-            else if roll < chances.steal+chances.foul { registerFoul(defender:selected,shooter:p,shots:homeFouls >= 6 ? 2 : 0) }
+            else if roll < chances.steal+chances.foul { registerFoul(defender:selected,shooter:p,shots:0) }
             else { status = "Steal attempt" }
         } else { status = "Too far to steal" }
     }
@@ -914,7 +948,13 @@ public struct Game {
         }
         let offense = offenseTeam
         shotClock = max(0,shotClock-dt)
-        if shotClock <= 0 && flight == nil { if offense == .home {turnovers += 1}; if let p = possession { playerStats[p].turnovers += 1 }; restartPossession(offense.other); status = "Shot clock violation"; return }
+        let passing: Bool
+        if let flight, case .pass = flight.kind { passing = true } else { passing = false }
+        if shotClock <= 0 && (flight == nil || passing) {
+            if offense == .home { turnovers += 1 }
+            if let p = possession ?? pendingPasser { playerStats[p].turnovers += 1 }
+            restartPossession(offense.other); status = "Shot clock violation"; return
+        }
         advanceScreen(dt)
         crossoverCooldown = max(0,crossoverCooldown-dt)
         fakeCooldown = max(0,fakeCooldown-dt)
@@ -1009,6 +1049,7 @@ public struct Game {
                     playerStats[id].rebounds += 1; lastPasser = nil; assistReceiver = nil; assistTime = 0
                     changePossession(id,message:players[id].team == shootingTeam ? "Offensive rebound" : "Defensive rebound")
                     shotClock = players[id].team == shootingTeam ? 20 : 30
+                    backcourt.reset()
                 case .shot(let shooter,let points,let made,let finish):
                     let team = players[shooter].team
                     if team == .home { shootingHeat[shooter].record(made:made) }
@@ -1027,6 +1068,14 @@ public struct Game {
                 }
             } else { flight = f }
         } else if let p = possession {
+            // Count only live controlled-ball time; loose balls and shot arcs are exempt.
+            if let violation = backcourt.observe(team:players[p].team,x:players[p].position.x,dt:dt) {
+                if players[p].team == .home { turnovers += 1 }
+                playerStats[p].turnovers += 1
+                restartPossession(players[p].team.other)
+                status = violation.rawValue
+                return
+            }
             ball = players[p].position + Vec(9,0)
             if players[p].team == .away || (lockedPlayer != nil && p != selected) {
                 let team = players[p].team

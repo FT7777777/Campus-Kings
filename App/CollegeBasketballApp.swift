@@ -152,7 +152,7 @@ struct GameView: View {
     }
     private var compactPhoneScoreboard: some View {
         HStack(spacing:5) {
-            compactPhoneTeam(model.home,score:model.hud.home,possesses:model.hud.offense,fouls:model.hud.homeFouls)
+            compactPhoneTeam(model.home,score:model.hud.home,possesses:model.hud.offense,fouls:model.hud.homeFouls,opponentFouls:model.hud.awayFouls)
             VStack(spacing:2) {
                 Text("\(model.hud.period)  \(model.hud.clock)")
                     .font(.system(size:15,weight:.heavy,design:.monospaced))
@@ -162,7 +162,7 @@ struct GameView: View {
                     .foregroundStyle(model.hud.freeThrows == 0 && model.hud.shot <= 5 ? Color.red : Color.orange)
                     .lineLimit(1).minimumScaleFactor(0.75)
             }.frame(minWidth:70,maxWidth:95)
-            compactPhoneTeam(model.away,score:model.hud.away,possesses:!model.hud.offense,fouls:model.hud.awayFouls)
+            compactPhoneTeam(model.away,score:model.hud.away,possesses:!model.hud.offense,fouls:model.hud.awayFouls,opponentFouls:model.hud.homeFouls)
             if lockedPlayer == nil {
                 Button { model.court.callTimeout() } label: {
                     VStack(spacing:1) {
@@ -185,7 +185,7 @@ struct GameView: View {
         .shadow(color:.black.opacity(0.9),radius:1,x:0,y:1)
         .padding(.horizontal,8)
     }
-    private func compactPhoneTeam(_ school:School,score:Int,possesses:Bool,fouls:Int) -> some View {
+    private func compactPhoneTeam(_ school:School,score:Int,possesses:Bool,fouls:Int,opponentFouls:Int) -> some View {
         HStack(spacing:4) {
             Capsule().fill(Color(teamHex:school.primary)).frame(width:4,height:30)
             VStack(alignment:.leading,spacing:1) {
@@ -198,6 +198,11 @@ struct GameView: View {
                 HStack(alignment:.firstTextBaseline,spacing:3) {
                     Text("\(score)").font(.system(size:19,weight:.heavy,design:.monospaced)).lineLimit(1).minimumScaleFactor(0.7)
                     Text("F\(fouls)").font(.system(size:8,weight:.semibold,design:.monospaced)).foregroundStyle(.white.opacity(0.8)).lineLimit(1).minimumScaleFactor(0.75)
+                }
+                if FoulBonus.forFouls(opponentFouls) != .none {
+                    Text(FoulBonus.forFouls(opponentFouls) == .double ? "BONUS+" : "BONUS")
+                        .font(.system(size:8,weight:.heavy)).foregroundStyle(.yellow)
+                        .lineLimit(1).minimumScaleFactor(0.75)
                 }
             }
         }.frame(maxWidth:.infinity,alignment:.leading)
