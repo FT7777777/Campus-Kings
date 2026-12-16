@@ -6,6 +6,22 @@ final class GameTests: XCTestCase {
         let start = game.players[0].position; game.input = Vec(1,0); for _ in 0..<20 {game.step(0.05)}
         XCTAssertGreaterThan(game.players[0].position.x,start.x); XCTAssertLessThan(game.gameClock,120)
     }
+    func testPassingLaneMeasuresFiniteSegment() {
+        let origin = Vec(0,0), target = Vec(100,0)
+        XCTAssertEqual(Game.passingLaneClearance(from:origin,to:target,defenders:[Vec(50,12)]),12,accuracy:0.001)
+        XCTAssertEqual(Game.passingLaneClearance(from:origin,to:target,defenders:[Vec(130,0)]),30,accuracy:0.001)
+        XCTAssertEqual(Game.passingLaneClearance(from:origin,to:target,defenders:[]),100)
+        XCTAssertEqual(Game.passingLaneClearance(from:origin,to:origin,defenders:[Vec(50,0)]),0)
+    }
+    func testPassLaneAvailability() {
+        var game = Game()
+        if let target = game.passTarget() {
+            XCTAssertNotNil(game.passLaneClearance(to:target))
+            game.beginShot()
+            XCTAssertNil(game.passLaneClearance(to:target))
+        } else { XCTFail("Expected opening pass target") }
+        XCTAssertNil(game.passLaneClearance(to:99))
+    }
     func testPassPreviewMatchesExecutionAndRespectsShotMeter() {
         var game = Game()
         let target = game.passTarget()

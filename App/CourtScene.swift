@@ -871,6 +871,10 @@ final class CourtScene: SKScene {
         } else { possessionHalo.isHidden = true }
         if previewingPass && !pausedMatch && !game.finished, let from = game.possession, let to = game.passTarget(aim:previewPassAim) {
             let origin = game.players[from].position, target = game.players[to].position
+            let clearance = game.passLaneClearance(to:to) ?? 0
+            let laneColor: SKColor = clearance >= 45 ? .green : clearance >= 24 ? .yellow : .red
+            passTargetRing.strokeColor = laneColor
+            passTargetLine.strokeColor = laneColor
             passTargetRing.position = CGPoint(x:target.x,y:target.y); passTargetRing.isHidden = false
             let line = CGMutablePath(); line.move(to:CGPoint(x:origin.x,y:origin.y)); line.addLine(to:CGPoint(x:target.x,y:target.y))
             passTargetLine.path = line; passTargetLine.isHidden = false

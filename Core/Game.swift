@@ -700,6 +700,21 @@ public struct Game {
         selected = next
         guarding = false
     }
+    /// Distance of the nearest defender to the finite passing segment.
+    public static func passingLaneClearance(from origin:Vec,to target:Vec,defenders:[Vec]) -> Double {
+        let delta = target-origin
+        let lengthSquared = delta.x*delta.x+delta.y*delta.y
+        guard lengthSquared.isFinite, lengthSquared > 0 else { return 0 }
+        return defenders.map { defender -> Double in
+            let offset = defender-origin
+            let fraction = min(1,max(0,(offset.x*delta.x+offset.y*delta.y)/lengthSquared))
+            return defender.distance(origin+delta*fraction)
+        }.min() ?? 100
+    }
+    public func passLaneClearance(to target:Int) -> Double? {
+        guard canPass, let p = possession, players.indices.contains(target), target != p, players[target].team == .home else { return nil }
+        return Self.passingLaneClearance(from:players[p].position,to:players[target].position,defenders:players.filter { $0.team == .away }.map { $0.position })
+    }
     /// Preview and execution use the same target selection.
     /// A tap favors open passing lanes; directional swipes prioritize aim.
     public func passTarget(aim:Vec? = nil) -> Int? {
@@ -716,11 +731,7 @@ public struct Game {
             let distance = delta.length
             let dot = delta.unit.x*direction.x+delta.unit.y*direction.y
             let openness = min(1,(opponents.map { $0.position.distance(receiver.position) }.min() ?? 100)/100)
-            let lane = opponents.map { defender -> Double in
-                let offset = defender.position-origin
-                let fraction = min(1,max(0,(offset.x*delta.x+offset.y*delta.y)/max(1,distance*distance)))
-                return defender.position.distance(origin+delta*fraction)
-            }.min() ?? 100
+            let lane = Self.passingLaneClearance(from:origin,to:receiver.position,defenders:opponents.map { $0.position })
             let safety = min(1,lane/60)
             return dot*(directed ? 3.0 : 0.7)+openness*(directed ? 0.20 : 0.9)+safety*(directed ? 0.18 : 0.8)-distance/1400
         }
@@ -761,6 +772,7 @@ public struct Game {
     public mutating func beginShot() {
         guard shotMeter == nil, canShoot else { return }
         substitutionWindow = false
+        lastShotFeedback = ""
         shotMeter = 0
     }
     public mutating func cancelShot() { shotMeter = nil }

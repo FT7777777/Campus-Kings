@@ -335,7 +335,7 @@ struct GameView: View {
                 if model.hud.offense {
                     phonePassControl
                     shootControl
-                    phoneAux("LOB",icon:"arrow.up.right",enabled:lockedPlayer == nil && model.hud.canAlleyOop) { model.court.alleyOop() }
+                    phoneAux(model.hud.canAlleyOop ? "LOB!" : "LOB",icon:"arrow.up.right",enabled:lockedPlayer == nil && model.hud.canAlleyOop,tint:model.hud.canAlleyOop ? .green : .purple) { model.court.alleyOop() }
                 } else {
                     phoneSwitchControl
                     action(model.hud.stealReady ? "STEAL!" : "STEAL",color:model.hud.stealReady ? .green : .orange,enabled:model.hud.canDefend && model.hud.stealReady) { model.court.defend() }
@@ -344,7 +344,7 @@ struct GameView: View {
             }
             HStack(spacing:5) {
                 if model.hud.offense {
-                    action(model.hud.canRollPass ? "ROLL" : "SCREEN",color:.purple,enabled:lockedPlayer == nil && (model.hud.canCallScreen || model.hud.canRollPass)) {
+                    action(model.hud.canRollPass ? "ROLL!" : model.hud.screenPhase == .planted ? "SET" : model.hud.screenPhase == .approaching ? "WAIT" : "SCREEN",color:model.hud.canRollPass ? .green : .purple,enabled:lockedPlayer == nil && (model.hud.canCallScreen || model.hud.canRollPass)) {
                         if model.hud.canRollPass { model.court.passToRoller() } else { model.court.callScreen() }
                     }
                     phoneMoveControl
@@ -390,13 +390,13 @@ struct GameView: View {
             .accessibilityValue(model.hud.guarding ? "On" : "Off")
             .accessibilityHint("Tap to toggle. Manual movement overrides assistance.")
     }
-    private func phoneAux(_ title:String,icon:String,enabled:Bool,perform:@escaping () -> Void) -> some View {
+    private func phoneAux(_ title:String,icon:String,enabled:Bool,tint:Color = .purple,perform:@escaping () -> Void) -> some View {
         Button(action:perform) {
             VStack(spacing:1) {
                 Image(systemName:icon).font(.system(size:12,weight:.bold))
                 Text(title).font(.system(size:9,weight:.heavy))
             }.frame(width:44,height:44)
-                .background(controlSurface(Color.purple,enabled:enabled))
+                .background(controlSurface(tint,enabled:enabled))
         }.buttonStyle(.plain).disabled(!enabled || model.hud.paused || model.hud.finished)
         .foregroundStyle(enabled ? Color.white : Color.gray)
     }
@@ -447,7 +447,8 @@ struct GameView: View {
                 model.court.pass(aim:hypot(dx,dy) > 12 ? Vec(dx,dy).unit : nil)
             })
             .onChange(of:passHeld) { _, held in if !held { passAim = .zero; model.court.clearPassPreview() } }
-            .onDisappear { model.court.clearPassPreview() }
+            .onDisappear { passAim = .zero; model.court.clearPassPreview() }
+            .foregroundStyle(enabled ? Color.white : Color.gray)
             .accessibilityLabel(model.hud.requestPass ? "Call for ball" : "Tap to pass, or swipe toward teammate")
             .accessibilityAddTraits(.isButton)
             .accessibilityAction { if enabled { model.court.pass() } }
