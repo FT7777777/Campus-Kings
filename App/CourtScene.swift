@@ -1017,7 +1017,7 @@ final class CourtScene: SKScene {
     }
     func togglePause() {
         guard !game.finished else { return }
-        if pausedMatch && game.timeoutActive { _ = game.endTimeout() }
+        if pausedMatch { game.resumeAfterPause() }
         pausedMatch.toggle()
         if !pausedMatch { broadcastBreak = nil }
         if pausedMatch { audio.stop() } else { audio.startCrowd() }

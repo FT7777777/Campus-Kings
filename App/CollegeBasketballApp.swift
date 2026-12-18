@@ -275,12 +275,12 @@ struct GameView: View {
                             }
                             if model.hud.broadcastBreak == "HALFTIME" || model.hud.finished { teamComparison }
                             Text(model.hud.status).font(.headline)
-                            if model.hud.timeoutActive { Text("Energy recovered • \(model.hud.homeTimeouts) timeouts left • Set rotations and tactics").font(.caption).foregroundStyle(.orange) }
+                            if model.hud.timeoutActive && !model.hud.opponentTimeout { Text("Energy recovered • \(model.hud.homeTimeouts) timeouts left • Set rotations and tactics").font(.caption).foregroundStyle(.orange) }
                             HStack {
                                 Button("Box score & rotations") { showingBoxScore = true }.buttonStyle(.bordered)
                                 if lockedPlayer == nil && !model.hud.finished { Button("Playbook") { showingPlaybook = true }.buttonStyle(.bordered) }
                             }
-                            if !model.hud.finished { Button(model.hud.broadcastBreak == "STARTING LINEUPS" ? "Tip off" : model.hud.broadcastBreak == "HALFTIME" ? "Start second half" : model.hud.timeoutActive ? "End timeout" : "Resume") { model.court.togglePause() }.buttonStyle(.borderedProminent) }
+                            if !model.hud.finished { Button(model.hud.broadcastBreak == "STARTING LINEUPS" ? "Tip off" : model.hud.broadcastBreak == "HALFTIME" ? "Start second half" : model.hud.timeoutActive && !model.hud.opponentTimeout ? "End timeout" : "Resume") { model.court.togglePause() }.buttonStyle(.borderedProminent) }
                             if onFinish == nil && onBoxFinish == nil && onCareerFinish == nil { Button("Rematch") { model.reset(); stick = .zero; shooting = false; sprinting = false }.buttonStyle(.bordered) }
                             Button(onFinish == nil && onBoxFinish == nil && onCareerFinish == nil ? "Return to teams" : (model.hud.finished ? "Return to hub" : "Abandon match"), action:onExit).buttonStyle(.bordered)
                         }.padding(compact ? 8 : 16).frame(maxWidth:480)

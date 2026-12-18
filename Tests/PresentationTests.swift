@@ -56,6 +56,41 @@ final class PresentationTests: XCTestCase {
         XCTAssertEqual(game.shotClock, shotClock)
     }
 
+    func testResumePreservesOpponentTimeoutUntilCountdownFinishes() {
+        var game = Game(seed: 42)
+        XCTAssertTrue(game.registerOutOfBounds(handler:0))
+        for _ in 0..<120 where game.inboundActive { game.step(0.025) }
+        XCTAssertTrue(game.callOpponentTimeout())
+        for _ in 0..<20 { game.step(0.025) }
+        let clock = game.gameClock
+        let shotClock = game.shotClock
+        let remaining = game.awayTimeoutsRemaining
+
+        game.resumeAfterPause()
+        XCTAssertEqual(game.timeoutTeam,.away)
+        for _ in 0..<40 { game.step(0.025) }
+        XCTAssertTrue(game.timeoutActive)
+        for _ in 0..<20 where game.timeoutActive { game.step(0.025) }
+        XCTAssertFalse(game.timeoutActive)
+        XCTAssertEqual(game.awayTimeoutsRemaining,remaining)
+        XCTAssertEqual(game.gameClock,clock)
+        XCTAssertEqual(game.shotClock,shotClock)
+    }
+
+    func testResumeEndsHomeTimeoutWithoutChargingAnother() {
+        var game = Game(seed: 42)
+        XCTAssertTrue(game.callTimeout())
+        XCTAssertEqual(game.timeoutTeam,.home)
+        let remaining = game.homeTimeoutsRemaining
+        let clock = game.gameClock
+
+        game.resumeAfterPause()
+        XCTAssertFalse(game.timeoutActive)
+        XCTAssertNil(game.timeoutTeam)
+        XCTAssertEqual(game.homeTimeoutsRemaining,remaining)
+        XCTAssertEqual(game.gameClock,clock)
+    }
+
     func testMovePreviewUsesTheSameSwipeAndStaminaAsTheActualMove() throws {
         XCTAssertNil(PhoneControlLayout.swipeAim(Vec(12,0)))
         XCTAssertNil(PhoneControlLayout.swipeAim(Vec(.infinity,0)))

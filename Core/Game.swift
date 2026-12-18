@@ -245,6 +245,11 @@ public struct Game {
         status = teamName(team) + " ball"
         return true
     }
+    /// Resume ordinary play, ending only the timeout called by the player.
+    /// A timed opponent timeout resumes its own countdown after an interruption.
+    public mutating func resumeAfterPause() {
+        if timeoutTeam == .home { _ = endTimeout() }
+    }
     public private(set) var homeOffense: OffensivePlaybook = .balanced
     public private(set) var homeDefense: DefensivePlaybook = .man
     private struct ScreenAction {
