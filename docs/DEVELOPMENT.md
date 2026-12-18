@@ -10,12 +10,14 @@ Campus Kings uses native Swift for the simulation and SwiftUI and SpriteKit for 
 
 - Core: `swift test --jobs 4`.
 - CI: [Core validation](https://github.com/FT7777777/Campus-Kings/actions/workflows/validate.yml) and [native iPhone validation](https://github.com/FT7777777/Campus-Kings/actions/workflows/iphone-compile.yml). Main pushes do not duplicate the native job; pull requests and manual validation retain the alternate runner. Confirm both required checks on the candidate, plus physical-device testing before release.
-- Native Release device and Debug simulator builds are unsigned. The simulator smoke test launches the app and captures startup evidence; it does not verify gameplay.
+- Native Release device and Debug simulator builds are unsigned. The simulator smoke test launches an exhibition, verifies that its clock advances, and captures distinct portrait frames. It does not exercise individual gestures or replace real-device testing.
 - Use the [readiness checklist](IOS-TESTFLIGHT.md) for signing and distribution gates.
 
 ## Manual test checklist
 
 - Run a complete match in each mode, including halftime, timeouts, free throws, substitutions, pause, interruption and final-score recording.
+- Hold **SHOOT**, interrupt the game using the app switcher or a system overlay, then return and resume. The interrupted charge must not count as an attempt; the next new press should work. Repeat while moving, sprinting or aiming a pass and check that movement and aim do not stick.
+- With assisted defense enabled, pause or let the opponent call timeout. Verify that Guard resets without changing possession or the clock. Test both handed layouts.
 - Verify touch layout, handedness, audio, haptics, reduced motion and accessibility on actual iPhones.
 - Check iPhone portrait, including the compact one-handed phone controls and full-width phone main menu. Season, Dynasty and Player Career now use full-width switchable panels on narrow screens; verify management actions, roster and recruiting readability, navigation, saves and return from matches on real devices.
 - Exercise recruiting commitments, signing classes, tournament brackets, achievements, rewards and save upgrades.
@@ -44,6 +46,6 @@ The alley-oop cut now has a longer flight window and faster receiver movement; c
 
 ## Portrait court rendering
 
-The phone camera rotates the existing court without changing game physics; screen-relative joystick input is converted back to world coordinates. Player sprites, selected-player labels and arcade reaction cards are counter-rotated for readability. The tablet retains horizontal presentation. Verify camera framing, court decoration, thumb reach, sprint and directional controls on real hardware. The scholarship regression now fills remaining slots with available recruits rather than rival commitments.
+The phone camera rotates the existing court without changing game physics; screen-relative joystick input is converted back to world coordinates. Player sprites, selected-player labels and arcade reaction cards are counter-rotated for readability. The supported app target is portrait iPhone. Verify camera framing, court decoration, thumb reach, sprint and directional controls on real hardware. The scholarship regression now fills remaining slots with available recruits rather than rival commitments.
 
 The first full test run after the portrait work executed 149 tests with one failure (alley-oop completion); the scholarship and news regressions passed. Lob interceptions now respect the high flight arc, and the seeded completion test samples distributed RNG states rather than consecutive small seeds. The follow-up revision requires fresh validation.

@@ -129,10 +129,9 @@ Every push to `main` automatically publishes a separate source prerelease tagged
 
 | Check | Verified result |
 | --- | --- |
-| Core regression suite | [150 tests passed, zero failures](https://github.com/FT7777777/Campus-Kings/actions/runs/49623402449) on the arena-effects revision |
-| Native device and simulator builds | [Successful earlier full-screen HUD revision](https://github.com/FT7777777/Campus-Kings/actions/runs/49482482112) |
-| Live exhibition smoke test | Game clock advanced and actual screenshots were captured on that same revision |
-| Latest arena and animation changes | [Native validation retry](https://github.com/FT7777777/Campus-Kings/actions/runs/49623402490); not yet verified |
+| Core regression suite | [Passed on the shooting-foul attribution source snapshot](https://github.com/FT7777777/Campus-Kings/actions/runs/50242443616) |
+| Native device and simulator builds | [Intel and Apple Silicon passed on the same snapshot](https://github.com/FT7777777/Campus-Kings/actions/runs/50242443573) |
+| Live exhibition smoke test | Both runners advanced the game clock and captured distinct portrait screenshots on that snapshot |
 | Physical-device testing / TestFlight / App Store | Not yet completed |
 
 ### Development priorities
