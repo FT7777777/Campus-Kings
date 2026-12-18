@@ -132,8 +132,8 @@ struct CareerMenu: View {
                         DisclosureGroup("Year-by-year stats") {
                             ForEach(history.reversed()) { season in
                                 VStack(alignment:.leading,spacing:3) {
-                                    Text("Year \(season.year) • \(season.wins)–\(season.games-season.wins) record").font(.subheadline.bold())
-                                    Text("\(season.pointsPerGame, specifier:"%.1f") points/game • \(season.totals.rebounds) rebounds • \(season.totals.assists) assists")
+                                    Text("Year \(season.year) • \(season.wins)–\(season.losses) record").font(.subheadline.bold())
+                                    Text("Per game: \(season.pointsPerGame, specifier:"%.1f") points • \(season.reboundsPerGame, specifier:"%.1f") rebounds • \(season.assistsPerGame, specifier:"%.1f") assists")
                                         .font(.caption.monospacedDigit())
                                     Text("\(season.playedGames) played • \(season.simulatedGames) simulated").font(.caption2).foregroundStyle(.secondary)
                                 }

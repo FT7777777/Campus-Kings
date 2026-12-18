@@ -31,7 +31,11 @@ public struct CareerSeasonSummary: Equatable, Identifiable {
     public let year: Int, playedGames: Int, simulatedGames: Int, wins: Int, totals: PlayerBox
     public var id: Int { year }
     public var games: Int { playedGames + simulatedGames }
-    public var pointsPerGame: Double { games == 0 ? 0 : Double(totals.points)/Double(games) }
+    public var losses: Int { games - wins }
+    public var pointsPerGame: Double { perGame(totals.points) }
+    public var reboundsPerGame: Double { perGame(totals.rebounds) }
+    public var assistsPerGame: Double { perGame(totals.assists) }
+    private func perGame(_ count: Int) -> Double { games == 0 ? 0 : Double(count) / Double(games) }
 }
 public struct PlayerCareer: Codable, Equatable {
     public let name: String, position: Position, height: Int, seed: UInt64
@@ -88,13 +92,16 @@ public struct PlayerCareer: Codable, Equatable {
     }
 
     public var seasonSummaries: [CareerSeasonSummary] {
-        let byYear = Dictionary(grouping:results,by:\.year)
-        return byYear.keys.sorted().compactMap { year in
-            guard let games = byYear[year] else { return nil }
-            let totals = games.reduce(into:PlayerBox()) { $0.add($1.stats) }
-            let simulated = games.filter(\.simulated).count
-            let wins = games.filter { $0.teamPoints > $0.opponentPoints }.count
-            return CareerSeasonSummary(year:year,playedGames:games.count-simulated,simulatedGames:simulated,wins:wins,totals:totals)
+        var byYear: [Int: (played: Int, simulated: Int, wins: Int, box: PlayerBox)] = [:]
+        for game in results {
+            var season = byYear[game.year] ?? (0, 0, 0, PlayerBox())
+            if game.simulated { season.simulated += 1 } else { season.played += 1 }
+            if game.teamPoints > game.opponentPoints { season.wins += 1 }
+            season.box.add(game.stats)
+            byYear[game.year] = season
+        }
+        return byYear.sorted { $0.key < $1.key }.map { year, season in
+            CareerSeasonSummary(year:year,playedGames:season.played,simulatedGames:season.simulated,wins:season.wins,totals:season.box)
         }
     }
     public var achievements: [String] {
