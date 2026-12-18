@@ -46,7 +46,11 @@ final class CareerTests: XCTestCase {
         XCTAssertTrue(c.gameLog(inYear:2, source:.simulated).isEmpty)
         XCTAssertEqual(c.gameLog(source:.all).count,c.results.count)
         XCTAssertEqual(c.gameLog(source:.played).count + c.gameLog(source:.simulated).count,c.results.count)
-        XCTAssertEqual(try PlayerCareer.loadSave(JSONEncoder().encode(c)).seasonSummaries,c.seasonSummaries)
+        let reloaded = try PlayerCareer.loadSave(JSONEncoder().encode(c))
+        XCTAssertEqual(reloaded.seasonSummaries,c.seasonSummaries)
+        for source in CareerGameSource.allCases {
+            XCTAssertEqual(reloaded.gameLog(inYear:1,source:source),c.gameLog(inYear:1,source:source))
+        }
     }
     func testFourYearCareerGraduates() {
         let l = League.generate(); var c = PlayerCareer(name:"Center",position:.c,height:84,focus:.defense)

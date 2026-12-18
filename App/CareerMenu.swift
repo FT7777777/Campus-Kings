@@ -22,6 +22,7 @@ struct CareerMenu: View {
     @State private var resultError = false
     @State private var showingLeagueCenter = false
     @State private var phonePage = 1
+    @Environment(\.dynamicTypeSize) private var typeSize
     @State private var gameLogYear: Int?
     @State private var gameLogSource: CareerGameSource = .all
     private func clearGameLogFilters() {
@@ -172,9 +173,12 @@ struct CareerMenu: View {
                         Button("League center • news, standings & stats") { showingLeagueCenter = true }.buttonStyle(.bordered)
                         let logYears = Set(c.results.map(\.year)).sorted()
                         let activeYear = gameLogYear.flatMap { logYears.contains($0) ? $0 : nil }
-                        HStack {
-                            Text("Game log").font(.headline)
-                            Spacer()
+                        let logHeader = typeSize.isAccessibilitySize
+                            ? AnyLayout(VStackLayout(alignment:.leading,spacing:8))
+                            : AnyLayout(HStackLayout(spacing:8))
+                        logHeader {
+                            Text("Game log").font(.headline).accessibilityAddTraits(.isHeader)
+                            if !typeSize.isAccessibilitySize { Spacer(minLength:0) }
                             if !logYears.isEmpty {
                                 Menu {
                                     if logYears.count > 1 {
@@ -196,6 +200,7 @@ struct CareerMenu: View {
                                 } label: {
                                     Label(activeYear.map { "Year \($0)" } ?? (gameLogSource == .all ? "Filter" : "Filtered"),
                                           systemImage:"line.3.horizontal.decrease.circle")
+                                        .frame(minHeight:44)
                                 }
                                 .accessibilityLabel("Filter career game log")
                                 .accessibilityValue("\(activeYear.map { "Year \($0)" } ?? "All years"), \(gameLogSource.rawValue)")
