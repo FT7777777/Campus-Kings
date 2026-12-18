@@ -13,6 +13,13 @@ public struct CareerOffer: Identifiable, Equatable {
 public struct CareerResult: Codable, Equatable, Identifiable {
     public let id: String, year: Int, opponent: String, teamPoints: Int, opponentPoints: Int, simulated: Bool, stats: PlayerBox
 }
+/// Derived from the existing game log; no new fields are written to career saves.
+public struct CareerSeasonSummary: Equatable, Identifiable {
+    public let year: Int, playedGames: Int, simulatedGames: Int, wins: Int, totals: PlayerBox
+    public var id: Int { year }
+    public var games: Int { playedGames + simulatedGames }
+    public var pointsPerGame: Double { games == 0 ? 0 : Double(totals.points)/Double(games) }
+}
 public struct PlayerCareer: Codable, Equatable {
     public let name: String, position: Position, height: Int, seed: UInt64
     public private(set) var shooting: Int, speed: Int, defense: Int
@@ -62,6 +69,16 @@ public struct PlayerCareer: Codable, Equatable {
     public var stars: Int { min(5,max(1,(overall-40)/8)) }
     public var total: PlayerBox { results.reduce(into:PlayerBox()) { $0.add($1.stats) } }
     public var seasonTotal: PlayerBox { results.filter { $0.year == year }.reduce(into:PlayerBox()) { $0.add($1.stats) } }
+    public var seasonSummaries: [CareerSeasonSummary] {
+        let byYear = Dictionary(grouping:results,by:\.year)
+        return byYear.keys.sorted().compactMap { year in
+            guard let games = byYear[year] else { return nil }
+            let totals = games.reduce(into:PlayerBox()) { $0.add($1.stats) }
+            let simulated = games.filter(\.simulated).count
+            let wins = games.filter { $0.teamPoints > $0.opponentPoints }.count
+            return CareerSeasonSummary(year:year,playedGames:games.count-simulated,simulatedGames:simulated,wins:wins,totals:totals)
+        }
+    }
     public var achievements: [String] {
         var items = [String]()
         if !results.isEmpty { items.append("College debut") }

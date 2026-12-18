@@ -120,6 +120,22 @@ struct CareerMenu: View {
                     Text("Career totals • \(c.results.count) GP").font(.headline)
                     Text("\(c.total.points) PTS  •  \(c.total.rebounds) REB  •  \(c.total.assists) AST").font(.caption.monospacedDigit())
                     Text("\(c.total.steals) STL  •  \(c.total.turnovers) TO  •  \(c.experience) XP").font(.caption.monospacedDigit())
+                    let history = c.seasonSummaries
+                    if !history.isEmpty {
+                        DisclosureGroup("Year-by-year stats") {
+                            ForEach(history.reversed()) { season in
+                                VStack(alignment:.leading,spacing:3) {
+                                    Text("Year \(season.year) • \(season.wins)–\(season.games-season.wins) record").font(.subheadline.bold())
+                                    Text("\(season.pointsPerGame, specifier:"%.1f") points/game • \(season.totals.rebounds) rebounds • \(season.totals.assists) assists")
+                                        .font(.caption.monospacedDigit())
+                                    Text("\(season.playedGames) played • \(season.simulatedGames) simulated").font(.caption2).foregroundStyle(.secondary)
+                                }
+                                .frame(maxWidth:.infinity,alignment:.leading)
+                                .padding(.vertical,4)
+                                .accessibilityElement(children:.combine)
+                            }
+                        }
+                    }
                     ForEach(c.achievements,id:\.self) { Label($0,systemImage:"trophy.fill").font(.caption).foregroundStyle(.yellow) }
                 }.frame(maxWidth:.infinity,alignment:.leading)
             }.frame(maxWidth:.infinity)

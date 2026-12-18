@@ -34,12 +34,22 @@ final class CareerTests: XCTestCase {
         c.advanceRound(); XCTAssertEqual(c.results.count,1); XCTAssertEqual(c.total.points,8); XCTAssertFalse(c.results[0].simulated)
         c.advanceRound(); XCTAssertEqual(c.results.count,2); XCTAssertTrue(c.results[1].simulated)
         XCTAssertEqual(try JSONDecoder().decode(PlayerCareer.self,from:JSONEncoder().encode(c)),c)
+        let year = try XCTUnwrap(c.seasonSummaries.first)
+        XCTAssertEqual(year.year,1)
+        XCTAssertEqual(year.playedGames,1)
+        XCTAssertEqual(year.simulatedGames,1)
+        XCTAssertEqual(year.totals.points,c.total.points)
+        XCTAssertEqual(year.pointsPerGame,Double(c.total.points)/2)
+        XCTAssertEqual(try PlayerCareer.loadSave(JSONEncoder().encode(c)).seasonSummaries,c.seasonSummaries)
     }
     func testFourYearCareerGraduates() {
         let l = League.generate(); var c = PlayerCareer(name:"Center",position:.c,height:84,focus:.defense)
         XCTAssertTrue(c.commit(to:c.offers(in:l)[0].id,in:l)); XCTAssertFalse(c.advanceYear())
         for year in 1...4 { XCTAssertEqual(c.year,year); for _ in 0..<34 {c.advanceRound()}; XCTAssertEqual(c.season?.phase,.complete); XCTAssertTrue(c.advanceYear()) }
         XCTAssertTrue(c.graduated); XCTAssertGreaterThanOrEqual(c.results.count,104); XCTAssertEqual(Set(c.results.map(\.id)).count,c.results.count); XCTAssertTrue(c.achievements.contains("College graduate")); XCTAssertFalse(c.train(.speed)); XCTAssertFalse(c.advanceYear())
+        XCTAssertEqual(c.seasonSummaries.map(\.year),[1,2,3,4])
+        XCTAssertEqual(c.seasonSummaries.map(\.games).reduce(0,+),c.results.count)
+        XCTAssertEqual(c.seasonSummaries.map { $0.totals.points }.reduce(0,+),c.total.points)
     }
 
     func testExpandedCareerOffersAreUniqueAndDeterministic() throws {
