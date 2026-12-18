@@ -40,6 +40,10 @@ final class CareerTests: XCTestCase {
         XCTAssertEqual(year.simulatedGames,1)
         XCTAssertEqual(year.totals.points,c.total.points)
         XCTAssertEqual(year.pointsPerGame,Double(c.total.points)/2)
+        XCTAssertEqual(c.gameLog(source:.played).map(\.id),[c.results[0].id])
+        XCTAssertEqual(c.gameLog(source:.simulated).map(\.id),[c.results[1].id])
+        XCTAssertEqual(c.gameLog(inYear:1, source:.played),c.gameLog(source:.played))
+        XCTAssertTrue(c.gameLog(inYear:2, source:.simulated).isEmpty)
         XCTAssertEqual(try PlayerCareer.loadSave(JSONEncoder().encode(c)).seasonSummaries,c.seasonSummaries)
     }
     func testFourYearCareerGraduates() {
@@ -53,6 +57,7 @@ final class CareerTests: XCTestCase {
         XCTAssertEqual(c.gameLog().map(\.id),c.results.reversed().map(\.id))
         XCTAssertEqual(c.gameLog(inYear:2).map(\.id),c.results.filter { $0.year == 2 }.reversed().map(\.id))
         XCTAssertTrue(c.gameLog(inYear:5).isEmpty)
+        XCTAssertEqual(c.gameLog(inYear:2, source:.simulated),c.results.filter { $0.year == 2 && $0.simulated }.reversed().map { $0 })
     }
 
     func testExpandedCareerOffersAreUniqueAndDeterministic() throws {

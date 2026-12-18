@@ -23,6 +23,7 @@ struct CareerMenu: View {
     @State private var showingLeagueCenter = false
     @State private var phonePage = 1
     @State private var gameLogYear: Int?
+    @State private var gameLogSource: CareerGameSource = .all
     private func matchSettings(_ career: PlayerCareer) -> ExhibitionSettings {
         career.matchSettings(inheriting:gameSettings)
     }
@@ -65,7 +66,7 @@ struct CareerMenu: View {
             Text("The final result could not be accepted. Your previous career save remains unchanged. Return to the hub to replay the match.")
         }
         .confirmationDialog("Delete this career and start over?",isPresented:$showReset,titleVisibility:.visible) {
-            Button("Delete career",role:.destructive) { career = nil; gameLogYear = nil; saved = Data(); unreadableSave = false }
+            Button("Delete career",role:.destructive) { career = nil; gameLogYear = nil; gameLogSource = .all; saved = Data(); unreadableSave = false }
         }
     }
     private func change(_ action:(inout PlayerCareer)->Void) {
@@ -170,25 +171,38 @@ struct CareerMenu: View {
                         HStack {
                             Text("Game log").font(.headline)
                             Spacer()
-                            if logYears.count > 1 {
+                            if !logYears.isEmpty {
                                 Menu {
-                                    Picker("Career year", selection: $gameLogYear) {
-                                        Text("All years").tag(nil as Int?)
-                                        ForEach(logYears,id:\.self) { year in
-                                            Text("Year \(year)").tag(Optional(year))
+                                    if logYears.count > 1 {
+                                        Picker("Career year", selection: $gameLogYear) {
+                                            Text("All years").tag(nil as Int?)
+                                            ForEach(logYears,id:\.self) { year in
+                                                Text("Year \(year)").tag(Optional(year))
+                                            }
                                         }
                                     }
+                                    Picker("Game source", selection: $gameLogSource) {
+                                        ForEach(CareerGameSource.allCases,id:\.self) { source in
+                                            Text(source.rawValue).tag(source)
+                                        }
+                                    }
+                                    if activeYear != nil || gameLogSource != .all {
+                                        Button("Clear filters") { gameLogYear = nil; gameLogSource = .all }
+                                    }
                                 } label: {
-                                    Label(activeYear.map { "Year \($0)" } ?? "All years",
+                                    Label(activeYear.map { "Year \($0)" } ?? (gameLogSource == .all ? "Filter" : "Filtered"),
                                           systemImage:"line.3.horizontal.decrease.circle")
                                 }
-                                .accessibilityLabel("Filter career game log by year")
-                                .accessibilityValue(activeYear.map { "Year \($0)" } ?? "All years")
+                                .accessibilityLabel("Filter career game log")
+                                .accessibilityValue("\(activeYear.map { "Year \($0)" } ?? "All years"), \(gameLogSource.rawValue)")
                             }
                         }
-                        let entries = c.gameLog(inYear:activeYear)
+                        let entries = c.gameLog(inYear:activeYear, source:gameLogSource)
+                        if gameLogSource != .all {
+                            Text(gameLogSource.rawValue).font(.caption).foregroundStyle(.secondary)
+                        }
                         if entries.isEmpty {
-                            Text("Played and simulated games will appear here.")
+                            Text(c.results.isEmpty ? "Played and simulated games will appear here." : "No games match these filters.")
                                 .font(.subheadline)
                                 .foregroundStyle(.secondary)
                         }

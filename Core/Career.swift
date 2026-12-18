@@ -13,6 +13,19 @@ public struct CareerOffer: Identifiable, Equatable {
 public struct CareerResult: Codable, Equatable, Identifiable {
     public let id: String, year: Int, opponent: String, teamPoints: Int, opponentPoints: Int, simulated: Bool, stats: PlayerBox
 }
+public enum CareerGameSource: String, CaseIterable, Sendable {
+    case all = "Played & simulated"
+    case played = "Played only"
+    case simulated = "Simulated only"
+
+    fileprivate func includes(_ result: CareerResult) -> Bool {
+        switch self {
+        case .all: true
+        case .played: !result.simulated
+        case .simulated: result.simulated
+        }
+    }
+}
 /// Derived from the existing game log; no new fields are written to career saves.
 public struct CareerSeasonSummary: Equatable, Identifiable {
     public let year: Int, playedGames: Int, simulatedGames: Int, wins: Int, totals: PlayerBox
@@ -69,9 +82,9 @@ public struct PlayerCareer: Codable, Equatable {
     public var stars: Int { min(5,max(1,(overall-40)/8)) }
     public var total: PlayerBox { results.reduce(into:PlayerBox()) { $0.add($1.stats) } }
     public var seasonTotal: PlayerBox { results.filter { $0.year == year }.reduce(into:PlayerBox()) { $0.add($1.stats) } }
-    public func gameLog(inYear year: Int? = nil) -> [CareerResult] {
-        guard let year else { return Array(results.reversed()) }
-        return results.reversed().filter { $0.year == year }
+    public func gameLog(inYear year: Int? = nil, source: CareerGameSource = .all) -> [CareerResult] {
+        if year == nil && source == .all { return Array(results.reversed()) }
+        return results.reversed().filter { (year == nil || $0.year == year) && source.includes($0) }
     }
 
     public var seasonSummaries: [CareerSeasonSummary] {

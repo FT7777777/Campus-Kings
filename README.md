@@ -47,7 +47,7 @@ Schools feature distinct colors, school-colored vector sports crests, fictional 
 | **Exhibition** | Pick any two schools and jump into an arcade match. |
 | **Season** | Play or simulate a full season, chase rankings and win tournaments. |
 | **Dynasty** | Manage scholarships, recruit, develop rosters, hire staff, change coaching jobs and build a multiyear legacy. |
-| **Player Career** | Create a prospect, choose a college, improve attributes with training and XP, and play through graduation. Open **Year-by-year stats** to compare college seasons, including games played and simulated. Filter the game log by year to find older results. At large accessibility text sizes, score and stats stack below the opponent. |
+| **Player Career** | Create a prospect, choose a college, improve attributes with training and XP, and play through graduation. Open **Year-by-year stats** to compare college seasons, including games played and simulated. Filter the game log by year and show only the games you played or only those you simulated. At large accessibility text sizes, score and stats stack below the opponent. |
 | **Arcade Challenges** | Complete 11 short-match or late-game objectives and earn bronze, silver and gold medals. |
 
 ## Gameplay
