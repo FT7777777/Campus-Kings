@@ -1,7 +1,7 @@
 name: Compile iPhone on GitHub
 on:
   push:
-    branches: [main]
+    branches: [main, 'validation/**']
     paths:
       - '.github/workflows/iphone-compile.yml'
       - '.github/workflows/testflight.yml'
