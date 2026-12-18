@@ -1,6 +1,25 @@
 import XCTest
 @testable import CollegeBasketballCore
 final class PresentationTests: XCTestCase {
+    func testInterruptionDropsHeldShotAndMovementWithoutAnAttempt() {
+        var game = Game(seed:42)
+        game.input = Vec(1,0)
+        game.sprinting = true
+        game.beginShot()
+        XCTAssertNotNil(game.shotMeter)
+        let originalAttempts = game.attempts
+
+        game.releaseControlInputs()
+        XCTAssertEqual(game.input,.zero)
+        XCTAssertFalse(game.sprinting)
+        XCTAssertFalse(game.guarding)
+        XCTAssertNil(game.shotMeter)
+        game.releaseShot(quickTap:true)
+        XCTAssertEqual(game.attempts,originalAttempts)
+        game.beginShot()
+        XCTAssertNotNil(game.shotMeter)
+    }
+
     func testMovePreviewUsesTheSameSwipeAndStaminaAsTheActualMove() throws {
         XCTAssertNil(PhoneControlLayout.swipeAim(Vec(12,0)))
         XCTAssertNil(PhoneControlLayout.swipeAim(Vec(.infinity,0)))

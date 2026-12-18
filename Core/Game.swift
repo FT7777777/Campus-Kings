@@ -880,6 +880,14 @@ public struct Game {
         shotMeter = 0
     }
     public mutating func cancelShot() { shotMeter = nil }
+
+    /// A system interruption or pause releases the controls without taking a shot.
+    public mutating func releaseControlInputs() {
+        input = .zero
+        sprinting = false
+        guarding = false
+        cancelShot()
+    }
     public mutating func releaseShot(quickTap:Bool = false) {
         guard let meter = shotMeter else { return }; shotMeter = nil
         if meter < 0.15 && !isHomeFreeThrow {

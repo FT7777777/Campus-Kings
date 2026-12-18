@@ -152,10 +152,22 @@ struct GameView: View {
             try? await Task.sleep(nanoseconds:3_000_000_000)
             if !Task.isCancelled { model.achievementNotice = nil }
         }
-        .onDisappear { model.court.setInput(.zero); model.court.setSprint(false); model.court.setGuard(false); model.court.cancelShotInput(); model.court.stopAudio() }
-        .onChange(of:model.hud.paused) { _, paused in if paused { stick = .zero; passAim = .zero; moveAim = .zero; shooting = false; shotCancel = false; sprinting = false } }
+        .onDisappear {
+            resetControlFeedback()
+            model.court.releaseControls()
+            model.court.stopAudio()
+        }
+        .onChange(of:model.hud.paused) { _, paused in if paused { resetControlFeedback() } }
+        .onChange(of:model.hud.opponentTimeout) { _, timedOut in if timedOut { resetControlFeedback() } }
         .onChange(of:model.hud.finished) { _, finished in if finished { onFinish?(model.hud.home,model.hud.away); onBoxFinish?(model.hud.home,model.hud.away,RecordedGameBox(home:model.court.boxScore(for:.home),away:model.court.boxScore(for:.away))); onCareerFinish?(model.hud.home,model.hud.away,model.court.careerStats) } }
-        .onReceive(NotificationCenter.default.publisher(for:UIApplication.willResignActiveNotification)) { _ in model.court.pauseIfActive(); stick = .zero; shooting = false; sprinting = false }
+        .onReceive(NotificationCenter.default.publisher(for:UIApplication.willResignActiveNotification)) { _ in
+            resetControlFeedback()
+            model.court.pauseIfActive()
+        }
+    }
+    private func resetControlFeedback() {
+        stick = .zero; passAim = .zero; moveAim = .zero
+        shooting = false; shotCancel = false; sprinting = false
     }
     private var compactPhoneScoreboard: some View {
         HStack(spacing:5) {
