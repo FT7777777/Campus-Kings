@@ -279,59 +279,60 @@ struct GameView: View {
                                 .padding(.horizontal,8)
                             }
                             ScrollView {
-                        VStack(spacing:12) {
-                            Text(model.hud.finished ? "FINAL" : model.hud.broadcastBreak ?? (model.hud.timeoutActive ? "TEAM TIMEOUT" : "PAUSED")).font(.headline.bold())
-                            if model.hud.broadcastBreak == "STARTING LINEUPS" {
-                                Text(stage.rawValue.uppercased()).font(.caption.bold()).foregroundStyle(.orange)
-                                if let challengeObjective { Text(challengeObjective).font(.subheadline.bold()).foregroundStyle(.pink) }
-                                matchdayPreview
-                                lineupPreview
-                                VStack(alignment:.leading,spacing:4) {
-                                        Label("Drag to move • drag farther to sprint",systemImage:"move.3d")
-                                        Label(model.quickTapShooting ? "Tap shoot • hold for timing • swipe down to cancel" : "Tap to fake • hold to shoot • swipe down to cancel",systemImage:"basketball")
-                                        Label("Swipe pass or switch to aim",systemImage:"hand.draw")
-                                        Label("Tap guard on or off • steal when green",systemImage:"shield")
-                                }.font(.caption2).foregroundStyle(.secondary).frame(maxWidth:.infinity,alignment:.leading)
-                            }
-                            if model.hud.finished {
-                                if let team = model.hud.buzzerTeam {
-                                    Label((team == .home ? model.home.name : model.away.name) + " • BUZZER BEATER!",systemImage:"clock.badge.checkmark")
-                                        .font(.headline.bold()).foregroundStyle(.orange)
-                                }
-                                finalRecognition
-                                if let challenge = arcadeChallenge {
-                                    let box = RecordedGameBox(home:model.court.boxScore(for:.home),away:model.court.boxScore(for:.away))
-                                    let passed = challenge.completed(home:model.hud.home,away:model.hud.away,box:box)
-                                    VStack(spacing:4) {
-                                        Label(passed ? "CHALLENGE COMPLETE!" : "CHALLENGE INCOMPLETE",systemImage:passed ? "medal.fill" : "arrow.clockwise")
-                                            .font(.headline.bold()).foregroundStyle(passed ? Color.yellow : Color.orange)
-                                        Text(challenge.progress(home:model.hud.home,away:model.hud.away,box:box)).font(.caption)
-                                        if passed { Text(ArcadeMedal(difficulty:arcadeDifficulty).title + " medal result").font(.caption.bold()).foregroundStyle(.yellow) }
-                                    }.padding(8).frame(maxWidth:.infinity)
-                                        .background(Color.white.opacity(0.08),in:RoundedRectangle(cornerRadius:10))
-                                }
-                            }
-                            if model.hud.broadcastBreak == "HALFTIME" || model.hud.finished { teamComparison }
-                            Text(model.hud.status).font(.headline)
-                            if model.hud.timeoutActive && !model.hud.opponentTimeout { Text("Energy recovered • \(model.hud.homeTimeouts) timeouts left • Set rotations and tactics").font(.caption).foregroundStyle(.orange) }
-                            HStack {
-                                Button("Box score & rotations") { showingBoxScore = true }.buttonStyle(.bordered)
-                                if lockedPlayer == nil && !model.hud.finished {
-                                    Button("Playbook") { showingPlaybook = true }.buttonStyle(.bordered)
-                                }
-                            }
-                            if lockedPlayer == nil && !model.hud.finished {
-                                VStack(alignment:.leading,spacing:2) {
-                                    Text("Offense: \(model.court.homeOffense.rawValue)")
-                                    Text("Defense: \(model.court.homeDefense.rawValue)")
-                                }
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                                .accessibilityElement(children:.combine)
-                            }
-                            if onFinish == nil && onBoxFinish == nil && onCareerFinish == nil { Button("Rematch") { resetControlFeedback(); model.reset() }.buttonStyle(.bordered) }
-                            Button(onFinish == nil && onBoxFinish == nil && onCareerFinish == nil ? "Return to teams" : (model.hud.finished ? "Return to hub" : "Abandon match"), action:onExit).buttonStyle(.bordered)
-                        }.padding(compact ? 8 : 16).frame(maxWidth:480)
+                                VStack(spacing:12) {
+                                    Text(model.hud.finished ? "FINAL" : model.hud.broadcastBreak ?? (model.hud.timeoutActive ? "TEAM TIMEOUT" : "PAUSED")).font(.headline.bold())
+                                        .accessibilityAddTraits(.isHeader)
+                                    if model.hud.broadcastBreak == "STARTING LINEUPS" {
+                                        Text(stage.rawValue.uppercased()).font(.caption.bold()).foregroundStyle(.orange)
+                                        if let challengeObjective { Text(challengeObjective).font(.subheadline.bold()).foregroundStyle(.pink) }
+                                        matchdayPreview
+                                        lineupPreview
+                                        VStack(alignment:.leading,spacing:4) {
+                                                Label("Drag to move • drag farther to sprint",systemImage:"move.3d")
+                                                Label(model.quickTapShooting ? "Tap shoot • hold for timing • swipe down to cancel" : "Tap to fake • hold to shoot • swipe down to cancel",systemImage:"basketball")
+                                                Label("Swipe pass or switch to aim",systemImage:"hand.draw")
+                                                Label("Tap guard on or off • steal when green",systemImage:"shield")
+                                        }.font(.caption2).foregroundStyle(.secondary).frame(maxWidth:.infinity,alignment:.leading)
+                                    }
+                                    if model.hud.finished {
+                                        if let team = model.hud.buzzerTeam {
+                                            Label((team == .home ? model.home.name : model.away.name) + " • BUZZER BEATER!",systemImage:"clock.badge.checkmark")
+                                                .font(.headline.bold()).foregroundStyle(.orange)
+                                        }
+                                        finalRecognition
+                                        if let challenge = arcadeChallenge {
+                                            let box = RecordedGameBox(home:model.court.boxScore(for:.home),away:model.court.boxScore(for:.away))
+                                            let passed = challenge.completed(home:model.hud.home,away:model.hud.away,box:box)
+                                            VStack(spacing:4) {
+                                                Label(passed ? "CHALLENGE COMPLETE!" : "CHALLENGE INCOMPLETE",systemImage:passed ? "medal.fill" : "arrow.clockwise")
+                                                    .font(.headline.bold()).foregroundStyle(passed ? Color.yellow : Color.orange)
+                                                Text(challenge.progress(home:model.hud.home,away:model.hud.away,box:box)).font(.caption)
+                                                if passed { Text(ArcadeMedal(difficulty:arcadeDifficulty).title + " medal result").font(.caption.bold()).foregroundStyle(.yellow) }
+                                            }.padding(8).frame(maxWidth:.infinity)
+                                                .background(Color.white.opacity(0.08),in:RoundedRectangle(cornerRadius:10))
+                                        }
+                                    }
+                                    if model.hud.broadcastBreak == "HALFTIME" || model.hud.finished { teamComparison }
+                                    Text(model.hud.status).font(.headline)
+                                    if model.hud.timeoutActive && !model.hud.opponentTimeout { Text("Energy recovered • \(model.hud.homeTimeouts) timeouts left • Set rotations and tactics").font(.caption).foregroundStyle(.orange) }
+                                    HStack {
+                                        Button("Box score & rotations") { showingBoxScore = true }.buttonStyle(.bordered)
+                                        if lockedPlayer == nil && !model.hud.finished {
+                                            Button("Playbook") { showingPlaybook = true }.buttonStyle(.bordered)
+                                        }
+                                    }
+                                    if lockedPlayer == nil && !model.hud.finished {
+                                        VStack(alignment:.leading,spacing:2) {
+                                            Text("Offense: \(model.court.homeOffense.rawValue)")
+                                            Text("Defense: \(model.court.homeDefense.rawValue)")
+                                        }
+                                        .font(.caption)
+                                        .foregroundStyle(.secondary)
+                                        .accessibilityElement(children:.combine)
+                                    }
+                                    if onFinish == nil && onBoxFinish == nil && onCareerFinish == nil { Button("Rematch") { resetControlFeedback(); model.reset() }.buttonStyle(.bordered) }
+                                    Button(onFinish == nil && onBoxFinish == nil && onCareerFinish == nil ? "Return to teams" : (model.hud.finished ? "Return to hub" : "Abandon match"), action:onExit).buttonStyle(.bordered)
+                                }.padding(compact ? 8 : 16).frame(maxWidth:480)
                             }
                         }.frame(maxWidth:500).background(.black.opacity(0.92),in:RoundedRectangle(cornerRadius:12)).padding(4)
                     }
