@@ -990,12 +990,14 @@ final class CourtScene: SKScene {
     func shoot() { if !pausedMatch {game.shoot(); render()} }
     func defend() { if !pausedMatch {game.defend(); render()} }
     func intentionalFoul() { if !pausedMatch { _ = game.intentionalFoul(); render() } }
+    func willSpin(aim:Vec? = nil) -> Bool {
+        !pausedMatch && game.willSpin(aim:aim.map { CourtOrientation.worldInput($0,portrait:portraitCourt) })
+    }
     func crossover(aim:Vec? = nil) {
         guard !pausedMatch else { return }
         let direction = aim.map { CourtOrientation.worldInput($0,portrait:portraitCourt) }
-        if direction.map({ Game.spinDirection($0) }) ?? game.prefersSpin {
-            if !game.spinMove(aim:direction) { _ = game.crossover(aim:direction) }
-        } else { _ = game.crossover(aim:direction) }
+        if game.willSpin(aim:direction) && game.spinMove(aim:direction) { render(); return }
+        _ = game.crossover(aim:direction)
         render()
     }
     func switchPlayer(aim:Vec? = nil) { if !pausedMatch {game.switchPlayer(aim:aim.map { CourtOrientation.worldInput($0,portrait:portraitCourt) }); render()} }

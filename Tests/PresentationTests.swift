@@ -1,6 +1,23 @@
 import XCTest
 @testable import CollegeBasketballCore
 final class PresentationTests: XCTestCase {
+    func testMovePreviewUsesTheSameSwipeAndStaminaAsTheActualMove() throws {
+        XCTAssertNil(PhoneControlLayout.swipeAim(Vec(12,0)))
+        XCTAssertNil(PhoneControlLayout.swipeAim(Vec(.infinity,0)))
+        let sideways = try XCTUnwrap(PhoneControlLayout.swipeAim(Vec(21,20)))
+        let forward = try XCTUnwrap(PhoneControlLayout.swipeAim(Vec(20,21)))
+        let spin = CourtOrientation.worldInput(sideways,portrait:true)
+        let cross = CourtOrientation.worldInput(forward,portrait:true)
+        var game = Game(seed:42)
+        XCTAssertTrue(game.willSpin(aim:spin))
+        XCTAssertFalse(game.willSpin(aim:cross))
+        game.input = spin
+        XCTAssertTrue(game.willSpin(), "A tap follows current movement")
+        XCTAssertTrue(game.spinMove(aim:spin))
+        XCTAssertTrue(game.spinning)
+        XCTAssertFalse(game.willSpin(aim:spin), "A move on cooldown cannot preview a spin")
+    }
+
     func testRefereeWhistleUsesEventSequence() {
         let old = MatchPresentation()
         let foul = MatchPresentation(fouls:1,refereeCallSequence:1)

@@ -52,7 +52,7 @@ Schools feature distinct colors, school-colored vector sports crests, fictional 
 
 ## Gameplay
 
-- Top-down 5-on-5 basketball with timed shooting, sprinting, passing, stealing, crossovers, spin moves and pump fakes.
+- Top-down 5-on-5 basketball with timed shooting, sprinting, passing, stealing, crossovers, spin moves and pump fakes. The dribble button previews CROSS or SPIN using the swipe direction and available stamina.
 - Layups, dunks, team-mode alley-oops, hot streaks, buzzer-beaters and colorful scoring reactions.
 - Fouls, free throws, shot clocks, timeouts, substitutions and coaching playbooks. Shooting fouls are charged to the defender who actually contests the shot, not a nearby defender who bit on a pump fake.
 - School-colored courts, high-resolution maple textures, original vector mascot artwork, animated crowds, crowd audio, haptics and championship celebrations.

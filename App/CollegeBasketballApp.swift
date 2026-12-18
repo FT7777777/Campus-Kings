@@ -432,8 +432,9 @@ struct GameView: View {
     }
     private var phoneMoveControl: some View {
         let enabled = model.hud.canCrossover && !model.hud.paused && !model.hud.finished
-        let sideways = abs(moveAim.width) > 12 && abs(moveAim.width) > abs(moveAim.height)*1.2
-        return controlLabel(sideways ? "SPIN" : "CROSS",icon:sideways ? "arrow.clockwise" : "arrow.left.arrow.right")
+        let predictedAim = PhoneControlLayout.swipeAim(Vec(Double(moveAim.width),Double(-moveAim.height)))
+        let spin = enabled && model.court.willSpin(aim:predictedAim)
+        return controlLabel(spin ? "SPIN" : "CROSS",icon:spin ? "arrow.clockwise" : "arrow.left.arrow.right")
             .frame(width:64,height:48)
             .background(controlSurface(Color.cyan,enabled:enabled,pressed:moveHeld)).shadow(color:.black.opacity(0.65),radius:1,x:0,y:1)
             .contentShape(Rectangle())
@@ -443,12 +444,13 @@ struct GameView: View {
                 moveAim = .zero
                 guard enabled else { return }
                 let dx = Double(value.translation.width), dy = Double(-value.translation.height)
-                model.court.crossover(aim:hypot(dx,dy) > 12 ? Vec(dx,dy).unit : nil)
+                model.court.crossover(aim:PhoneControlLayout.swipeAim(Vec(dx,dy)))
             })
             .onChange(of:moveHeld) { _, held in if !held { moveAim = .zero } }
             .onDisappear { moveAim = .zero }
             .foregroundStyle(enabled ? Color.white : Color.gray)
-            .accessibilityLabel("Tap to cross, swipe sideways to spin")
+            .accessibilityLabel(spin ? "Spin move" : "Crossover")
+            .accessibilityHint("Swipe sideways to spin when stamina allows.")
             .accessibilityAddTraits(.isButton)
             .accessibilityAction { if enabled { model.court.crossover() } }
     }

@@ -22,6 +22,12 @@ public enum CourtOrientation {
 /// Keeps the action targets at least 44 points while adapting the movement pad
 /// to the available portrait width and reserving space for the safe margins.
 public enum PhoneControlLayout {
+    /// A short touch follows current movement; longer swipes use the thumb's direction.
+    public static func swipeAim(_ drag:Vec) -> Vec? {
+        guard drag.x.isFinite, drag.y.isFinite, drag.length.isFinite, drag.length > 12 else { return nil }
+        return drag.unit
+    }
+
     public static func joystickDiameter(availableWidth:Double) -> Double {
         guard availableWidth.isFinite else { return 100 }
         // Two 64-point actions, one 44-point action, two 5-point gaps,
@@ -499,8 +505,11 @@ public struct Game {
         return true
     }
     private mutating func clearFake() { fakeTime = 0; fooledDefender = nil }
+    public var canSpinMove: Bool { canCrossover && players[selected].stamina >= 0.40 }
+    public func willSpin(aim:Vec? = nil) -> Bool { canSpinMove && Self.spinDirection(aim ?? input) }
+
     @discardableResult public mutating func spinMove(aim:Vec? = nil) -> Bool {
-        guard canCrossover, players[selected].stamina >= 0.40 else { return false }
+        guard canSpinMove else { return false }
         let direction = aim ?? input
         let side = direction.y.isFinite && direction.y < 0 ? -1.0 : 1.0
         crossoverDirection = (Vec(0.8,side*0.75)).unit
