@@ -49,6 +49,17 @@ public enum CareerGameOutcome: String, CaseIterable, Sendable {
 public enum CareerGameOrder: String, CaseIterable, Sendable {
     case newest = "Newest first"
     case scoring = "Highest points first"
+    case rebounding = "Most rebounds first"
+    case assisting = "Most assists first"
+
+    fileprivate var statistic: KeyPath<PlayerBox, Int>? {
+        switch self {
+        case .newest: nil
+        case .scoring: \.points
+        case .rebounding: \.rebounds
+        case .assisting: \.assists
+        }
+    }
 }
 
 /// Derived from the existing game log; no new fields are written to career saves.
@@ -126,11 +137,10 @@ public struct PlayerCareer: Codable, Equatable {
                 let name = result.opponent.folding(options:searchOptions,locale:locale)
                 return words.allSatisfy { name.contains($0) }
             }
-        guard order == .scoring else { return games }
+        guard let statistic = order.statistic else { return games }
         return games.enumerated().sorted { lhs, rhs in
-            if lhs.element.stats.points != rhs.element.stats.points {
-                return lhs.element.stats.points > rhs.element.stats.points
-            }
+            let a = lhs.element.stats[keyPath:statistic], b = rhs.element.stats[keyPath:statistic]
+            if a != b { return a > b }
             return lhs.offset < rhs.offset
         }.map(\.element)
     }
