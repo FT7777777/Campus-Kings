@@ -11,7 +11,7 @@ Campus Kings uses native Swift for the simulation and SwiftUI and SpriteKit for 
 - Core: `swift test --jobs 4`.
 - CI: [Core validation](https://github.com/FT7777777/Campus-Kings/actions/workflows/validate.yml) and [native iPhone validation](https://github.com/FT7777777/Campus-Kings/actions/workflows/iphone-compile.yml). Main pushes do not duplicate the native job; pull requests and manual validation retain the alternate runner. Confirm both required checks on the candidate, plus physical-device testing before release.
 - Native Release device and Debug simulator builds are unsigned. The simulator smoke test launches an exhibition, verifies that its clock advances, and captures distinct portrait frames. It does not exercise individual gestures or replace real-device testing.
-- Use the [readiness checklist](IOS-TESTFLIGHT.md) for signing and distribution gates.
+- Use the [readiness checklist](IOS-TESTFLIGHT.md) for signing and distribution gates and the [first-iPhone smoke test](IPHONE-DEVICE-SMOKE.md) for the initial physical check.
 
 ## Manual test checklist
 
