@@ -1,0 +1,89 @@
+name: Dribble preview Apple Silicon fallback
+on:
+  push:
+    branches: [validation/dribble-apple-silicon-alternate]
+    paths: ['.github/workflows/iphone-arm64-dribble-validation.yml']
+permissions:
+  contents: read
+jobs:
+  compile-iphone:
+    name: Native iPhone on alternate Apple Silicon
+    runs-on: macos-26
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: e8a6fec069f8cfab34cb0bc01d27b6bb62849480
+          persist-credentials: false
+      - name: Verify native toolchain
+        shell: bash
+        env:
+          BUILD_RUNNER: macos-26
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "e8a6fec069f8cfab34cb0bc01d27b6bb62849480"
+          mkdir -p iphone-validation
+          sw_vers
+          actual_arch="$(uname -m)"
+          case "$BUILD_RUNNER" in
+            *-intel) expected_arch=x86_64 ;;
+            *) expected_arch=arm64 ;;
+          esac
+          echo "Runner $BUILD_RUNNER: $actual_arch (expected $expected_arch)"
+          test "$actual_arch" = "$expected_arch"
+          xcodebuild -version
+          xcodebuild -showsdks
+          xcodebuild -list -project CampusKings.xcodeproj
+      - name: Compile unsigned iPhone device app
+        shell: bash
+        run: |
+          set -euo pipefail
+          xcodebuild -project CampusKings.xcodeproj -scheme CampusKings -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath iphone-validation/device -resultBundlePath iphone-validation/device.xcresult CODE_SIGNING_ALLOWED=NO build 2>&1 | tee iphone-validation/device.log
+          app="iphone-validation/device/Build/Products/Release-iphoneos/CampusKings.app"
+          test -d "$app"
+          lipo -archs "$app/CampusKings" | tee iphone-validation/architectures.log
+          grep -qw arm64 iphone-validation/architectures.log
+          plutil -lint "$app/PrivacyInfo.xcprivacy"
+          python3 - "$app/Info.plist" <<'PY'
+          import plistlib, sys
+          with open(sys.argv[1], "rb") as f:
+              info = plistlib.load(f)
+          assert info["UISupportedInterfaceOrientations"] == ["UIInterfaceOrientationPortrait"], info["UISupportedInterfaceOrientations"]
+          assert info["UIDeviceFamily"] == [1], info["UIDeviceFamily"]
+          assert "UISupportedInterfaceOrientations~ipad" not in info
+          PY
+          ditto -c -k --keepParent "$app" iphone-validation/CampusKings-unsigned-device.zip
+          echo "Unsigned arm64 iPhone build passed. This artifact is not signed or installable on a normal iPhone." >> "$GITHUB_STEP_SUMMARY"
+      - name: Build iPhone simulator app
+        shell: bash
+        run: |
+          set -euo pipefail
+          xcodebuild -project CampusKings.xcodeproj -scheme CampusKings -configuration Debug -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -derivedDataPath iphone-validation/simulator -resultBundlePath iphone-validation/simulator.xcresult CODE_SIGNING_ALLOWED=NO build 2>&1 | tee iphone-validation/simulator.log
+          test -d iphone-validation/simulator/Build/Products/Debug-iphonesimulator/CampusKings.app
+      - name: Launch iPhone simulator and capture actual screenshot
+        shell: bash
+        # Slow hosted Intel simulators can finish gameplay checks after 12 minutes.
+        timeout-minutes: 22
+        run: bash scripts/simulator-smoke.sh iphone-validation/simulator/Build/Products/Debug-iphonesimulator/CampusKings.app iphone-validation
+      - name: Upload screenshots separately
+        if: always()
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: iphone-screenshots-macos-26-${{ github.run_id }}-${{ github.run_attempt }}
+          path: iphone-validation/*.png
+          retention-days: 14
+          if-no-files-found: ignore
+          compression-level: 0
+      - name: Upload native build and diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: iphone-native-macos-26-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            iphone-validation/*.log
+            iphone-validation/*.xcresult
+            iphone-validation/*.zip
+            iphone-validation/simulator-devices.json
+          retention-days: 7
+          if-no-files-found: ignore
