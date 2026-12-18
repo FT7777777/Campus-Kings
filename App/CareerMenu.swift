@@ -148,7 +148,7 @@ struct CareerMenu: View {
             }.frame(maxWidth:.infinity)
         } detail: {
             ScrollView {
-                VStack(alignment:.leading,spacing:8) {
+                LazyVStack(alignment:.leading,spacing:8) {
                     if c.schoolID == nil {
                         Text("Scholarship offers").font(.headline)
                         ForEach(c.offers(in:league)) { offer in
@@ -226,8 +226,10 @@ struct CareerMenu: View {
                             }
                         }
                         ForEach(entries) { r in
-                            CareerGameLogRow(result:r)
-                            Divider()
+                            VStack(alignment:.leading,spacing:8) {
+                                CareerGameLogRow(result:r)
+                                Divider().accessibilityHidden(true)
+                            }
                         }
                     }
                 }.frame(maxWidth:.infinity,alignment:.leading)
