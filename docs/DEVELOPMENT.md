@@ -13,6 +13,10 @@ Campus Kings uses native Swift for the simulation and SwiftUI and SpriteKit for 
 - Native Release device and Debug simulator builds are unsigned. The simulator smoke test launches an exhibition, verifies that its clock advances, and captures distinct portrait frames. It does not exercise individual gestures or replace real-device testing.
 - Use the [readiness checklist](IOS-TESTFLIGHT.md) for signing and distribution gates and the [first-iPhone smoke test](IPHONE-DEVICE-SMOKE.md) for the initial physical check.
 
+## Running the simulator smoke test locally
+
+Do not point the smoke script at a personal/default simulator. After independently authorizing a local test, create a separate CoreSimulator set containing exactly one fresh, shut-down iPhone simulator with a compatible installed runtime. Set `CAMPUS_SMOKE_DEVICE_SET` to the absolute directory for that set and `CAMPUS_SMOKE_UDID` to its device UUID before running `scripts/simulator-smoke.sh APP_PATH OUTPUT_DIRECTORY`. The script refuses the default set and refuses to replace an existing Campus Kings install. It stops only its selected disposable device after the test; it does not delete the set or touch physical devices. Hosted GitHub runners keep their usual behavior.
+
 ## Manual test checklist
 
 - Run a complete match in each mode, including halftime, timeouts, free throws, substitutions, pause, interruption and final-score recording.
