@@ -89,6 +89,12 @@ struct HUD: Equatable {
     var opponentTimeoutSeconds: Int? = nil
     var canIntentionalFoul = false
     var opponentTimeout: Bool { opponentTimeoutSeconds != nil }
+    var pauseActionTitle: String {
+        guard paused else { return "Pause" }
+        if broadcastBreak == "STARTING LINEUPS" { return "Tip off" }
+        if broadcastBreak == "HALFTIME" { return "Start second half" }
+        return timeoutActive && !opponentTimeout ? "End timeout" : "Resume"
+    }
     var clock: String { String(format: "%d:%02d",seconds/60,seconds%60) }
     var period: String { half <= 2 ? "H\(half)" : "OT\(half-2)" }
 }
@@ -214,7 +220,8 @@ struct GameView: View {
                 Image(systemName:model.hud.paused ? "play.fill" : "pause.fill")
                     .font(.system(size:16,weight:.bold)).frame(width:44,height:44)
             }.buttonStyle(.plain)
-                .accessibilityLabel(model.hud.paused ? "Resume" : "Pause")
+                .disabled(model.hud.finished)
+                .accessibilityLabel(model.hud.pauseActionTitle)
         }
         .padding(.horizontal,8)
         .frame(height:44)
@@ -295,7 +302,7 @@ struct GameView: View {
                                 Button("Box score & rotations") { showingBoxScore = true }.buttonStyle(.bordered)
                                 if lockedPlayer == nil && !model.hud.finished { Button("Playbook") { showingPlaybook = true }.buttonStyle(.bordered) }
                             }
-                            if !model.hud.finished { Button(model.hud.broadcastBreak == "STARTING LINEUPS" ? "Tip off" : model.hud.broadcastBreak == "HALFTIME" ? "Start second half" : model.hud.timeoutActive && !model.hud.opponentTimeout ? "End timeout" : "Resume") { model.court.togglePause() }.buttonStyle(.borderedProminent) }
+                            if !model.hud.finished { Button(model.hud.pauseActionTitle) { model.court.togglePause() }.buttonStyle(.borderedProminent) }
                             if onFinish == nil && onBoxFinish == nil && onCareerFinish == nil { Button("Rematch") { resetControlFeedback(); model.reset() }.buttonStyle(.bordered) }
                             Button(onFinish == nil && onBoxFinish == nil && onCareerFinish == nil ? "Return to teams" : (model.hud.finished ? "Return to hub" : "Abandon match"), action:onExit).buttonStyle(.bordered)
                         }.padding(compact ? 8 : 16).frame(maxWidth:480)
