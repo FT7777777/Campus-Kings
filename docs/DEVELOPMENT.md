@@ -17,7 +17,7 @@ Campus Kings uses native Swift for the simulation and SwiftUI and SpriteKit for 
 
 - Run a complete match in each mode, including halftime, timeouts, free throws, substitutions, pause, interruption and final-score recording.
 - Hold **SHOOT**, interrupt the game using the app switcher or a system overlay, then return and resume. The interrupted charge must not count as an attempt; the next new press should work. Repeat while moving, sprinting or aiming a pass and check that movement and aim do not stick.
-- Hold a PASS, CROSS/SPIN or SWITCH drag through a pause or opponent timeout, then release. The old gesture must not trigger on resume; a fresh gesture should work in both handed layouts.
+- Hold a PASS, CROSS/SPIN or SWITCH drag through a pause or opponent timeout, then release. The old gesture must not trigger on resume; a fresh gesture should work in both handed layouts. After resuming, quickly begin a fresh shot or movement drag; a late release from the pre-pause touch must neither fire the shot nor clear the new input.
 - With assisted defense enabled, pause or let the opponent call timeout. Verify that Guard resets without changing possession or the clock. Test both handed layouts.
 - Verify touch layout, handedness, audio, haptics, reduced motion and accessibility on actual iPhones.
 - Check iPhone portrait, including the compact one-handed phone controls and full-width phone main menu. Season, Dynasty and Player Career now use full-width switchable panels on narrow screens; verify management actions, roster and recruiting readability, navigation, saves and return from matches on real devices.

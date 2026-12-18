@@ -464,8 +464,8 @@ struct GameView: View {
                 let dx = Double(value.translation.width), dy = Double(-value.translation.height)
                 model.court.crossover(aim:PhoneControlLayout.swipeAim(Vec(dx,dy)))
             })
-            .onChange(of:moveHeld) { _, held in if !held { moveAim = .zero } }
-            .onDisappear { moveAim = .zero }
+            .onChange(of:moveHeld) { _, held in if epoch == controlEpoch && !held { moveAim = .zero } }
+            .onDisappear { if epoch == controlEpoch { moveAim = .zero } }
             .foregroundStyle(enabled ? Color.white : Color.gray)
             .accessibilityLabel(spin ? "Spin move" : "Crossover")
             .accessibilityHint("Swipe sideways to spin when stamina allows.")
@@ -498,14 +498,15 @@ struct GameView: View {
                 let dx = Double(value.translation.width), dy = Double(-value.translation.height)
                 model.court.pass(aim:hypot(dx,dy) > 12 ? Vec(dx,dy).unit : nil)
             })
-            .onChange(of:passHeld) { _, held in if !held { passAim = .zero; model.court.clearPassPreview() } }
-            .onDisappear { passAim = .zero; model.court.clearPassPreview() }
+            .onChange(of:passHeld) { _, held in if epoch == controlEpoch && !held { passAim = .zero; model.court.clearPassPreview() } }
+            .onDisappear { if epoch == controlEpoch { passAim = .zero; model.court.clearPassPreview() } }
             .foregroundStyle(enabled ? Color.white : Color.gray)
             .accessibilityLabel(model.hud.requestPass ? "Call for ball" : "Tap to pass, or swipe toward teammate")
             .accessibilityAddTraits(.isButton)
             .accessibilityAction { if enabled { model.court.pass() } }
     }
     private var shootControl: some View {
+        let epoch = controlEpoch
         return ZStack(alignment:.bottom) {
             controlLabel(shotCancel ? "CANCEL" : shooting ? ShotTiming.cue(model.hud.meter ?? 0) : model.hud.shotPoints == 1 ? "FT" : model.hud.closeRangeShot ? "FINISH" : "SHOOT",icon:shotCancel ? "xmark" : "basketball.fill")
                 .padding(.bottom,shooting ? 5 : 0)
@@ -524,10 +525,11 @@ struct GameView: View {
             .foregroundStyle(model.hud.canShoot ? Color.white : Color.gray)
             .contentShape(Rectangle())
             .gesture(DragGesture(minimumDistance:0).updating($shotHeld) { _, active, _ in active = true }.onChanged { value in
-                guard model.hud.canShoot, !model.hud.paused, !model.hud.finished else { return }
+                guard epoch == controlEpoch, model.hud.canShoot, !model.hud.paused, !model.hud.finished, !model.hud.opponentTimeout else { return }
                 if !shooting { shooting = true; shotCancel = false; model.court.beginShot() }
                 shotCancel = value.translation.height > 32
             }.onEnded { _ in
+                guard epoch == controlEpoch else { return }
                 if shooting {
                     shooting = false
                     if shotCancel { model.court.cancelShotInput() }
@@ -535,8 +537,8 @@ struct GameView: View {
                 }
                 shotCancel = false
             })
-            .onChange(of:shotHeld) { _, held in if !held && shooting { shooting = false; shotCancel = false; model.court.cancelShotInput() } }
-            .onDisappear { if shooting { shooting = false; shotCancel = false; model.court.cancelShotInput() } }
+            .onChange(of:shotHeld) { _, held in if epoch == controlEpoch && !held && shooting { shooting = false; shotCancel = false; model.court.cancelShotInput() } }
+            .onDisappear { if epoch == controlEpoch && shooting { shooting = false; shotCancel = false; model.court.cancelShotInput() } }
             .accessibilityLabel(model.hud.shotPoints.map { "Shot, \($0) points" } ?? "Shoot")
             .accessibilityHint(model.quickTapShooting ? "Tap to shoot, hold for timing, swipe down to cancel" : "Tap to fake, hold and release to shoot")
             .accessibilityAddTraits(.isButton)
@@ -658,7 +660,8 @@ struct GameView: View {
         Button(action:perform) { controlLabel(name,icon:icon).frame(width:64,height:48).background(controlSurface(color,enabled:enabled)) }.buttonStyle(CourtActionPressStyle()).disabled(!enabled || model.hud.paused || model.hud.finished).foregroundStyle(enabled ? .white : .gray)
     }
     private func joystick(size:CGFloat)->some View {
-        ZStack {
+        let epoch = controlEpoch
+        return ZStack {
             Circle().fill(.black.opacity(model.strongerControlContrast ? 0.42 : 0.20))
                 .overlay(Circle().strokeBorder(.white.opacity(0.48),lineWidth:1.5))
             Circle().strokeBorder((sprinting ? Color.green : Color.cyan).opacity(thumbDragging ? 0.95 : 0.45),lineWidth:2).padding(5)
@@ -670,16 +673,19 @@ struct GameView: View {
         .gesture(DragGesture(minimumDistance:0,coordinateSpace:.local)
             .updating($thumbDragging) { _, active, _ in active = true }
             .onChanged { value in
-                guard !model.hud.paused, !model.hud.finished else { return }
+                guard epoch == controlEpoch, !model.hud.paused, !model.hud.finished, !model.hud.opponentTimeout else { return }
                 let radius = size*0.32
                 let result = ThumbControl.movement(Vec(Double(value.translation.width),Double(-value.translation.height)),radius:Double(radius)*model.thumbSensitivity.travelMultiplier*0.90,wasSprinting:sprinting)
                 model.court.setInput(result.input)
                 model.court.setSprint(result.sprint)
                 stick = CGSize(width:CGFloat(result.input.x)*radius,height:-CGFloat(result.input.y)*radius)
                 sprinting = result.sprint
-            }.onEnded { _ in stick = .zero; model.court.setInput(.zero); sprinting = false; model.court.setSprint(false) })
+            }.onEnded { _ in
+                guard epoch == controlEpoch else { return }
+                stick = .zero; model.court.setInput(.zero); sprinting = false; model.court.setSprint(false)
+            })
         .onChange(of:thumbDragging) { _, active in
-            if !active { stick = .zero; model.court.setInput(.zero); sprinting = false; model.court.setSprint(false) }
+            if epoch == controlEpoch && !active { stick = .zero; model.court.setInput(.zero); sprinting = false; model.court.setSprint(false) }
         }.accessibilityLabel("Movement joystick, drag from touch point, drag farther to sprint")
     }
 }
