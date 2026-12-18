@@ -172,9 +172,11 @@ struct CareerMenu: View {
                             Spacer()
                             if logYears.count > 1 {
                                 Menu {
-                                    Button("All years") { gameLogYear = nil }
-                                    ForEach(logYears,id:\.self) { year in
-                                        Button("Year \(year)") { gameLogYear = year }
+                                    Picker("Career year", selection: $gameLogYear) {
+                                        Text("All years").tag(nil as Int?)
+                                        ForEach(logYears,id:\.self) { year in
+                                            Text("Year \(year)").tag(Optional(year))
+                                        }
                                     }
                                 } label: {
                                     Label(activeYear.map { "Year \($0)" } ?? "All years",
@@ -184,7 +186,13 @@ struct CareerMenu: View {
                                 .accessibilityValue(activeYear.map { "Year \($0)" } ?? "All years")
                             }
                         }
-                        ForEach(c.gameLog(inYear:activeYear)) { r in
+                        let entries = c.gameLog(inYear:activeYear)
+                        if entries.isEmpty {
+                            Text("Played and simulated games will appear here.")
+                                .font(.subheadline)
+                                .foregroundStyle(.secondary)
+                        }
+                        ForEach(entries) { r in
                             HStack { VStack(alignment:.leading) { Text("Year \(r.year) • \(r.opponent) • \(r.teamPoints > r.opponentPoints ? "W" : "L") \(r.teamPoints)–\(r.opponentPoints)").font(.caption.bold()); Text(r.simulated ? "Simulated" : "Played").font(.caption2).foregroundStyle(.secondary) }; Spacer(); Text("\(r.stats.points) P / \(r.stats.rebounds) R / \(r.stats.assists) A").font(.caption.monospacedDigit()) }
                             Divider()
                         }
