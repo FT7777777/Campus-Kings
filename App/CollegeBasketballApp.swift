@@ -204,7 +204,11 @@ struct GameView: View {
                     .font(.system(size:10,weight:.bold,design:.monospaced))
                     .foregroundStyle(model.hud.freeThrows == 0 && model.hud.shot <= 5 ? Color.red : Color.orange)
                     .lineLimit(1).minimumScaleFactor(0.75)
-            }.frame(minWidth:70,maxWidth:95)
+            }
+            .frame(minWidth:70,maxWidth:95)
+            .accessibilityElement(children:.ignore)
+            .accessibilityLabel(ScoreboardSpeech.gameClock(period:model.hud.half,seconds:model.hud.seconds))
+            .accessibilityValue(ScoreboardSpeech.possessionClock(seconds:model.hud.shot,freeThrows:model.hud.freeThrows))
             compactPhoneTeam(model.away,score:model.hud.away,possesses:!model.hud.offense,fouls:model.hud.awayFouls,opponentFouls:model.hud.homeFouls)
             if lockedPlayer == nil {
                 Button { model.court.callTimeout() } label: {

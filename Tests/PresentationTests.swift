@@ -1,6 +1,14 @@
 import XCTest
 @testable import CollegeBasketballCore
 final class PresentationTests: XCTestCase {
+    func testScoreboardSpeechSeparatesGameAndPossessionClocks() {
+        XCTAssertEqual(ScoreboardSpeech.gameClock(period:1,seconds:121), "First half, 2 minutes, 1 second remaining")
+        XCTAssertEqual(ScoreboardSpeech.gameClock(period:2,seconds:60), "Second half, 1 minute remaining")
+        XCTAssertEqual(ScoreboardSpeech.gameClock(period:4,seconds:0), "Overtime 2, 0 seconds remaining")
+        XCTAssertEqual(ScoreboardSpeech.possessionClock(seconds:1,freeThrows:0), "Shot clock, 1 second remaining")
+        XCTAssertEqual(ScoreboardSpeech.possessionClock(seconds:9,freeThrows:1), "1 free throw remaining")
+        XCTAssertEqual(ScoreboardSpeech.possessionClock(seconds:9,freeThrows:2), "2 free throws remaining")
+    }
     func testInterruptionDropsHeldShotAndMovementWithoutAnAttempt() {
         var game = Game(seed:42)
         game.input = Vec(1,0)

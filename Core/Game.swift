@@ -1271,6 +1271,30 @@ public struct Game {
 
 /// Snapshot comparison for presentation cues; independent of the renderer and RNG.
 public enum MatchCue: String, Hashable { case score, whistle, horn, turnover }
+public enum ScoreboardSpeech {
+    public static func gameClock(period: Int, seconds: Int) -> String {
+        let phase = period < 2 ? "First half" : period == 2 ? "Second half" : "Overtime \(period - 2)"
+        let remaining = max(0, seconds)
+        let minutes = remaining / 60, remainder = remaining % 60
+        let time: String
+        if minutes == 0 { time = secondsText(remainder) }
+        else {
+            let minuteText = "\(minutes) \(minutes == 1 ? "minute" : "minutes")"
+            time = remainder == 0 ? minuteText : "\(minuteText), \(secondsText(remainder))"
+        }
+        return "\(phase), \(time) remaining"
+    }
+
+    public static func possessionClock(seconds: Int, freeThrows: Int) -> String {
+        if freeThrows > 0 { return "\(freeThrows) \(freeThrows == 1 ? "free throw" : "free throws") remaining" }
+        return "Shot clock, \(secondsText(max(0, seconds))) remaining"
+    }
+
+    private static func secondsText(_ count: Int) -> String {
+        "\(count) \(count == 1 ? "second" : "seconds")"
+    }
+}
+
 public struct MatchPresentation: Equatable {
     public var score: Int, fouls: Int, half: Int, turnovers: Int, finished: Bool
     public var refereeCallSequence: Int
