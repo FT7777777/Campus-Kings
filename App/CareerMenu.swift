@@ -193,12 +193,42 @@ struct CareerMenu: View {
                                 .foregroundStyle(.secondary)
                         }
                         ForEach(entries) { r in
-                            HStack { VStack(alignment:.leading) { Text("Year \(r.year) • \(r.opponent) • \(r.teamPoints > r.opponentPoints ? "W" : "L") \(r.teamPoints)–\(r.opponentPoints)").font(.caption.bold()); Text(r.simulated ? "Simulated" : "Played").font(.caption2).foregroundStyle(.secondary) }; Spacer(); Text("\(r.stats.points) P / \(r.stats.rebounds) R / \(r.stats.assists) A").font(.caption.monospacedDigit()) }
+                            CareerGameLogRow(result:r)
                             Divider()
                         }
                     }
                 }.frame(maxWidth:.infinity,alignment:.leading)
             }.frame(maxWidth:.infinity)
         }
+    }
+}
+
+private struct CareerGameLogRow: View {
+    let result: CareerResult
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    var body: some View {
+        let layout = typeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment:.leading,spacing:4))
+            : AnyLayout(HStackLayout(alignment:.top,spacing:12))
+        let won = result.teamPoints > result.opponentPoints
+        layout {
+            VStack(alignment:.leading,spacing:2) {
+                Text("Year \(result.year) • \(result.opponent)").font(.caption.bold())
+                Text(result.simulated ? "Simulated" : "Played")
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+            }
+            .frame(maxWidth:.infinity,alignment:.leading)
+            VStack(alignment:.leading,spacing:2) {
+                Text("\(won ? "W" : "L") \(result.teamPoints)–\(result.opponentPoints)")
+                    .font(.caption.bold())
+                    .accessibilityLabel("\(won ? "Win" : "Loss"), \(result.teamPoints) to \(result.opponentPoints)")
+                Text("\(result.stats.points) P / \(result.stats.rebounds) R / \(result.stats.assists) A")
+                    .font(.caption.monospacedDigit())
+                    .accessibilityLabel("\(result.stats.points) points, \(result.stats.rebounds) rebounds, \(result.stats.assists) assists")
+            }
+        }
+        .accessibilityElement(children:.combine)
     }
 }
