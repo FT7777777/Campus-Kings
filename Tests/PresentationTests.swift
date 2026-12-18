@@ -36,6 +36,26 @@ final class PresentationTests: XCTestCase {
         XCTAssertEqual(game.gameClock,clock)
     }
 
+    func testControlResetDoesNotEndOrChargeAnOpponentTimeout() {
+        var game = Game(seed: 42)
+        XCTAssertTrue(game.registerOutOfBounds(handler: 0))
+        for _ in 0..<120 where game.inboundActive { game.step(0.025) }
+        XCTAssertTrue(game.callOpponentTimeout())
+        let possession = game.possession
+        let remaining = game.awayTimeoutsRemaining
+        let clock = game.gameClock
+        let shotClock = game.shotClock
+
+        game.releaseControlInputs()
+        game.releaseControlInputs()
+        XCTAssertTrue(game.timeoutActive)
+        XCTAssertEqual(game.timeoutTeam, .away)
+        XCTAssertEqual(game.awayTimeoutsRemaining, remaining)
+        XCTAssertEqual(game.possession, possession)
+        XCTAssertEqual(game.gameClock, clock)
+        XCTAssertEqual(game.shotClock, shotClock)
+    }
+
     func testMovePreviewUsesTheSameSwipeAndStaminaAsTheActualMove() throws {
         XCTAssertNil(PhoneControlLayout.swipeAim(Vec(12,0)))
         XCTAssertNil(PhoneControlLayout.swipeAim(Vec(.infinity,0)))
