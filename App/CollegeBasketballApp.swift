@@ -85,7 +85,10 @@ struct HUD: Equatable {
     var canPumpFake = false
     var guarding = false
     var shotPoints: Int? = nil
-    var awayTimeouts = 4, opponentTimeout = false, canIntentionalFoul = false
+    var awayTimeouts = 4
+    var opponentTimeoutSeconds: Int? = nil
+    var canIntentionalFoul = false
+    var opponentTimeout: Bool { opponentTimeoutSeconds != nil }
     var clock: String { String(format: "%d:%02d",seconds/60,seconds%60) }
     var period: String { half <= 2 ? "H\(half)" : "OT\(half-2)" }
 }
@@ -129,11 +132,17 @@ struct GameView: View {
                         portraitControls(availableWidth:proxy.size.width).id(controlEpoch)
                     }
                 }.padding(.top,2)
-                if model.hud.opponentTimeout {
-                    Label("OPPONENT TIMEOUT",systemImage:"clock.badge.checkmark")
-                        .font(.headline.weight(.heavy)).foregroundStyle(.white)
-                        .padding(14).background(.black.opacity(0.76),in:RoundedRectangle(cornerRadius:16))
-                        .allowsHitTesting(false)
+                if !model.hud.paused, let seconds = model.hud.opponentTimeoutSeconds {
+                    VStack(spacing:4) {
+                        Label("OPPONENT TIMEOUT",systemImage:"clock.badge.checkmark")
+                            .font(.headline.weight(.heavy))
+                        Text(seconds == 1 ? "Play resumes in 1 second" : "Play resumes in \(seconds) seconds")
+                            .font(.caption.monospacedDigit())
+                    }
+                    .foregroundStyle(.white)
+                    .padding(14).background(.black.opacity(0.76),in:RoundedRectangle(cornerRadius:16))
+                    .accessibilityElement(children:.combine)
+                    .allowsHitTesting(false)
                 }
                 if model.hud.paused || model.hud.finished {
                     pauseOverlay(compact:compact)

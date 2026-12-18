@@ -187,6 +187,9 @@ public struct Game {
     }
     public private(set) var timeoutTeam: Team? = nil
     private var opponentTimeoutTime = 0.0
+    public var opponentTimeoutSecondsRemaining: Int? {
+        timeoutTeam == .away ? max(1, Int(ceil(opponentTimeoutTime))) : nil
+    }
     private var lastOpponentTimeoutClock = Double.infinity
     private var lastIntentionalFoulClock = Double.infinity
     /// Arcade coaching policy: use short stoppages in close, late situations.

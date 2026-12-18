@@ -61,6 +61,7 @@ final class PresentationTests: XCTestCase {
         XCTAssertTrue(game.registerOutOfBounds(handler:0))
         for _ in 0..<120 where game.inboundActive { game.step(0.025) }
         XCTAssertTrue(game.callOpponentTimeout())
+        XCTAssertEqual(game.opponentTimeoutSecondsRemaining,2)
         for _ in 0..<20 { game.step(0.025) }
         let clock = game.gameClock
         let shotClock = game.shotClock
@@ -70,8 +71,10 @@ final class PresentationTests: XCTestCase {
         XCTAssertEqual(game.timeoutTeam,.away)
         for _ in 0..<40 { game.step(0.025) }
         XCTAssertTrue(game.timeoutActive)
+        XCTAssertEqual(game.opponentTimeoutSecondsRemaining,1)
         for _ in 0..<20 where game.timeoutActive { game.step(0.025) }
         XCTAssertFalse(game.timeoutActive)
+        XCTAssertNil(game.opponentTimeoutSecondsRemaining)
         XCTAssertEqual(game.awayTimeoutsRemaining,remaining)
         XCTAssertEqual(game.gameClock,clock)
         XCTAssertEqual(game.shotClock,shotClock)
@@ -81,6 +84,7 @@ final class PresentationTests: XCTestCase {
         var game = Game(seed: 42)
         XCTAssertTrue(game.callTimeout())
         XCTAssertEqual(game.timeoutTeam,.home)
+        XCTAssertNil(game.opponentTimeoutSecondsRemaining)
         let remaining = game.homeTimeoutsRemaining
         let clock = game.gameClock
 
