@@ -20,6 +20,22 @@ final class PresentationTests: XCTestCase {
         XCTAssertNotNil(game.shotMeter)
     }
 
+    func testInterruptionDisengagesGuardWithoutChangingPossession() {
+        var game = Game(seed:42)
+        XCTAssertTrue(game.registerOutOfBounds(handler:0))
+        for _ in 0..<120 where game.inboundActive { game.step(0.025) }
+        XCTAssertTrue(game.canGuard)
+        game.setGuard(true)
+        XCTAssertTrue(game.guarding)
+        let possession = game.possession
+        let clock = game.gameClock
+
+        game.releaseControlInputs()
+        XCTAssertFalse(game.guarding)
+        XCTAssertEqual(game.possession,possession)
+        XCTAssertEqual(game.gameClock,clock)
+    }
+
     func testMovePreviewUsesTheSameSwipeAndStaminaAsTheActualMove() throws {
         XCTAssertNil(PhoneControlLayout.swipeAim(Vec(12,0)))
         XCTAssertNil(PhoneControlLayout.swipeAim(Vec(.infinity,0)))

@@ -834,7 +834,9 @@ final class CourtScene: SKScene {
         while remaining > 0 && !game.finished {
             let dt = min(remaining,0.025)
             let oldHalf = game.half
+            let wasInTimeout = game.timeoutActive
             game.step(dt); remaining -= dt
+            if !wasInTimeout && game.timeoutActive { clearTransientControls() }
             if oldHalf == 1 && game.half == 2 {
                 broadcastBreak = "HALFTIME"
                 pausedMatch = true
