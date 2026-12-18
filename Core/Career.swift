@@ -33,6 +33,11 @@ public enum CareerGameSource: String, CaseIterable, Sendable {
         }
     }
 }
+public enum CareerGameOrder: String, CaseIterable, Sendable {
+    case newest = "Newest first"
+    case scoring = "Highest points first"
+}
+
 /// Derived from the existing game log; no new fields are written to career saves.
 public struct CareerSeasonSummary: Equatable, Identifiable {
     public let year: Int, playedGames: Int, simulatedGames: Int, wins: Int, totals: PlayerBox
@@ -94,9 +99,18 @@ public struct PlayerCareer: Codable, Equatable {
     public var stars: Int { min(5,max(1,(overall-40)/8)) }
     public var total: PlayerBox { results.reduce(into:PlayerBox()) { $0.add($1.stats) } }
     public var seasonTotal: PlayerBox { results.filter { $0.year == year }.reduce(into:PlayerBox()) { $0.add($1.stats) } }
-    public func gameLog(inYear year: Int? = nil, source: CareerGameSource = .all) -> [CareerResult] {
-        if year == nil && source == .all { return Array(results.reversed()) }
-        return results.reversed().filter { (year == nil || $0.year == year) && source.includes($0) }
+    public func gameLog(inYear year: Int? = nil, source: CareerGameSource = .all,
+                        order: CareerGameOrder = .newest) -> [CareerResult] {
+        let games = year == nil && source == .all
+            ? Array(results.reversed())
+            : results.reversed().filter { (year == nil || $0.year == year) && source.includes($0) }
+        guard order == .scoring else { return games }
+        return games.enumerated().sorted { lhs, rhs in
+            if lhs.element.stats.points != rhs.element.stats.points {
+                return lhs.element.stats.points > rhs.element.stats.points
+            }
+            return lhs.offset < rhs.offset
+        }.map(\.element)
     }
 
     public var seasonSummaries: [CareerSeasonSummary] {

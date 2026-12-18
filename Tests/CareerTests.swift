@@ -83,6 +83,16 @@ final class CareerTests: XCTestCase {
         XCTAssertEqual(c.gameLog(inYear:2).map(\.id),c.results.filter { $0.year == 2 }.reversed().map(\.id))
         XCTAssertTrue(c.gameLog(inYear:5).isEmpty)
         XCTAssertEqual(c.gameLog(inYear:2, source:.simulated),c.results.filter { $0.year == 2 && $0.simulated }.reversed().map { $0 })
+        let newest = c.gameLog(inYear:2, source:.simulated)
+        let scoring = c.gameLog(inYear:2, source:.simulated, order:.scoring)
+        XCTAssertEqual(Set(scoring.map(\.id)), Set(newest.map(\.id)))
+        XCTAssertEqual(scoring.map(\.stats.points), newest.map(\.stats.points).sorted(by: >))
+        for points in Set(newest.map(\.stats.points)) {
+            XCTAssertEqual(scoring.filter { $0.stats.points == points }.map(\.id),
+                           newest.filter { $0.stats.points == points }.map(\.id))
+        }
+        XCTAssertTrue(c.gameLog(inYear:5, order:.scoring).isEmpty)
+
     }
 
     func testExpandedCareerOffersAreUniqueAndDeterministic() throws {

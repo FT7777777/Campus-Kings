@@ -25,6 +25,7 @@ struct CareerMenu: View {
     @Environment(\.dynamicTypeSize) private var typeSize
     @State private var gameLogYear: Int?
     @State private var gameLogSource: CareerGameSource = .all
+    @State private var gameLogOrder: CareerGameOrder = .newest
     private func clearGameLogFilters() {
         gameLogYear = nil
         gameLogSource = .all
@@ -71,7 +72,7 @@ struct CareerMenu: View {
             Text("The final result could not be accepted. Your previous career save remains unchanged. Return to the hub to replay the match.")
         }
         .confirmationDialog("Delete this career and start over?",isPresented:$showReset,titleVisibility:.visible) {
-            Button("Delete career",role:.destructive) { career = nil; clearGameLogFilters(); saved = Data(); unreadableSave = false }
+            Button("Delete career",role:.destructive) { career = nil; clearGameLogFilters(); gameLogOrder = .newest; saved = Data(); unreadableSave = false }
         }
     }
     private func change(_ action:(inout PlayerCareer)->Void) {
@@ -198,6 +199,11 @@ struct CareerMenu: View {
                                             Text(source.rawValue).tag(source)
                                         }
                                     }
+                                    Picker("Sort game log", selection: $gameLogOrder) {
+                                        ForEach(CareerGameOrder.allCases,id:\.self) { order in
+                                            Text(order.rawValue).tag(order)
+                                        }
+                                    }
                                     if activeYear != nil || gameLogSource != .all {
                                         Button("Clear filters", action:clearGameLogFilters)
                                     }
@@ -207,10 +213,11 @@ struct CareerMenu: View {
                                         .frame(minHeight:44)
                                 }
                                 .accessibilityLabel("Filter career game log")
-                                .accessibilityValue("\(activeYear.map { "Year \($0)" } ?? "All years"), \(gameLogSource.rawValue)")
+                                .accessibilityValue("\(activeYear.map { "Year \($0)" } ?? "All years"), \(gameLogSource.rawValue), \(gameLogOrder.rawValue)")
                             }
                         }
-                        let entries = c.gameLog(inYear:activeYear, source:gameLogSource)
+                        let entries = c.gameLog(inYear:activeYear, source:gameLogSource, order:gameLogOrder)
+                        if gameLogOrder != .newest { Text(gameLogOrder.rawValue).font(.caption).foregroundStyle(.secondary) }
                         if activeYear != nil || gameLogSource != .all {
                             VStack(alignment:.leading,spacing:3) {
                                 if gameLogSource != .all { Text(gameLogSource.rawValue) }
