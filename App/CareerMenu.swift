@@ -27,12 +27,14 @@ struct CareerMenu: View {
     @State private var gameLogSource: CareerGameSource = .all
     @State private var gameLogOutcome: CareerGameOutcome = .all
     @State private var gameLogOpponent = ""
+    @FocusState private var opponentSearchFocused: Bool
     @State private var gameLogOrder: CareerGameOrder = .newest
     private func clearGameLogFilters() {
         gameLogYear = nil
         gameLogSource = .all
         gameLogOutcome = .all
         gameLogOpponent = ""
+        opponentSearchFocused = false
     }
     private func matchSettings(_ career: PlayerCareer) -> ExhibitionSettings {
         career.matchSettings(inheriting:gameSettings)
@@ -232,6 +234,9 @@ struct CareerMenu: View {
                                 TextField("Search opponents", text:$gameLogOpponent)
                                     .textFieldStyle(.roundedBorder)
                                     .autocorrectionDisabled()
+                                    .focused($opponentSearchFocused)
+                                    .submitLabel(.done)
+                                    .onSubmit { opponentSearchFocused = false }
                                     .accessibilityLabel("Search career game opponents")
                                 if !gameLogOpponent.isEmpty {
                                     Button { gameLogOpponent = "" } label: {
@@ -272,7 +277,9 @@ struct CareerMenu: View {
                         }
                     }
                 }.frame(maxWidth:.infinity,alignment:.leading)
-            }.frame(maxWidth:.infinity)
+            }
+            .scrollDismissesKeyboard(.interactively)
+            .frame(maxWidth:.infinity)
         }
     }
 }
