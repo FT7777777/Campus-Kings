@@ -103,11 +103,11 @@ final class CareerTests: XCTestCase {
                            newest.filter { $0.stats.points == points }.map(\.id))
         }
         XCTAssertTrue(c.gameLog(inYear:5, order:.scoring).isEmpty)
-        let statistics: [(CareerGameOrder, KeyPath<PlayerBox, Int>)] = [(.rebounding, \.rebounds), (.assisting, \.assists)]
+        let statistics: [(CareerGameOrder, KeyPath<PlayerBox, Int>)] = [(.rebounding, \.rebounds), (.assisting, \.assists), (.stealing, \.steals), (.ballSecurity, \.turnovers)]
         for (order, statistic) in statistics {
             let sorted = c.gameLog(inYear:2, source:.simulated, order:order)
             XCTAssertEqual(Set(sorted.map(\.id)), Set(newest.map(\.id)))
-            XCTAssertEqual(sorted.map { $0.stats[keyPath:statistic] }, newest.map { $0.stats[keyPath:statistic] }.sorted(by: >))
+            XCTAssertEqual(sorted.map { $0.stats[keyPath:statistic] }, newest.map { $0.stats[keyPath:statistic] }.sorted { order == .ballSecurity ? $0 < $1 : $0 > $1 })
             for count in Set(newest.map { $0.stats[keyPath:statistic] }) {
                 XCTAssertEqual(sorted.filter { $0.stats[keyPath:statistic] == count }.map(\.id),
                                newest.filter { $0.stats[keyPath:statistic] == count }.map(\.id))

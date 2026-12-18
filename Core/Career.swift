@@ -51,6 +51,8 @@ public enum CareerGameOrder: String, CaseIterable, Sendable {
     case scoring = "Highest points first"
     case rebounding = "Most rebounds first"
     case assisting = "Most assists first"
+    case stealing = "Most steals first"
+    case ballSecurity = "Fewest turnovers first"
 
     fileprivate var statistic: KeyPath<PlayerBox, Int>? {
         switch self {
@@ -58,6 +60,8 @@ public enum CareerGameOrder: String, CaseIterable, Sendable {
         case .scoring: \.points
         case .rebounding: \.rebounds
         case .assisting: \.assists
+        case .stealing: \.steals
+        case .ballSecurity: \.turnovers
         }
     }
 }
@@ -140,7 +144,7 @@ public struct PlayerCareer: Codable, Equatable {
         guard let statistic = order.statistic else { return games }
         return games.enumerated().sorted { lhs, rhs in
             let a = lhs.element.stats[keyPath:statistic], b = rhs.element.stats[keyPath:statistic]
-            if a != b { return a > b }
+            if a != b { return order == .ballSecurity ? a < b : a > b }
             return lhs.offset < rhs.offset
         }.map(\.element)
     }
