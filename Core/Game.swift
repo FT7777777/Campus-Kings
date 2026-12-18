@@ -508,6 +508,12 @@ public struct Game {
     public var canSpinMove: Bool { canCrossover && players[selected].stamina >= 0.40 }
     public func willSpin(aim:Vec? = nil) -> Bool { canSpinMove && Self.spinDirection(aim ?? input) }
 
+    /// Run the same directional choice used by the on-court control preview.
+    @discardableResult public mutating func performDribbleMove(aim:Vec? = nil) -> Bool {
+        if willSpin(aim:aim) && spinMove(aim:aim) { return true }
+        return crossover(aim:aim)
+    }
+
     @discardableResult public mutating func spinMove(aim:Vec? = nil) -> Bool {
         guard canSpinMove else { return false }
         let direction = aim ?? input

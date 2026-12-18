@@ -13,9 +13,16 @@ final class PresentationTests: XCTestCase {
         XCTAssertFalse(game.willSpin(aim:cross))
         game.input = spin
         XCTAssertTrue(game.willSpin(), "A tap follows current movement")
-        XCTAssertTrue(game.spinMove(aim:spin))
+        XCTAssertTrue(game.performDribbleMove(aim:spin))
         XCTAssertTrue(game.spinning)
         XCTAssertFalse(game.willSpin(aim:spin), "A move on cooldown cannot preview a spin")
+        XCTAssertFalse(game.performDribbleMove(aim:spin))
+
+        var straight = Game(seed:42)
+        XCTAssertFalse(straight.willSpin(aim:cross))
+        XCTAssertTrue(straight.performDribbleMove(aim:cross))
+        XCTAssertFalse(straight.spinning)
+        XCTAssertGreaterThan(straight.crossoverTime,0)
     }
 
     func testRefereeWhistleUsesEventSequence() {

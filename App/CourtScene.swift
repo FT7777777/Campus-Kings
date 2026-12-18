@@ -996,8 +996,7 @@ final class CourtScene: SKScene {
     func crossover(aim:Vec? = nil) {
         guard !pausedMatch else { return }
         let direction = aim.map { CourtOrientation.worldInput($0,portrait:portraitCourt) }
-        if game.willSpin(aim:direction) && game.spinMove(aim:direction) { render(); return }
-        _ = game.crossover(aim:direction)
+        _ = game.performDribbleMove(aim:direction)
         render()
     }
     func switchPlayer(aim:Vec? = nil) { if !pausedMatch {game.switchPlayer(aim:aim.map { CourtOrientation.worldInput($0,portrait:portraitCourt) }); render()} }
