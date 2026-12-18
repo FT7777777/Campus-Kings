@@ -308,6 +308,10 @@ private struct CareerGameLogRow: View {
                 Text("\(result.stats.points) P / \(result.stats.rebounds) R / \(result.stats.assists) A")
                     .font(.caption.monospacedDigit())
                     .accessibilityLabel("\(result.stats.points) points, \(result.stats.rebounds) rebounds, \(result.stats.assists) assists")
+                Text("\(result.stats.steals) STL / \(result.stats.turnovers) TO")
+                    .font(.caption2.monospacedDigit())
+                    .foregroundStyle(.secondary)
+                    .accessibilityLabel("\(result.stats.steals) steals, \(result.stats.turnovers) turnovers")
             }
         }
         .accessibilityElement(children:.combine)
