@@ -24,6 +24,10 @@ struct CareerMenu: View {
     @State private var phonePage = 1
     @State private var gameLogYear: Int?
     @State private var gameLogSource: CareerGameSource = .all
+    private func clearGameLogFilters() {
+        gameLogYear = nil
+        gameLogSource = .all
+    }
     private func matchSettings(_ career: PlayerCareer) -> ExhibitionSettings {
         career.matchSettings(inheriting:gameSettings)
     }
@@ -66,7 +70,7 @@ struct CareerMenu: View {
             Text("The final result could not be accepted. Your previous career save remains unchanged. Return to the hub to replay the match.")
         }
         .confirmationDialog("Delete this career and start over?",isPresented:$showReset,titleVisibility:.visible) {
-            Button("Delete career",role:.destructive) { career = nil; gameLogYear = nil; gameLogSource = .all; saved = Data(); unreadableSave = false }
+            Button("Delete career",role:.destructive) { career = nil; clearGameLogFilters(); saved = Data(); unreadableSave = false }
         }
     }
     private func change(_ action:(inout PlayerCareer)->Void) {
@@ -187,7 +191,7 @@ struct CareerMenu: View {
                                         }
                                     }
                                     if activeYear != nil || gameLogSource != .all {
-                                        Button("Clear filters") { gameLogYear = nil; gameLogSource = .all }
+                                        Button("Clear filters", action:clearGameLogFilters)
                                     }
                                 } label: {
                                     Label(activeYear.map { "Year \($0)" } ?? (gameLogSource == .all ? "Filter" : "Filtered"),
@@ -198,13 +202,23 @@ struct CareerMenu: View {
                             }
                         }
                         let entries = c.gameLog(inYear:activeYear, source:gameLogSource)
-                        if gameLogSource != .all {
-                            Text(gameLogSource.rawValue).font(.caption).foregroundStyle(.secondary)
+                        if activeYear != nil || gameLogSource != .all {
+                            VStack(alignment:.leading,spacing:3) {
+                                if gameLogSource != .all { Text(gameLogSource.rawValue) }
+                                Text("Showing \(entries.count) of \(c.results.count) games")
+                            }
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .accessibilityElement(children:.combine)
                         }
                         if entries.isEmpty {
                             Text(c.results.isEmpty ? "Played and simulated games will appear here." : "No games match these filters.")
                                 .font(.subheadline)
                                 .foregroundStyle(.secondary)
+                            if !c.results.isEmpty {
+                                Button("Clear game log filters", action:clearGameLogFilters)
+                                    .buttonStyle(.bordered)
+                            }
                         }
                         ForEach(entries) { r in
                             CareerGameLogRow(result:r)

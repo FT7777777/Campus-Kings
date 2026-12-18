@@ -44,6 +44,8 @@ final class CareerTests: XCTestCase {
         XCTAssertEqual(c.gameLog(source:.simulated).map(\.id),[c.results[1].id])
         XCTAssertEqual(c.gameLog(inYear:1, source:.played),c.gameLog(source:.played))
         XCTAssertTrue(c.gameLog(inYear:2, source:.simulated).isEmpty)
+        XCTAssertEqual(c.gameLog(source:.all).count,c.results.count)
+        XCTAssertEqual(c.gameLog(source:.played).count + c.gameLog(source:.simulated).count,c.results.count)
         XCTAssertEqual(try PlayerCareer.loadSave(JSONEncoder().encode(c)).seasonSummaries,c.seasonSummaries)
     }
     func testFourYearCareerGraduates() {
