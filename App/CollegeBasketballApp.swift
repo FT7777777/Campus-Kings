@@ -266,7 +266,19 @@ struct GameView: View {
     }
     @ViewBuilder private func pauseOverlay(compact:Bool) -> some View {
                     if model.hud.paused || model.hud.finished {
-                        ScrollView {
+                        VStack(spacing:0) {
+                            if !model.hud.finished {
+                                Button { model.court.togglePause() } label: {
+                                    Text(model.hud.pauseActionTitle)
+                                        .multilineTextAlignment(.center)
+                                        .padding(.horizontal,8)
+                                        .frame(minWidth:44,minHeight:44)
+                                }
+                                .buttonStyle(.borderedProminent)
+                                .padding(.top,compact ? 4 : 8)
+                                .padding(.horizontal,8)
+                            }
+                            ScrollView {
                         VStack(spacing:12) {
                             Text(model.hud.finished ? "FINAL" : model.hud.broadcastBreak ?? (model.hud.timeoutActive ? "TEAM TIMEOUT" : "PAUSED")).font(.headline.bold())
                             if model.hud.broadcastBreak == "STARTING LINEUPS" {
@@ -317,10 +329,10 @@ struct GameView: View {
                                 .foregroundStyle(.secondary)
                                 .accessibilityElement(children:.combine)
                             }
-                            if !model.hud.finished { Button(model.hud.pauseActionTitle) { model.court.togglePause() }.buttonStyle(.borderedProminent) }
                             if onFinish == nil && onBoxFinish == nil && onCareerFinish == nil { Button("Rematch") { resetControlFeedback(); model.reset() }.buttonStyle(.bordered) }
                             Button(onFinish == nil && onBoxFinish == nil && onCareerFinish == nil ? "Return to teams" : (model.hud.finished ? "Return to hub" : "Abandon match"), action:onExit).buttonStyle(.bordered)
                         }.padding(compact ? 8 : 16).frame(maxWidth:480)
+                            }
                         }.frame(maxWidth:500).background(.black.opacity(0.92),in:RoundedRectangle(cornerRadius:12)).padding(4)
                     }
     }
