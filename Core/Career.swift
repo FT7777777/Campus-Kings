@@ -69,6 +69,11 @@ public struct PlayerCareer: Codable, Equatable {
     public var stars: Int { min(5,max(1,(overall-40)/8)) }
     public var total: PlayerBox { results.reduce(into:PlayerBox()) { $0.add($1.stats) } }
     public var seasonTotal: PlayerBox { results.filter { $0.year == year }.reduce(into:PlayerBox()) { $0.add($1.stats) } }
+    public func gameLog(inYear year: Int? = nil) -> [CareerResult] {
+        guard let year else { return Array(results.reversed()) }
+        return results.reversed().filter { $0.year == year }
+    }
+
     public var seasonSummaries: [CareerSeasonSummary] {
         let byYear = Dictionary(grouping:results,by:\.year)
         return byYear.keys.sorted().compactMap { year in

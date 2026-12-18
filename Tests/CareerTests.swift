@@ -50,6 +50,9 @@ final class CareerTests: XCTestCase {
         XCTAssertEqual(c.seasonSummaries.map(\.year),[1,2,3,4])
         XCTAssertEqual(c.seasonSummaries.map(\.games).reduce(0,+),c.results.count)
         XCTAssertEqual(c.seasonSummaries.map { $0.totals.points }.reduce(0,+),c.total.points)
+        XCTAssertEqual(c.gameLog().map(\.id),c.results.reversed().map(\.id))
+        XCTAssertEqual(c.gameLog(inYear:2).map(\.id),c.results.filter { $0.year == 2 }.reversed().map(\.id))
+        XCTAssertTrue(c.gameLog(inYear:5).isEmpty)
     }
 
     func testExpandedCareerOffersAreUniqueAndDeterministic() throws {

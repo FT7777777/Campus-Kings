@@ -22,6 +22,7 @@ struct CareerMenu: View {
     @State private var resultError = false
     @State private var showingLeagueCenter = false
     @State private var phonePage = 1
+    @State private var gameLogYear: Int?
     private func matchSettings(_ career: PlayerCareer) -> ExhibitionSettings {
         career.matchSettings(inheriting:gameSettings)
     }
@@ -64,7 +65,7 @@ struct CareerMenu: View {
             Text("The final result could not be accepted. Your previous career save remains unchanged. Return to the hub to replay the match.")
         }
         .confirmationDialog("Delete this career and start over?",isPresented:$showReset,titleVisibility:.visible) {
-            Button("Delete career",role:.destructive) { career = nil; saved = Data(); unreadableSave = false }
+            Button("Delete career",role:.destructive) { career = nil; gameLogYear = nil; saved = Data(); unreadableSave = false }
         }
     }
     private func change(_ action:(inout PlayerCareer)->Void) {
@@ -164,8 +165,26 @@ struct CareerMenu: View {
                             else { Button(season.next == nil ? "Advance league round" : "Simulate round") { change { $0.advanceRound() } }.buttonStyle(.bordered) }
                         }
                         Button("League center • news, standings & stats") { showingLeagueCenter = true }.buttonStyle(.bordered)
-                        Text("Game log").font(.headline)
-                        ForEach(c.results.reversed()) { r in
+                        let logYears = Set(c.results.map(\.year)).sorted()
+                        let activeYear = gameLogYear.flatMap { logYears.contains($0) ? $0 : nil }
+                        HStack {
+                            Text("Game log").font(.headline)
+                            Spacer()
+                            if logYears.count > 1 {
+                                Menu {
+                                    Button("All years") { gameLogYear = nil }
+                                    ForEach(logYears,id:\.self) { year in
+                                        Button("Year \(year)") { gameLogYear = year }
+                                    }
+                                } label: {
+                                    Label(activeYear.map { "Year \($0)" } ?? "All years",
+                                          systemImage:"line.3.horizontal.decrease.circle")
+                                }
+                                .accessibilityLabel("Filter career game log by year")
+                                .accessibilityValue(activeYear.map { "Year \($0)" } ?? "All years")
+                            }
+                        }
+                        ForEach(c.gameLog(inYear:activeYear)) { r in
                             HStack { VStack(alignment:.leading) { Text("Year \(r.year) • \(r.opponent) • \(r.teamPoints > r.opponentPoints ? "W" : "L") \(r.teamPoints)–\(r.opponentPoints)").font(.caption.bold()); Text(r.simulated ? "Simulated" : "Played").font(.caption2).foregroundStyle(.secondary) }; Spacer(); Text("\(r.stats.points) P / \(r.stats.rebounds) R / \(r.stats.assists) A").font(.caption.monospacedDigit()) }
                             Divider()
                         }
