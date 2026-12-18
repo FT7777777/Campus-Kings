@@ -20,3 +20,8 @@ assert_rejected 'require an absolute disposable simulator set' env CAMPUS_SMOKE_
 assert_rejected 'standard simulator device set is not allowed' env CAMPUS_SMOKE_DEVICE_SET="$default" CAMPUS_SMOKE_UDID=12345678-1234-1234-1234-123456789abc
 assert_rejected 'standard simulator device set is not allowed' env CAMPUS_SMOKE_DEVICE_SET="$dir/default-alias" CAMPUS_SMOKE_UDID=12345678-1234-1234-1234-123456789abc
 echo 'Four local simulator safety checks passed.'
+scripts/run-with-deadline.sh 2 /bin/true
+status=0
+scripts/run-with-deadline.sh 1 /bin/sleep 4 || status="$?"
+test "$status" -eq 142
+echo 'Simulator command deadline check passed.'

@@ -21,12 +21,22 @@ if [[ "${GITHUB_ACTIONS:-}" != true || -n "${CAMPUS_SMOKE_DEVICE_SET:-}" || -n "
     fi
 fi
 
+script_dir="$(cd "$(dirname "$0")" && pwd -P)"
 simctl() {
+    local seconds=45 status=0
+    case "$1" in
+        list|listapps) seconds=25 ;;
+        bootstatus) seconds=150 ;;
+    esac
     if [[ -n "$simulator_set" ]]; then
-        xcrun simctl --set "$simulator_set" "$@"
+        "$script_dir/run-with-deadline.sh" "$seconds" xcrun simctl --set "$simulator_set" "$@" || status=$?
     else
-        xcrun simctl "$@"
+        "$script_dir/run-with-deadline.sh" "$seconds" xcrun simctl "$@" || status=$?
     fi
+    if (( status == 142 )); then
+        printf 'Simulator %s did not respond within %ss; check the installed runtime or try again later.\n' "$1" "$seconds" >&2
+    fi
+    return "$status"
 }
 
 app="${1:?Usage: simulator-smoke.sh APP_PATH OUTPUT_DIRECTORY}"
@@ -84,9 +94,15 @@ report_failure() {
 trap report_failure EXIT
 stage="simulator boot"
 simctl bootstatus "$udid" -b
-if [[ -n "$simulator_set" ]] && simctl get_app_container "$udid" "$bundle" app >/dev/null 2>&1; then
-    echo "Campus Kings is already installed in the selected simulator. Use a fresh disposable device." >&2
-    exit 2
+if [[ -n "$simulator_set" ]]; then
+    stage="checking installed apps in the disposable simulator"
+    # An unresponsive service cannot be treated as evidence the app is absent.
+    installed_apps="$(simctl listapps "$udid" | /usr/bin/plutil -convert json -o - -)"
+    existing="$(printf '%s' "$installed_apps" | python3 -c 'import json, sys; apps = json.load(sys.stdin); assert isinstance(apps, dict); print("yes" if sys.argv[1] in apps else "no")' "$bundle")"
+    if [[ "$existing" == yes ]]; then
+        echo "Campus Kings is already installed in the selected simulator. Use a fresh disposable device." >&2
+        exit 2
+    fi
 fi
 allow_cleanup=true
 simctl status_bar "$udid" override --time "9:41" --dataNetwork wifi --wifiMode active --wifiBars 3 --cellularMode active --cellularBars 4 --batteryState discharging --batteryLevel 100 || true
