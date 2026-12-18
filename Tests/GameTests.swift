@@ -77,6 +77,21 @@ final class GameTests: XCTestCase {
         XCTAssertGreaterThan(Game.shootingFoulChance(contest:0.9,distance:40),Game.shootingFoulChance(contest:0.6,distance:40))
         XCTAssertLessThanOrEqual(Game.shootingFoulChance(contest:1,distance:30),0.14)
     }
+    func testShootingContactTracksTheDefenderWhoActuallyContested() {
+        let shooter = Player(id:0,team:.home,number:1,position:Vec(800,250),shooting:0.65,speed:1)
+        let closest = Player(id:5,team:.away,number:6,position:Vec(805,250),shooting:0.65,speed:1)
+        let help = Player(id:6,team:.away,number:7,position:Vec(818,250),shooting:0.65,speed:1)
+        let players = [shooter, closest, help]
+        let ordinary = Game.shotContest(shooter:shooter,players:players,fooledDefender:nil)
+        let afterFake = Game.shotContest(shooter:shooter,players:players,fooledDefender:closest.id)
+        XCTAssertEqual(ordinary.defender,closest.id)
+        XCTAssertEqual(afterFake.defender,help.id)
+        XCTAssertGreaterThan(afterFake.pressure,0.55)
+        XCTAssertLessThan(afterFake.pressure,ordinary.pressure)
+        let open = Game.shotContest(shooter:shooter,players:[shooter],fooledDefender:nil)
+        XCTAssertEqual(open.pressure,0)
+        XCTAssertNil(open.defender)
+    }
     func testInitialStateAndMovement() {
         var game = Game(); XCTAssertEqual(game.players.count,10); XCTAssertEqual(game.possession,0)
         let start = game.players[0].position; game.input = Vec(1,0); for _ in 0..<20 {game.step(0.05)}

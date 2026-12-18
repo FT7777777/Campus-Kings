@@ -33,7 +33,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        runner: ${{ fromJSON((github.event_name != 'workflow_dispatch' || inputs.runner == 'both') && '["macos-26-intel","macos-15"]' || format('["{0}"]', inputs.runner)) }}
+        runner: ${{ fromJSON((github.event_name != 'workflow_dispatch' || inputs.runner == 'both') && '["macos-15-intel","macos-15"]' || format('["{0}"]', inputs.runner)) }}
     name: Native iPhone (${{ matrix.runner }})
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 45
@@ -45,11 +45,19 @@ jobs:
           persist-credentials: false
       - name: Verify native toolchain
         shell: bash
+        env:
+          BUILD_RUNNER: ${{ matrix.runner }}
         run: |
           set -euo pipefail
           mkdir -p iphone-validation
           sw_vers
-          uname -m
+          actual_arch="$(uname -m)"
+          case "$BUILD_RUNNER" in
+            *-intel) expected_arch=x86_64 ;;
+            *) expected_arch=arm64 ;;
+          esac
+          echo "Runner $BUILD_RUNNER: $actual_arch (expected $expected_arch)"
+          test "$actual_arch" = "$expected_arch"
           xcodebuild -version
           xcodebuild -showsdks
           xcodebuild -list -project CampusKings.xcodeproj

@@ -881,13 +881,26 @@ public struct Game {
         guard canShoot, let p = possession else { return }
         startShot(p,timing:quality)
     }
-    private func pressure(_ p: Int)->Double {
-        let player = players[p]
-        return players.filter {$0.team != player.team}.map { defender in
-            let hesitation = player.team == .home && fakeTime > 0 && fooledDefender == defender.id ? 0.35 : 1.0
-            return max(0,1-defender.position.distance(player.position)/80) * (0.65 + defender.defense*0.35/0.65) * hesitation
-        }.max().map { min(1,$0) } ?? 0
+    /// Return the defender actually causing the most pressure so a shooting
+    /// foul is charged to that defender, not to one the shooter already faked out.
+    static func shotContest(shooter:Player,players:[Player],fooledDefender:Int?) -> (pressure:Double,defender:Int?) {
+        var strongest = 0.0
+        var defenderID: Int?
+        for defender in players where defender.team != shooter.team {
+            let hesitation = defender.id == fooledDefender ? 0.35 : 1.0
+            let pressure = max(0,1-defender.position.distance(shooter.position)/80) * (0.65 + defender.defense*0.35/0.65) * hesitation
+            if pressure > strongest || (pressure == strongest && pressure > 0 && defender.id < (defenderID ?? Int.max)) {
+                strongest = pressure
+                defenderID = defender.id
+            }
+        }
+        return (min(1,strongest),defenderID)
     }
+    private func shotContest(_ p:Int) -> (pressure:Double,defender:Int?) {
+        let player = players[p]
+        return Self.shotContest(shooter:player,players:players,fooledDefender:player.team == .home && fakeTime > 0 ? fooledDefender : nil)
+    }
+    private func pressure(_ p:Int) -> Double { shotContest(p).pressure }
     /// Contact is more likely on tightly contested close-range finishes,
     /// without punishing ordinary open shots or passive defense.
     public static func shootingFoulChance(contest:Double,distance:Double) -> Double {
@@ -901,7 +914,7 @@ public struct Game {
         substitutionWindow = false
         crossoverTime = 0; spinning = false
         let player = players[p], hoop = player.team.hoop, distance = player.position.distance(hoop)
-        let contest = pressure(p)
+        let (contest, contestingDefender) = shotContest(p)
         clearFake()
         let three = Self.fieldGoalPoints(at:player.position,for:player.team) == 3
         let finish: ShotFinish = alleyOop ? .alleyOop : player.team == .home && p == selected
@@ -915,7 +928,7 @@ public struct Game {
             if contest > 0.55 { lastShotFeedback += " • contested" }
             else if arcadeBonus > 0 { lastShotFeedback = "Excellent release • perfect open shot" }
         } else { lastShotFeedback = "" }
-        if contest > 0.55 && random() < Self.shootingFoulChance(contest:contest,distance:distance), let defender = nearestOpponent(to:p) {
+        if contest > 0.55 && random() < Self.shootingFoulChance(contest:contest,distance:distance), let defender = contestingDefender {
             registerFoul(defender: defender, shooter:p, shots:three ? 3 : 2); return
         }
         let made = random() < chance
