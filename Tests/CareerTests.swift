@@ -45,6 +45,8 @@ final class CareerTests: XCTestCase {
         XCTAssertEqual(year.losses,c.results.filter { $0.teamPoints < $0.opponentPoints }.count)
         XCTAssertEqual(year.bestScoringGame?.stats.points,c.results.map(\.stats.points).max())
         XCTAssertEqual(c.gameLog(source:.played).map(\.id),[c.results[0].id])
+        XCTAssertEqual(c.gameLog(inYear:1, source:.played, outcome:.wins).map(\.id),[c.results[0].id])
+        XCTAssertTrue(c.gameLog(inYear:1, source:.played, outcome:.losses).isEmpty)
         XCTAssertEqual(c.gameLog(source:.simulated).map(\.id),[c.results[1].id])
         XCTAssertEqual(c.gameLog(inYear:1, source:.played),c.gameLog(source:.played))
         XCTAssertTrue(c.gameLog(inYear:2, source:.simulated).isEmpty)
@@ -85,6 +87,10 @@ final class CareerTests: XCTestCase {
         XCTAssertEqual(c.gameLog(inYear:2, source:.simulated),c.results.filter { $0.year == 2 && $0.simulated }.reversed().map { $0 })
         let newest = c.gameLog(inYear:2, source:.simulated)
         let scoring = c.gameLog(inYear:2, source:.simulated, order:.scoring)
+        XCTAssertEqual(c.gameLog(inYear:2, source:.simulated, outcome:.losses, order:.scoring),
+                       scoring.filter { $0.teamPoints < $0.opponentPoints })
+        XCTAssertEqual(c.gameLog(inYear:2, source:.simulated, outcome:.wins, order:.scoring),
+                       scoring.filter { $0.teamPoints > $0.opponentPoints })
         XCTAssertEqual(Set(scoring.map(\.id)), Set(newest.map(\.id)))
         XCTAssertEqual(scoring.map(\.stats.points), newest.map(\.stats.points).sorted(by: >))
         for points in Set(newest.map(\.stats.points)) {

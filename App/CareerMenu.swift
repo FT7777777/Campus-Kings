@@ -25,10 +25,12 @@ struct CareerMenu: View {
     @Environment(\.dynamicTypeSize) private var typeSize
     @State private var gameLogYear: Int?
     @State private var gameLogSource: CareerGameSource = .all
+    @State private var gameLogOutcome: CareerGameOutcome = .all
     @State private var gameLogOrder: CareerGameOrder = .newest
     private func clearGameLogFilters() {
         gameLogYear = nil
         gameLogSource = .all
+        gameLogOutcome = .all
     }
     private func matchSettings(_ career: PlayerCareer) -> ExhibitionSettings {
         career.matchSettings(inheriting:gameSettings)
@@ -178,6 +180,7 @@ struct CareerMenu: View {
                         Button("League center • news, standings & stats") { showingLeagueCenter = true }.buttonStyle(.bordered)
                         let logYears = Set(c.results.map(\.year)).sorted()
                         let activeYear = gameLogYear.flatMap { logYears.contains($0) ? $0 : nil }
+                        let isFiltered = activeYear != nil || gameLogSource != .all || gameLogOutcome != .all
                         let logHeader = typeSize.isAccessibilitySize
                             ? AnyLayout(VStackLayout(alignment:.leading,spacing:8))
                             : AnyLayout(HStackLayout(spacing:8))
@@ -199,28 +202,34 @@ struct CareerMenu: View {
                                             Text(source.rawValue).tag(source)
                                         }
                                     }
+                                    Picker("Game result", selection: $gameLogOutcome) {
+                                        ForEach(CareerGameOutcome.allCases,id:\.self) { outcome in
+                                            Text(outcome.rawValue).tag(outcome)
+                                        }
+                                    }
                                     Picker("Sort game log", selection: $gameLogOrder) {
                                         ForEach(CareerGameOrder.allCases,id:\.self) { order in
                                             Text(order.rawValue).tag(order)
                                         }
                                     }
-                                    if activeYear != nil || gameLogSource != .all {
+                                    if isFiltered {
                                         Button("Clear filters", action:clearGameLogFilters)
                                     }
                                 } label: {
-                                    Label(activeYear.map { "Year \($0)" } ?? (gameLogSource == .all ? "Filter" : "Filtered"),
+                                    Label(activeYear.map { "Year \($0)" } ?? (isFiltered ? "Filtered" : "Filter & sort"),
                                           systemImage:"line.3.horizontal.decrease.circle")
                                         .frame(minHeight:44)
                                 }
                                 .accessibilityLabel("Filter career game log")
-                                .accessibilityValue("\(activeYear.map { "Year \($0)" } ?? "All years"), \(gameLogSource.rawValue), \(gameLogOrder.rawValue)")
+                                .accessibilityValue("\(activeYear.map { "Year \($0)" } ?? "All years"), \(gameLogSource.rawValue), \(gameLogOutcome.rawValue), \(gameLogOrder.rawValue)")
                             }
                         }
-                        let entries = c.gameLog(inYear:activeYear, source:gameLogSource, order:gameLogOrder)
+                        let entries = c.gameLog(inYear:activeYear, source:gameLogSource, outcome:gameLogOutcome, order:gameLogOrder)
                         if gameLogOrder != .newest { Text(gameLogOrder.rawValue).font(.caption).foregroundStyle(.secondary) }
-                        if activeYear != nil || gameLogSource != .all {
+                        if isFiltered {
                             VStack(alignment:.leading,spacing:3) {
                                 if gameLogSource != .all { Text(gameLogSource.rawValue) }
+                                if gameLogOutcome != .all { Text(gameLogOutcome.rawValue) }
                                 Text("Showing \(entries.count) of \(c.results.count) games")
                             }
                             .font(.caption)

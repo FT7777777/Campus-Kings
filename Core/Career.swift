@@ -33,6 +33,19 @@ public enum CareerGameSource: String, CaseIterable, Sendable {
         }
     }
 }
+public enum CareerGameOutcome: String, CaseIterable, Sendable {
+    case all = "All results"
+    case wins = "Wins only"
+    case losses = "Losses only"
+
+    fileprivate func includes(_ result: CareerResult) -> Bool {
+        switch self {
+        case .all: true
+        case .wins: result.teamPoints > result.opponentPoints
+        case .losses: result.teamPoints < result.opponentPoints
+        }
+    }
+}
 public enum CareerGameOrder: String, CaseIterable, Sendable {
     case newest = "Newest first"
     case scoring = "Highest points first"
@@ -100,10 +113,12 @@ public struct PlayerCareer: Codable, Equatable {
     public var total: PlayerBox { results.reduce(into:PlayerBox()) { $0.add($1.stats) } }
     public var seasonTotal: PlayerBox { results.filter { $0.year == year }.reduce(into:PlayerBox()) { $0.add($1.stats) } }
     public func gameLog(inYear year: Int? = nil, source: CareerGameSource = .all,
-                        order: CareerGameOrder = .newest) -> [CareerResult] {
-        let games = year == nil && source == .all
+                        outcome: CareerGameOutcome = .all, order: CareerGameOrder = .newest) -> [CareerResult] {
+        let games = year == nil && source == .all && outcome == .all
             ? Array(results.reversed())
-            : results.reversed().filter { (year == nil || $0.year == year) && source.includes($0) }
+            : results.reversed().filter {
+                (year == nil || $0.year == year) && source.includes($0) && outcome.includes($0)
+            }
         guard order == .scoring else { return games }
         return games.enumerated().sorted { lhs, rhs in
             if lhs.element.stats.points != rhs.element.stats.points {
