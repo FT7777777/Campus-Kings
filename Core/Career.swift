@@ -113,11 +113,18 @@ public struct PlayerCareer: Codable, Equatable {
     public var total: PlayerBox { results.reduce(into:PlayerBox()) { $0.add($1.stats) } }
     public var seasonTotal: PlayerBox { results.filter { $0.year == year }.reduce(into:PlayerBox()) { $0.add($1.stats) } }
     public func gameLog(inYear year: Int? = nil, source: CareerGameSource = .all,
-                        outcome: CareerGameOutcome = .all, order: CareerGameOrder = .newest) -> [CareerResult] {
-        let games = year == nil && source == .all && outcome == .all
+                        outcome: CareerGameOutcome = .all, opponent: String = "",
+                        order: CareerGameOrder = .newest) -> [CareerResult] {
+        let locale = Locale(identifier:"en_US_POSIX")
+        let searchOptions: String.CompareOptions = [.caseInsensitive, .diacriticInsensitive]
+        let words = opponent.folding(options:searchOptions,locale:locale).split(whereSeparator:\.isWhitespace)
+        let games = year == nil && source == .all && outcome == .all && words.isEmpty
             ? Array(results.reversed())
-            : results.reversed().filter {
-                (year == nil || $0.year == year) && source.includes($0) && outcome.includes($0)
+            : results.reversed().filter { result in
+                guard (year == nil || result.year == year), source.includes(result), outcome.includes(result) else { return false }
+                guard !words.isEmpty else { return true }
+                let name = result.opponent.folding(options:searchOptions,locale:locale)
+                return words.allSatisfy { name.contains($0) }
             }
         guard order == .scoring else { return games }
         return games.enumerated().sorted { lhs, rhs in

@@ -26,11 +26,13 @@ struct CareerMenu: View {
     @State private var gameLogYear: Int?
     @State private var gameLogSource: CareerGameSource = .all
     @State private var gameLogOutcome: CareerGameOutcome = .all
+    @State private var gameLogOpponent = ""
     @State private var gameLogOrder: CareerGameOrder = .newest
     private func clearGameLogFilters() {
         gameLogYear = nil
         gameLogSource = .all
         gameLogOutcome = .all
+        gameLogOpponent = ""
     }
     private func matchSettings(_ career: PlayerCareer) -> ExhibitionSettings {
         career.matchSettings(inheriting:gameSettings)
@@ -180,7 +182,8 @@ struct CareerMenu: View {
                         Button("League center • news, standings & stats") { showingLeagueCenter = true }.buttonStyle(.bordered)
                         let logYears = Set(c.results.map(\.year)).sorted()
                         let activeYear = gameLogYear.flatMap { logYears.contains($0) ? $0 : nil }
-                        let isFiltered = activeYear != nil || gameLogSource != .all || gameLogOutcome != .all
+                        let opponentQuery = gameLogOpponent.trimmingCharacters(in:.whitespacesAndNewlines)
+                        let isFiltered = activeYear != nil || gameLogSource != .all || gameLogOutcome != .all || !opponentQuery.isEmpty
                         let logHeader = typeSize.isAccessibilitySize
                             ? AnyLayout(VStackLayout(alignment:.leading,spacing:8))
                             : AnyLayout(HStackLayout(spacing:8))
@@ -224,7 +227,23 @@ struct CareerMenu: View {
                                 .accessibilityValue("\(activeYear.map { "Year \($0)" } ?? "All years"), \(gameLogSource.rawValue), \(gameLogOutcome.rawValue), \(gameLogOrder.rawValue)")
                             }
                         }
-                        let entries = c.gameLog(inYear:activeYear, source:gameLogSource, outcome:gameLogOutcome, order:gameLogOrder)
+                        if !logYears.isEmpty {
+                            HStack(spacing:4) {
+                                TextField("Search opponents", text:$gameLogOpponent)
+                                    .textFieldStyle(.roundedBorder)
+                                    .autocorrectionDisabled()
+                                    .accessibilityLabel("Search career game opponents")
+                                if !gameLogOpponent.isEmpty {
+                                    Button { gameLogOpponent = "" } label: {
+                                        Image(systemName:"xmark.circle.fill").frame(width:44,height:44)
+                                    }
+                                    .buttonStyle(.plain)
+                                    .accessibilityLabel("Clear opponent search")
+                                }
+                            }
+                        }
+                        let entries = c.gameLog(inYear:activeYear, source:gameLogSource, outcome:gameLogOutcome,
+                                                opponent:opponentQuery, order:gameLogOrder)
                         if gameLogOrder != .newest { Text(gameLogOrder.rawValue).font(.caption).foregroundStyle(.secondary) }
                         if isFiltered {
                             VStack(alignment:.leading,spacing:3) {

@@ -47,6 +47,11 @@ final class CareerTests: XCTestCase {
         XCTAssertEqual(c.gameLog(source:.played).map(\.id),[c.results[0].id])
         XCTAssertEqual(c.gameLog(inYear:1, source:.played, outcome:.wins).map(\.id),[c.results[0].id])
         XCTAssertTrue(c.gameLog(inYear:1, source:.played, outcome:.losses).isEmpty)
+        let opponent = c.results[0].opponent.uppercased()
+        XCTAssertEqual(c.gameLog(inYear:1, source:.played, outcome:.wins, opponent:"  \(opponent)  ").map(\.id),
+                       [c.results[0].id])
+        XCTAssertTrue(c.gameLog(inYear:1, source:.played, opponent:"missing fictional opponent").isEmpty)
+        XCTAssertEqual(c.gameLog(opponent:"  \n  "),c.gameLog())
         XCTAssertEqual(c.gameLog(source:.simulated).map(\.id),[c.results[1].id])
         XCTAssertEqual(c.gameLog(inYear:1, source:.played),c.gameLog(source:.played))
         XCTAssertTrue(c.gameLog(inYear:2, source:.simulated).isEmpty)
