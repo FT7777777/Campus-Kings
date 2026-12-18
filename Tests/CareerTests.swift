@@ -43,6 +43,7 @@ final class CareerTests: XCTestCase {
         XCTAssertEqual(year.reboundsPerGame,Double(c.total.rebounds)/2)
         XCTAssertEqual(year.assistsPerGame,Double(c.total.assists)/2)
         XCTAssertEqual(year.losses,c.results.filter { $0.teamPoints < $0.opponentPoints }.count)
+        XCTAssertEqual(year.bestScoringGame?.stats.points,c.results.map(\.stats.points).max())
         XCTAssertEqual(c.gameLog(source:.played).map(\.id),[c.results[0].id])
         XCTAssertEqual(c.gameLog(source:.simulated).map(\.id),[c.results[1].id])
         XCTAssertEqual(c.gameLog(inYear:1, source:.played),c.gameLog(source:.played))
@@ -55,6 +56,21 @@ final class CareerTests: XCTestCase {
             XCTAssertEqual(reloaded.gameLog(inYear:1,source:source),c.gameLog(inYear:1,source:source))
         }
     }
+    func testSeasonScoringHighPrefersPlayedThenMostRecentOnTie() {
+        func result(_ id: String, points: Int, simulated: Bool) -> CareerResult {
+            var stats = PlayerBox()
+            stats.points = points
+            return CareerResult(id:id,year:1,opponent:"Example",teamPoints:50,opponentPoints:43,simulated:simulated,stats:stats)
+        }
+        let played = result("first", points:12, simulated:false)
+        let simulated = result("second", points:12, simulated:true)
+        XCTAssertTrue(played.isPreferredScoringHigh(over:nil))
+        XCTAssertFalse(simulated.isPreferredScoringHigh(over:played))
+        XCTAssertTrue(played.isPreferredScoringHigh(over:simulated))
+        XCTAssertTrue(result("later", points:12, simulated:false).isPreferredScoringHigh(over:played))
+        XCTAssertTrue(result("higher", points:13, simulated:true).isPreferredScoringHigh(over:played))
+    }
+
     func testFourYearCareerGraduates() {
         let l = League.generate(); var c = PlayerCareer(name:"Center",position:.c,height:84,focus:.defense)
         XCTAssertTrue(c.commit(to:c.offers(in:l)[0].id,in:l)); XCTAssertFalse(c.advanceYear())

@@ -12,6 +12,13 @@ public struct CareerOffer: Identifiable, Equatable {
 }
 public struct CareerResult: Codable, Equatable, Identifiable {
     public let id: String, year: Int, opponent: String, teamPoints: Int, opponentPoints: Int, simulated: Bool, stats: PlayerBox
+
+    // Results are visited oldest first, so an exact tie within the same source picks the latest game.
+    func isPreferredScoringHigh(over previous: CareerResult?) -> Bool {
+        guard let previous else { return true }
+        if stats.points != previous.stats.points { return stats.points > previous.stats.points }
+        return simulated == previous.simulated || !simulated
+    }
 }
 public enum CareerGameSource: String, CaseIterable, Sendable {
     case all = "Played & simulated"
@@ -29,6 +36,7 @@ public enum CareerGameSource: String, CaseIterable, Sendable {
 /// Derived from the existing game log; no new fields are written to career saves.
 public struct CareerSeasonSummary: Equatable, Identifiable {
     public let year: Int, playedGames: Int, simulatedGames: Int, wins: Int, totals: PlayerBox
+    public let bestScoringGame: CareerResult?
     public var id: Int { year }
     public var games: Int { playedGames + simulatedGames }
     public var losses: Int { games - wins }
@@ -92,16 +100,17 @@ public struct PlayerCareer: Codable, Equatable {
     }
 
     public var seasonSummaries: [CareerSeasonSummary] {
-        var byYear: [Int: (played: Int, simulated: Int, wins: Int, box: PlayerBox)] = [:]
+        var byYear: [Int: (played: Int, simulated: Int, wins: Int, box: PlayerBox, best: CareerResult?)] = [:]
         for game in results {
-            var season = byYear[game.year] ?? (0, 0, 0, PlayerBox())
+            var season = byYear[game.year] ?? (0, 0, 0, PlayerBox(), nil)
             if game.simulated { season.simulated += 1 } else { season.played += 1 }
             if game.teamPoints > game.opponentPoints { season.wins += 1 }
             season.box.add(game.stats)
+            if game.isPreferredScoringHigh(over:season.best) { season.best = game }
             byYear[game.year] = season
         }
         return byYear.sorted { $0.key < $1.key }.map { year, season in
-            CareerSeasonSummary(year:year,playedGames:season.played,simulatedGames:season.simulated,wins:season.wins,totals:season.box)
+            CareerSeasonSummary(year:year,playedGames:season.played,simulatedGames:season.simulated,wins:season.wins,totals:season.box,bestScoringGame:season.best)
         }
     }
     public var achievements: [String] {

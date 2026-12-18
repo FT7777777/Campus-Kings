@@ -136,6 +136,10 @@ struct CareerMenu: View {
                                     Text("Per game: \(season.pointsPerGame, specifier:"%.1f") points • \(season.reboundsPerGame, specifier:"%.1f") rebounds • \(season.assistsPerGame, specifier:"%.1f") assists")
                                         .font(.caption.monospacedDigit())
                                     Text("\(season.playedGames) played • \(season.simulatedGames) simulated").font(.caption2).foregroundStyle(.secondary)
+                                    if let best = season.bestScoringGame {
+                                        Text("Scoring high: \(best.stats.points) vs. \(best.opponent) (\(best.simulated ? "Simulated" : "Played"))")
+                                            .font(.caption)
+                                    }
                                 }
                                 .frame(maxWidth:.infinity,alignment:.leading)
                                 .padding(.vertical,4)
