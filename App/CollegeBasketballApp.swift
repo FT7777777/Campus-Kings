@@ -304,7 +304,18 @@ struct GameView: View {
                             if model.hud.timeoutActive && !model.hud.opponentTimeout { Text("Energy recovered • \(model.hud.homeTimeouts) timeouts left • Set rotations and tactics").font(.caption).foregroundStyle(.orange) }
                             HStack {
                                 Button("Box score & rotations") { showingBoxScore = true }.buttonStyle(.bordered)
-                                if lockedPlayer == nil && !model.hud.finished { Button("Playbook") { showingPlaybook = true }.buttonStyle(.bordered) }
+                                if lockedPlayer == nil && !model.hud.finished {
+                                    Button("Playbook") { showingPlaybook = true }.buttonStyle(.bordered)
+                                }
+                            }
+                            if lockedPlayer == nil && !model.hud.finished {
+                                VStack(alignment:.leading,spacing:2) {
+                                    Text("Offense: \(model.court.homeOffense.rawValue)")
+                                    Text("Defense: \(model.court.homeDefense.rawValue)")
+                                }
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                                .accessibilityElement(children:.combine)
                             }
                             if !model.hud.finished { Button(model.hud.pauseActionTitle) { model.court.togglePause() }.buttonStyle(.borderedProminent) }
                             if onFinish == nil && onBoxFinish == nil && onCareerFinish == nil { Button("Rematch") { resetControlFeedback(); model.reset() }.buttonStyle(.bordered) }
