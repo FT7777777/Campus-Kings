@@ -111,6 +111,7 @@ struct GameView: View {
     @State private var shotCancel = false
     @State private var passAim = CGSize.zero
     @State private var moveAim = CGSize.zero
+    @State private var controlEpoch: UInt = 0
     @State private var sprinting = false
     @State private var showingBoxScore = false
     @State private var showingPlaybook = false
@@ -125,7 +126,7 @@ struct GameView: View {
                     achievementOverlay
                     Spacer(minLength:0)
                     if !model.hud.paused && !model.hud.finished && !model.hud.opponentTimeout {
-                        portraitControls(availableWidth:proxy.size.width)
+                        portraitControls(availableWidth:proxy.size.width).id(controlEpoch)
                     }
                 }.padding(.top,2)
                 if model.hud.opponentTimeout {
@@ -166,6 +167,8 @@ struct GameView: View {
         }
     }
     private func resetControlFeedback() {
+        // An old drag's release must not execute after the controls return.
+        controlEpoch &+= 1
         stick = .zero; passAim = .zero; moveAim = .zero
         shooting = false; shotCancel = false; sprinting = false
     }
@@ -405,6 +408,7 @@ struct GameView: View {
         }
     }
     private var phoneSwitchControl: some View {
+        let epoch = controlEpoch
         let enabled = model.hud.canSwitchPlayer && !model.hud.paused && !model.hud.finished
         return controlLabel("SWITCH",icon:"arrow.triangle.2.circlepath")
             .frame(width:64,height:48)
@@ -412,7 +416,7 @@ struct GameView: View {
             .foregroundStyle(enabled ? Color.white : Color.gray)
             .contentShape(Rectangle())
             .gesture(DragGesture(minimumDistance:0).updating($switchHeld) { _, active, _ in active = true }.onEnded { value in
-                guard enabled else { return }
+                guard epoch == controlEpoch, enabled else { return }
                 let dx = Double(value.translation.width), dy = Double(-value.translation.height)
                 model.court.switchPlayer(aim:hypot(dx,dy) > 12 ? Vec(dx,dy).unit : nil)
             })
@@ -443,6 +447,7 @@ struct GameView: View {
         .foregroundStyle(enabled ? Color.white : Color.gray)
     }
     private var phoneMoveControl: some View {
+        let epoch = controlEpoch
         let enabled = model.hud.canCrossover && !model.hud.paused && !model.hud.finished
         let predictedAim = PhoneControlLayout.swipeAim(Vec(Double(moveAim.width),Double(-moveAim.height)))
         let spin = enabled && model.court.willSpin(aim:predictedAim)
@@ -451,8 +456,9 @@ struct GameView: View {
             .background(controlSurface(Color.cyan,enabled:enabled,pressed:moveHeld)).shadow(color:.black.opacity(0.65),radius:1,x:0,y:1)
             .contentShape(Rectangle())
             .gesture(DragGesture(minimumDistance:0).updating($moveHeld) { _, active, _ in active = true }.onChanged { value in
-                if enabled { moveAim = value.translation }
+                if epoch == controlEpoch && enabled { moveAim = value.translation }
             }.onEnded { value in
+                guard epoch == controlEpoch else { return }
                 moveAim = .zero
                 guard enabled else { return }
                 let dx = Double(value.translation.width), dy = Double(-value.translation.height)
@@ -467,6 +473,7 @@ struct GameView: View {
             .accessibilityAction { if enabled { model.court.crossover() } }
     }
     private var phonePassControl: some View {
+        let epoch = controlEpoch
         let enabled = model.hud.canPass && !model.hud.paused && !model.hud.finished
         return ZStack {
             controlLabel(model.hud.requestPass ? "CALL" : "PASS",icon:"arrow.up.right.circle.fill")
@@ -478,12 +485,13 @@ struct GameView: View {
             .background(controlSurface(Color.blue,enabled:enabled,pressed:passHeld)).shadow(color:.black.opacity(0.65),radius:1,x:0,y:1)
             .contentShape(Rectangle())
             .gesture(DragGesture(minimumDistance:0).updating($passHeld) { _, active, _ in active = true }.onChanged { value in
-                if enabled {
+                if epoch == controlEpoch && enabled {
                     passAim = value.translation
                     let dx = Double(value.translation.width), dy = Double(-value.translation.height)
                     model.court.previewPass(hypot(dx,dy) > 12 ? Vec(dx,dy).unit : nil)
                 }
             }.onEnded { value in
+                guard epoch == controlEpoch else { return }
                 passAim = .zero
                 model.court.clearPassPreview()
                 guard enabled else { return }
