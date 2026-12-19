@@ -26,7 +26,14 @@ simctl() {
     local seconds=45 status=0
     case "$1" in
         list|listapps) seconds=25 ;;
-        bootstatus) seconds=150 ;;
+        bootstatus)
+            seconds=150
+            # Hosted Intel cold boots can exceed 150s before the app is installed.
+            # Keep a bounded wait and never relax the disposable local-device limit.
+            if [[ "${GITHUB_ACTIONS:-}" == true && "${RUNNER_ARCH:-}" == X64 && -z "$simulator_set" ]]; then
+                seconds=420
+            fi
+            ;;
     esac
     if [[ -n "$simulator_set" ]]; then
         "$script_dir/run-with-deadline.sh" "$seconds" xcrun simctl --set "$simulator_set" "$@" || status=$?
