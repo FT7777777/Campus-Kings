@@ -12,3 +12,5 @@ Use an unsigned Debug build in a disposable portrait iPhone simulator. Do not im
 Record the tested commit, simulator model and OS, text-size setting, and whether VoiceOver was actually used. Label illustrations separately from simulator captures. This checklist is not proof of a passed test.
 
 Check **Closest games first** with year and source filters active: a one-point loss should appear above a three-point win, equal margins should stay newest first, and selecting Wins only should hide losses without changing the sort. Check that each non-tied result gives its point margin in this sort and that VoiceOver reads it with the final score. Change sort and confirm the margin line is hidden.
+
+With year, opponent, or source filtering active, confirm the matching win–loss record counts only visible games. Sorting must not change it; none should appear for zero matches. Verify VoiceOver reads wins and losses in full.

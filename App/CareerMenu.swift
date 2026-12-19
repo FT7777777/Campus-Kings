@@ -255,6 +255,16 @@ struct CareerMenu: View {
                                 if gameLogSource != .all { Text(gameLogSource.rawValue) }
                                 if gameLogOutcome != .all { Text(gameLogOutcome.rawValue) }
                                 Text("Showing \(entries.count) of \(c.results.count) games")
+                                if !entries.isEmpty {
+                                    let record = CareerGameRecord(games: entries)
+                                    if record.ties > 0 {
+                                        Text("Matching record: \(record.wins)–\(record.losses)–\(record.ties)")
+                                            .accessibilityLabel("Matching record: \(record.wins) wins, \(record.losses) losses, \(record.ties) ties")
+                                    } else {
+                                        Text("Matching record: \(record.wins)–\(record.losses)")
+                                            .accessibilityLabel("Matching record: \(record.wins) wins, \(record.losses) losses")
+                                    }
+                                }
                             }
                             .font(.caption)
                             .foregroundStyle(.secondary)

@@ -63,6 +63,20 @@ final class CareerTests: XCTestCase {
             XCTAssertEqual(reloaded.gameLog(inYear:1,source:source),c.gameLog(inYear:1,source:source))
         }
     }
+    func testCareerGameRecordCountsOnlyTheProvidedRows() {
+        func result(_ id: String, _ home: Int, _ away: Int) -> CareerResult {
+            CareerResult(id:id,year:1,opponent:"Example",teamPoints:home,opponentPoints:away,
+                         simulated:false,stats:PlayerBox())
+        }
+        let games = [result("win",70,64),result("loss",55,59),result("old-tie",60,60)]
+        let record = CareerGameRecord(games:games)
+        XCTAssertEqual(record.wins,1)
+        XCTAssertEqual(record.losses,1)
+        XCTAssertEqual(record.ties,1)
+        XCTAssertEqual(CareerGameRecord(games:[games[1]]).losses,1)
+        XCTAssertEqual(CareerGameRecord(games:[]).wins,0)
+    }
+
     func testSeasonScoringHighPrefersPlayedThenMostRecentOnTie() {
         func result(_ id: String, points: Int, simulated: Bool) -> CareerResult {
             var stats = PlayerBox()

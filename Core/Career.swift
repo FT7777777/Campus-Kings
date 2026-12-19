@@ -71,6 +71,21 @@ public enum CareerGameOrder: String, CaseIterable, Sendable {
     }
 }
 
+/// Derived from already filtered rows; no new fields are written to career saves.
+public struct CareerGameRecord: Equatable {
+    public private(set) var wins = 0
+    public private(set) var losses = 0
+    public private(set) var ties = 0
+
+    public init(games: [CareerResult]) {
+        for game in games {
+            if game.teamPoints > game.opponentPoints { wins += 1 }
+            else if game.teamPoints < game.opponentPoints { losses += 1 }
+            else { ties += 1 }
+        }
+    }
+}
+
 /// Derived from the existing game log; no new fields are written to career saves.
 public struct CareerSeasonSummary: Equatable, Identifiable {
     public let year: Int, playedGames: Int, simulatedGames: Int, wins: Int, totals: PlayerBox
