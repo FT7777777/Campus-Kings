@@ -271,7 +271,7 @@ struct CareerMenu: View {
                         }
                         ForEach(entries) { r in
                             VStack(alignment:.leading,spacing:8) {
-                                CareerGameLogRow(result:r)
+                                CareerGameLogRow(result:r, showsMargin:gameLogOrder == .closest)
                                 Divider().accessibilityHidden(true)
                             }
                         }
@@ -286,6 +286,7 @@ struct CareerMenu: View {
 
 private struct CareerGameLogRow: View {
     let result: CareerResult
+    let showsMargin: Bool
     @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
@@ -305,6 +306,11 @@ private struct CareerGameLogRow: View {
                 Text("\(won ? "W" : "L") \(result.teamPoints)–\(result.opponentPoints)")
                     .font(.caption.bold())
                     .accessibilityLabel("\(won ? "Win" : "Loss"), \(result.teamPoints) to \(result.opponentPoints)")
+                if showsMargin && result.scoreMargin > 0 {
+                    Text(result.scoreMargin == 1 ? "Decided by 1 point" : "Decided by \(result.scoreMargin) points")
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                }
                 Text("\(result.stats.points) P / \(result.stats.rebounds) R / \(result.stats.assists) A")
                     .font(.caption.monospacedDigit())
                     .accessibilityLabel("\(result.stats.points) points, \(result.stats.rebounds) rebounds, \(result.stats.assists) assists")

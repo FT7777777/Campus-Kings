@@ -13,6 +13,10 @@ public struct CareerOffer: Identifiable, Equatable {
 public struct CareerResult: Codable, Equatable, Identifiable {
     public let id: String, year: Int, opponent: String, teamPoints: Int, opponentPoints: Int, simulated: Bool, stats: PlayerBox
 
+    public var scoreMargin: UInt {
+        UInt(bitPattern:max(teamPoints,opponentPoints)) &- UInt(bitPattern:min(teamPoints,opponentPoints))
+    }
+
     // Results are visited oldest first, so an exact tie within the same source picks the latest game.
     func isPreferredScoringHigh(over previous: CareerResult?) -> Bool {
         guard let previous else { return true }
@@ -144,16 +148,12 @@ public struct PlayerCareer: Codable, Equatable {
             }
         let statistic = order.statistic
         guard statistic != nil || order == .closest else { return games }
-        func margin(_ result: CareerResult) -> UInt {
-            let a = result.teamPoints, b = result.opponentPoints
-            return UInt(bitPattern:max(a,b)) &- UInt(bitPattern:min(a,b))
-        }
         return games.enumerated().sorted { lhs, rhs in
             if let statistic {
                 let a = lhs.element.stats[keyPath:statistic], b = rhs.element.stats[keyPath:statistic]
                 if a != b { return order == .ballSecurity ? a < b : a > b }
             } else {
-                let a = margin(lhs.element), b = margin(rhs.element)
+                let a = lhs.element.scoreMargin, b = rhs.element.scoreMargin
                 if a != b { return a < b }
             }
             return lhs.offset < rhs.offset

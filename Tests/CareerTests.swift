@@ -94,7 +94,7 @@ final class CareerTests: XCTestCase {
         let closest = c.gameLog(inYear:2, source:.simulated, order:.closest)
         XCTAssertEqual(Set(closest.map(\.id)),Set(newest.map(\.id)))
         let margins = newest.map { abs($0.teamPoints - $0.opponentPoints) }
-        XCTAssertEqual(closest.map { abs($0.teamPoints - $0.opponentPoints) },margins.sorted())
+        XCTAssertEqual(closest.map(\.scoreMargin),margins.sorted().map(UInt.init))
         for margin in Set(margins) {
             XCTAssertEqual(closest.filter { abs($0.teamPoints - $0.opponentPoints) == margin }.map(\.id),
                            newest.filter { abs($0.teamPoints - $0.opponentPoints) == margin }.map(\.id))
