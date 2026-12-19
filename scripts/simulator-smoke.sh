@@ -34,6 +34,12 @@ simctl() {
                 seconds=420
             fi
             ;;
+        install)
+            # A freshly booted hosted simulator can be slow to install its first app.
+            if [[ "${GITHUB_ACTIONS:-}" == true && -z "$simulator_set" ]]; then
+                seconds=150
+            fi
+            ;;
     esac
     if [[ -n "$simulator_set" ]]; then
         "$script_dir/run-with-deadline.sh" "$seconds" xcrun simctl --set "$simulator_set" "$@" || status=$?
@@ -112,9 +118,9 @@ if [[ -n "$simulator_set" ]]; then
     fi
 fi
 allow_cleanup=true
-simctl status_bar "$udid" override --time "9:41" --dataNetwork wifi --wifiMode active --wifiBars 3 --cellularMode active --cellularBars 4 --batteryState discharging --batteryLevel 100 || true
+# Decorative status-bar and appearance changes are not needed for gameplay proof.
+stage="app installation"
 simctl install "$udid" "$app"
-simctl ui "$udid" appearance dark
 stage="initial launch"
 launch="$(simctl launch --terminate-running-process "$udid" "$bundle")"
 printf '%s\n' "$launch" | tee "$out/simulator-launch.log"
