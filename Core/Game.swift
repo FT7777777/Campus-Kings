@@ -22,6 +22,12 @@ public enum CourtOrientation {
 /// Keeps the action targets at least 44 points while adapting the movement pad
 /// to the available portrait width and reserving space for the safe margins.
 public enum PhoneControlLayout {
+    /// A short touch follows current movement; longer swipes use the thumb's direction.
+    public static func swipeAim(_ drag:Vec) -> Vec? {
+        guard drag.x.isFinite, drag.y.isFinite, drag.length.isFinite, drag.length > 12 else { return nil }
+        return drag.unit
+    }
+
     public static func joystickDiameter(availableWidth:Double) -> Double {
         guard availableWidth.isFinite else { return 100 }
         // Two 64-point actions, one 44-point action, two 5-point gaps,
@@ -181,6 +187,9 @@ public struct Game {
     }
     public private(set) var timeoutTeam: Team? = nil
     private var opponentTimeoutTime = 0.0
+    public var opponentTimeoutSecondsRemaining: Int? {
+        timeoutTeam == .away ? max(1, Int(ceil(opponentTimeoutTime))) : nil
+    }
     private var lastOpponentTimeoutClock = Double.infinity
     private var lastIntentionalFoulClock = Double.infinity
     /// Arcade coaching policy: use short stoppages in close, late situations.
@@ -238,6 +247,11 @@ public struct Game {
         substitutionWindow = true
         status = teamName(team) + " ball"
         return true
+    }
+    /// Resume ordinary play, ending only the timeout called by the player.
+    /// A timed opponent timeout resumes its own countdown after an interruption.
+    public mutating func resumeAfterPause() {
+        if timeoutTeam == .home { _ = endTimeout() }
     }
     public private(set) var homeOffense: OffensivePlaybook = .balanced
     public private(set) var homeDefense: DefensivePlaybook = .man
@@ -499,8 +513,17 @@ public struct Game {
         return true
     }
     private mutating func clearFake() { fakeTime = 0; fooledDefender = nil }
+    public var canSpinMove: Bool { canCrossover && players[selected].stamina >= 0.40 }
+    public func willSpin(aim:Vec? = nil) -> Bool { canSpinMove && Self.spinDirection(aim ?? input) }
+
+    /// Run the same directional choice used by the on-court control preview.
+    @discardableResult public mutating func performDribbleMove(aim:Vec? = nil) -> Bool {
+        if willSpin(aim:aim) && spinMove(aim:aim) { return true }
+        return crossover(aim:aim)
+    }
+
     @discardableResult public mutating func spinMove(aim:Vec? = nil) -> Bool {
-        guard canCrossover, players[selected].stamina >= 0.40 else { return false }
+        guard canSpinMove else { return false }
         let direction = aim ?? input
         let side = direction.y.isFinite && direction.y < 0 ? -1.0 : 1.0
         crossoverDirection = (Vec(0.8,side*0.75)).unit
@@ -865,6 +888,14 @@ public struct Game {
         shotMeter = 0
     }
     public mutating func cancelShot() { shotMeter = nil }
+
+    /// A system interruption or pause releases the controls without taking a shot.
+    public mutating func releaseControlInputs() {
+        input = .zero
+        sprinting = false
+        guarding = false
+        cancelShot()
+    }
     public mutating func releaseShot(quickTap:Bool = false) {
         guard let meter = shotMeter else { return }; shotMeter = nil
         if meter < 0.15 && !isHomeFreeThrow {
@@ -1240,6 +1271,30 @@ public struct Game {
 
 /// Snapshot comparison for presentation cues; independent of the renderer and RNG.
 public enum MatchCue: String, Hashable { case score, whistle, horn, turnover }
+public enum ScoreboardSpeech {
+    public static func gameClock(period: Int, seconds: Int) -> String {
+        let phase = period < 2 ? "First half" : period == 2 ? "Second half" : "Overtime \(period - 2)"
+        let remaining = max(0, seconds)
+        let minutes = remaining / 60, remainder = remaining % 60
+        let time: String
+        if minutes == 0 { time = secondsText(remainder) }
+        else {
+            let minuteText = "\(minutes) \(minutes == 1 ? "minute" : "minutes")"
+            time = remainder == 0 ? minuteText : "\(minuteText), \(secondsText(remainder))"
+        }
+        return "\(phase), \(time) remaining"
+    }
+
+    public static func possessionClock(seconds: Int, freeThrows: Int) -> String {
+        if freeThrows > 0 { return "\(freeThrows) \(freeThrows == 1 ? "free throw" : "free throws") remaining" }
+        return "Shot clock, \(secondsText(max(0, seconds))) remaining"
+    }
+
+    private static func secondsText(_ count: Int) -> String {
+        "\(count) \(count == 1 ? "second" : "seconds")"
+    }
+}
+
 public struct MatchPresentation: Equatable {
     public var score: Int, fouls: Int, half: Int, turnovers: Int, finished: Bool
     public var refereeCallSequence: Int

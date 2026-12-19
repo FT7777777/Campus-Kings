@@ -4,9 +4,9 @@
 
 - A current candidate must pass the Linux core tests.
 - The **Unsigned iPhone device build (Release)** step must succeed for the same revision.
-- A simulator build should also compile. The CI launch smoke test boots an available iPhone simulator, installs and launches the app, checks that its process survives startup for 10 seconds, and captures an actual startup screenshot in the diagnostic artifact. This is a launch check, not a gameplay or physical-device test. Syntax parsing on Linux is not a substitute for either native build.
+- A simulator build should also compile. The CI launch smoke test boots an available iPhone simulator, installs and launches the app, runs an exhibition, verifies the clock advances, and saves distinct portrait frames in the diagnostic artifact. This is limited gameplay coverage, not physical-device testing. Syntax parsing on Linux is not a substitute for either native build.
 - Review Xcode logs for blocking errors. Download the diagnostic artifact from the matching GitHub Actions run if a step fails.
-- A queued or canceled macOS job is not evidence of passing or failing compilation. On main, verify the core validation workflow and the independent native jobs in the iPhone compilation workflow. Eligible pushes automatically request macos-26-intel and macos-15 (Apple Silicon) in parallel with fail-fast disabled. Manual runs default to both; a single runner may be selected for troubleshooting. Artifacts and release screenshots carry the runner label to avoid collisions. A successful complete native job for the current gameplay revision is sufficient native evidence even if the other runner is canceled; inspect individual jobs rather than only the overall matrix conclusion. Earlier native builds and simulator captures are not evidence for a newer gameplay revision, signing, or physical-device readiness.
+- A queued or canceled macOS job is not evidence of passing or failing compilation. On main, verify the core validation workflow and the independent native jobs in the iPhone compilation workflow. Eligible pushes automatically request macos-15-intel and macos-15 (Apple Silicon) in parallel with fail-fast disabled. Manual runs default to both; a single runner may be selected for troubleshooting. Artifacts and release screenshots carry the runner label to avoid collisions. A successful complete native job for the current gameplay revision is sufficient native evidence even if the other runner is canceled; inspect individual jobs rather than only the overall matrix conclusion. Earlier native builds and simulator captures are not evidence for a newer gameplay revision, signing, or physical-device readiness.
 
 No signing certificates, Apple account credentials or paid membership are required to run these unsigned build checks. An unsigned device build cannot be installed on an iPhone.
 
@@ -27,7 +27,7 @@ Subsequent uploads can be initiated from GitHub Actions without opening Xcode on
 
 ## Gate C: Public release
 
-- Inspect the real simulator startup screenshot and then test on physical iPhones; verify portrait-only layout, one-handed controls, audio, accessibility and performance. The startup image alone does not prove that the UI is correct.
+- Inspect simulator gameplay evidence, then run the [first-iPhone smoke test](IPHONE-DEVICE-SMOKE.md) on the exact candidate. Follow it with deeper portrait layout, one-handed controls, audio, accessibility, and performance checks on physical iPhones.
 - Play an exhibition, season, dynasty and career match from start to finish, including halftime, timeout, substitution, final score, return to hub and resume after relaunch.
 - Verify old save upgrades and new save round trips. Test malformed data only in disposable saves.
 - Check tournament title recognition and career progression; compare expected stats with recorded results.

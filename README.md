@@ -52,7 +52,7 @@ Schools feature distinct colors, school-colored vector sports crests, fictional 
 
 ## Gameplay
 
-- Top-down 5-on-5 basketball with timed shooting, sprinting, passing, stealing, crossovers, spin moves and pump fakes.
+- Top-down 5-on-5 basketball with timed shooting, sprinting, passing, stealing, crossovers, spin moves and pump fakes. The dribble button previews CROSS or SPIN using the swipe direction and available stamina. Pausing or leaving the game cancels held input without shooting.
 - Layups, dunks, team-mode alley-oops, hot streaks, buzzer-beaters and colorful scoring reactions.
 - Fouls, free throws, shot clocks, timeouts, substitutions and coaching playbooks. Shooting fouls are charged to the defender who actually contests the shot, not a nearby defender who bit on a pump fake.
 - School-colored courts, high-resolution maple textures, original vector mascot artwork, animated crowds, crowd audio, haptics and championship celebrations.
@@ -129,10 +129,9 @@ Every push to `main` automatically publishes a separate source prerelease tagged
 
 | Check | Verified result |
 | --- | --- |
-| Core regression suite | [150 tests passed, zero failures](https://github.com/FT7777777/Campus-Kings/actions/runs/49623402449) on the arena-effects revision |
-| Native device and simulator builds | [Successful earlier full-screen HUD revision](https://github.com/FT7777777/Campus-Kings/actions/runs/49482482112) |
-| Live exhibition smoke test | Game clock advanced and actual screenshots were captured on that same revision |
-| Latest arena and animation changes | [Native validation retry](https://github.com/FT7777777/Campus-Kings/actions/runs/49623402490); not yet verified |
+| Core regression suite | [Passed on the shooting-foul attribution source snapshot](https://github.com/FT7777777/Campus-Kings/actions/runs/50242443616) |
+| Native device and simulator builds | [Intel and Apple Silicon passed on the same snapshot](https://github.com/FT7777777/Campus-Kings/actions/runs/50242443573) |
+| Live exhibition smoke test | Both runners advanced the game clock and captured distinct portrait screenshots on that snapshot |
 | Physical-device testing / TestFlight / App Store | Not yet completed |
 
 ### Development priorities
@@ -156,7 +155,7 @@ Choose Precision, Balanced or Responsive thumb travel, enable stronger control c
 
 ### Portrait HUD refinement
 
-The iPhone keeps a full-bleed arena, with a compact transparent scoreboard, 44-point pause and timeout targets, additional baseline clearance, and smaller scoring notifications. Visual verification requires fresh simulator screenshots.
+The iPhone keeps a full-bleed arena, with a compact transparent scoreboard, 44-point pause and timeout targets, additional baseline clearance, and smaller scoring notifications. The primary action stays above scrollable lineups and coaching details in the pause panel. Visual verification requires fresh simulator screenshots.
 
 The portrait control cluster adapts the joystick diameter to the available screen width without shrinking action buttons below 44 points. A compact stamina bar and fixed-height shot feedback region keep the thumb controls stable while gameplay status changes.
 

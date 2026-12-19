@@ -834,11 +834,13 @@ final class CourtScene: SKScene {
         while remaining > 0 && !game.finished {
             let dt = min(remaining,0.025)
             let oldHalf = game.half
+            let wasInTimeout = game.timeoutActive
             game.step(dt); remaining -= dt
+            if !wasInTimeout && game.timeoutActive { clearTransientControls() }
             if oldHalf == 1 && game.half == 2 {
                 broadcastBreak = "HALFTIME"
                 pausedMatch = true
-                game.input = .zero; game.sprinting = false; game.setGuard(false)
+                clearTransientControls()
                 audio.stopCrowd()
                 break
             }
@@ -966,7 +968,7 @@ final class CourtScene: SKScene {
         updateOfficials()
         if game.finished { audio.stopCrowd() }
         let offense = game.attackingTeam == .home
-        let hud = HUD(home:game.homeScore,away:game.awayScore,half:game.half,seconds:Int(ceil(game.gameClock)),shot:Int(ceil(game.shotClock)),makes:game.makes,attempts:game.attempts,turnovers:game.turnovers,status:game.status + (p.name.isEmpty ? "" : " • " + p.name),offense:offense,finished:game.finished,paused:pausedMatch, stamina:Int(p.stamina*100),homeFouls:game.homeFouls,awayFouls:game.awayFouls,freeThrows:game.freeThrowsRemaining,ftMade:game.freeThrowsMade,ftAttempts:game.freeThrowsAttempted,steals:game.steals,meter:game.shotMeter,feedback:game.lastShotFeedback,canShoot:game.canShoot,canPass:game.canPass,canDefend:game.canGuard, careerStats:careerStats, requestPass:game.isPlayerLocked && game.possession != game.selected, canCallScreen:game.canCallScreen, canRollPass:game.canRollPass, screenPhase:game.screenPhase, homeTimeouts:game.homeTimeoutsRemaining, timeoutActive:game.timeoutActive, canCallTimeout:game.canCallTimeout, broadcastBreak:broadcastBreak,canCrossover:game.canCrossover,closeRangeShot:game.closeRangeShot,canAlleyOop:game.canAlleyOop,prefersSpin:game.prefersSpin,heat:game.selectedHeat.streak,buzzerTeam:game.lastBuzzerPeriod == game.half ? game.lastBuzzerTeam : nil,achievement:game.achievementSnapshot,stealReady:game.canSteal,shotOpenness:game.shotOpenness,canSwitchPlayer:game.canSwitchPlayer,canPumpFake:game.canPumpFake,guarding:game.guarding,shotPoints:game.availableShotPoints,awayTimeouts:game.awayTimeoutsRemaining,opponentTimeout:game.timeoutTeam == .away,canIntentionalFoul:game.canIntentionalFoul)
+        let hud = HUD(home:game.homeScore,away:game.awayScore,half:game.half,seconds:Int(ceil(game.gameClock)),shot:Int(ceil(game.shotClock)),makes:game.makes,attempts:game.attempts,turnovers:game.turnovers,status:game.status + (p.name.isEmpty ? "" : " • " + p.name),offense:offense,finished:game.finished,paused:pausedMatch, stamina:Int(p.stamina*100),homeFouls:game.homeFouls,awayFouls:game.awayFouls,freeThrows:game.freeThrowsRemaining,ftMade:game.freeThrowsMade,ftAttempts:game.freeThrowsAttempted,steals:game.steals,meter:game.shotMeter,feedback:game.lastShotFeedback,canShoot:game.canShoot,canPass:game.canPass,canDefend:game.canGuard, careerStats:careerStats, requestPass:game.isPlayerLocked && game.possession != game.selected, canCallScreen:game.canCallScreen, canRollPass:game.canRollPass, screenPhase:game.screenPhase, homeTimeouts:game.homeTimeoutsRemaining, timeoutActive:game.timeoutActive, canCallTimeout:!pausedMatch && game.canCallTimeout, broadcastBreak:broadcastBreak,canCrossover:game.canCrossover,closeRangeShot:game.closeRangeShot,canAlleyOop:game.canAlleyOop,prefersSpin:game.prefersSpin,heat:game.selectedHeat.streak,buzzerTeam:game.lastBuzzerPeriod == game.half ? game.lastBuzzerTeam : nil,achievement:game.achievementSnapshot,stealReady:game.canSteal,shotOpenness:game.shotOpenness,canSwitchPlayer:game.canSwitchPlayer,canPumpFake:game.canPumpFake,guarding:game.guarding,shotPoints:game.availableShotPoints,awayTimeouts:game.awayTimeoutsRemaining,opponentTimeoutSeconds:game.opponentTimeoutSecondsRemaining,canIntentionalFoul:game.canIntentionalFoul)
         if hud != lastHUD { lastHUD = hud; onHUD?(hud) }
     }
     func setInput(_ value:Vec) { if !pausedMatch && !game.finished && !game.timeoutActive && !game.inboundActive {game.input = CourtOrientation.worldInput(value,portrait:portraitCourt)} }
@@ -981,6 +983,11 @@ final class CourtScene: SKScene {
     func alleyOop() { if !pausedMatch { _ = game.alleyOop(); render() } }
     func beginShot() { if !pausedMatch { game.beginShot(); render() } }
     func releaseShot(quickTap:Bool = false) { if !pausedMatch { game.releaseShot(quickTap:quickTap); render() } }
+    private func clearTransientControls() {
+        game.releaseControlInputs()
+        clearPassPreview()
+    }
+    func releaseControls() { clearTransientControls(); render() }
     func cancelShotInput() { game.cancelShot(); render() }
     func pumpFake() { if !pausedMatch { game.cancelShot(); _ = game.pumpFake(); render() } }
     func setSprint(_ value:Bool) { game.sprinting = value && !pausedMatch && !game.finished && !game.timeoutActive && !game.inboundActive }
@@ -990,23 +997,34 @@ final class CourtScene: SKScene {
     func shoot() { if !pausedMatch {game.shoot(); render()} }
     func defend() { if !pausedMatch {game.defend(); render()} }
     func intentionalFoul() { if !pausedMatch { _ = game.intentionalFoul(); render() } }
+    func willSpin(aim:Vec? = nil) -> Bool {
+        !pausedMatch && game.willSpin(aim:aim.map { CourtOrientation.worldInput($0,portrait:portraitCourt) })
+    }
     func crossover(aim:Vec? = nil) {
         guard !pausedMatch else { return }
         let direction = aim.map { CourtOrientation.worldInput($0,portrait:portraitCourt) }
-        if direction.map({ Game.spinDirection($0) }) ?? game.prefersSpin {
-            if !game.spinMove(aim:direction) { _ = game.crossover(aim:direction) }
-        } else { _ = game.crossover(aim:direction) }
+        _ = game.performDribbleMove(aim:direction)
         render()
     }
     func switchPlayer(aim:Vec? = nil) { if !pausedMatch {game.switchPlayer(aim:aim.map { CourtOrientation.worldInput($0,portrait:portraitCourt) }); render()} }
     func callTimeout() {
-        guard broadcastBreak == nil, game.callTimeout() else { return }
+        guard !pausedMatch, broadcastBreak == nil, game.callTimeout() else { return }
         pausedMatch = true
+        clearTransientControls()
         audio.stop()
         lastTime = 0
         render()
     }
-    func togglePause() { guard !game.finished else {return}; if pausedMatch && game.timeoutActive { _ = game.endTimeout() }; pausedMatch.toggle(); if !pausedMatch { broadcastBreak = nil }; if pausedMatch { audio.stop() } else { audio.startCrowd() }; game.input = .zero; game.sprinting = false; game.setGuard(false); game.cancelShot(); lastTime = 0; render() }
+    func togglePause() {
+        guard !game.finished else { return }
+        if pausedMatch { game.resumeAfterPause() }
+        pausedMatch.toggle()
+        if !pausedMatch { broadcastBreak = nil }
+        if pausedMatch { audio.stop() } else { audio.startCrowd() }
+        clearTransientControls()
+        lastTime = 0
+        render()
+    }
     func playerOfGame() -> Game.BoxScoreRow? { game.playerOfGame() }
     func teamTotals(for team:Team) -> PlayerBox { game.teamTotals(for:team) }
     func boxScore(for team:Team) -> [Game.BoxScoreRow] { game.boxScore(for:team) }
@@ -1030,7 +1048,10 @@ final class CourtScene: SKScene {
     }
     func cancelSubstitution(slot:Int) { game.cancelSubstitution(slot:slot) }
     func stopAudio() { audio.stop() }
-    func pauseIfActive() { if !pausedMatch && !game.finished {togglePause()} }
+    func pauseIfActive() {
+        if !pausedMatch && !game.finished { togglePause() }
+        else { clearTransientControls() }
+    }
     func resetMatch() { officialSignalTime = 0; game = Game(seed:UInt64.random(in:1...UInt64.max),halfLength:halfLength,home:home,away:away,homeLineup:homeLineup,awayLineup:awayLineup,lockedPlayer:lockedPlayer,difficulty:difficulty,scenario:scenario); pausedMatch = true; broadcastBreak = "STARTING LINEUPS"; lastTime = 0; previousHomeScore = game.homeScore; previousAwayScore = game.awayScore; arcadeScoring = ArcadeScoring(home:game.homeScore,away:game.awayScore); previousDunks = 0; previousAlleyOops = 0; previousBuzzers = 0; celebratedFinal = false; confettiLayer.removeAllChildren(); scoringEffects.removeAllChildren(); for rail in arenaRails { rail.removeAllActions(); rail.alpha = 0.68 }; motionPhase = 0; gaitPhases = game.players.map { CGFloat($0.id)*0.67 }; for mascot in mascotNodes.values { mascot.removeAllActions(); mascot.setScale(1); mascot.zRotation = 0 }; arcadePlate.removeAllActions(); arcadePlate.alpha = 0; displayedSubstitutionCount = -1; displayedSelection = -1; arenaMessage.removeAction(forKey:"message"); arenaMessage.text = arenaIdleMessage; for section in crowdSections { section.removeAllActions(); section.setScale(1) }; lastPresentation = MatchPresentation(game); previousPositions = game.players.map { $0.position }; audio.stop(); render() }
 }
 

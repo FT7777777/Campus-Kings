@@ -85,7 +85,16 @@ struct HUD: Equatable {
     var canPumpFake = false
     var guarding = false
     var shotPoints: Int? = nil
-    var awayTimeouts = 4, opponentTimeout = false, canIntentionalFoul = false
+    var awayTimeouts = 4
+    var opponentTimeoutSeconds: Int? = nil
+    var canIntentionalFoul = false
+    var opponentTimeout: Bool { opponentTimeoutSeconds != nil }
+    var pauseActionTitle: String {
+        guard paused else { return "Pause" }
+        if broadcastBreak == "STARTING LINEUPS" { return "Tip off" }
+        if broadcastBreak == "HALFTIME" { return "Start second half" }
+        return timeoutActive && !opponentTimeout ? "End timeout" : "Resume"
+    }
     var clock: String { String(format: "%d:%02d",seconds/60,seconds%60) }
     var period: String { half <= 2 ? "H\(half)" : "OT\(half-2)" }
 }
@@ -111,6 +120,7 @@ struct GameView: View {
     @State private var shotCancel = false
     @State private var passAim = CGSize.zero
     @State private var moveAim = CGSize.zero
+    @State private var controlEpoch: UInt = 0
     @State private var sprinting = false
     @State private var showingBoxScore = false
     @State private var showingPlaybook = false
@@ -125,14 +135,20 @@ struct GameView: View {
                     achievementOverlay
                     Spacer(minLength:0)
                     if !model.hud.paused && !model.hud.finished && !model.hud.opponentTimeout {
-                        portraitControls(availableWidth:proxy.size.width)
+                        portraitControls(availableWidth:proxy.size.width).id(controlEpoch)
                     }
                 }.padding(.top,2)
-                if model.hud.opponentTimeout {
-                    Label("OPPONENT TIMEOUT",systemImage:"clock.badge.checkmark")
-                        .font(.headline.weight(.heavy)).foregroundStyle(.white)
-                        .padding(14).background(.black.opacity(0.76),in:RoundedRectangle(cornerRadius:16))
-                        .allowsHitTesting(false)
+                if !model.hud.paused, let seconds = model.hud.opponentTimeoutSeconds {
+                    VStack(spacing:4) {
+                        Label("OPPONENT TIMEOUT",systemImage:"clock.badge.checkmark")
+                            .font(.headline.weight(.heavy))
+                        Text(seconds == 1 ? "Play resumes in 1 second" : "Play resumes in \(seconds) seconds")
+                            .font(.caption.monospacedDigit())
+                    }
+                    .foregroundStyle(.white)
+                    .padding(14).background(.black.opacity(0.76),in:RoundedRectangle(cornerRadius:16))
+                    .accessibilityElement(children:.combine)
+                    .allowsHitTesting(false)
                 }
                 if model.hud.paused || model.hud.finished {
                     pauseOverlay(compact:compact)
@@ -152,10 +168,30 @@ struct GameView: View {
             try? await Task.sleep(nanoseconds:3_000_000_000)
             if !Task.isCancelled { model.achievementNotice = nil }
         }
-        .onDisappear { model.court.setInput(.zero); model.court.setSprint(false); model.court.setGuard(false); model.court.cancelShotInput(); model.court.stopAudio() }
-        .onChange(of:model.hud.paused) { _, paused in if paused { stick = .zero; passAim = .zero; moveAim = .zero; shooting = false; shotCancel = false; sprinting = false } }
-        .onChange(of:model.hud.finished) { _, finished in if finished { onFinish?(model.hud.home,model.hud.away); onBoxFinish?(model.hud.home,model.hud.away,RecordedGameBox(home:model.court.boxScore(for:.home),away:model.court.boxScore(for:.away))); onCareerFinish?(model.hud.home,model.hud.away,model.court.careerStats) } }
-        .onReceive(NotificationCenter.default.publisher(for:UIApplication.willResignActiveNotification)) { _ in model.court.pauseIfActive(); stick = .zero; shooting = false; sprinting = false }
+        .onDisappear {
+            resetControlFeedback()
+            model.court.releaseControls()
+            model.court.stopAudio()
+        }
+        .onChange(of:model.hud.paused) { _, paused in if paused { resetControlFeedback() } }
+        .onChange(of:model.hud.opponentTimeout) { _, timedOut in if timedOut { resetControlFeedback() } }
+        .onChange(of:model.hud.finished) { _, finished in
+            guard finished else { return }
+            resetControlFeedback()
+            onFinish?(model.hud.home,model.hud.away)
+            onBoxFinish?(model.hud.home,model.hud.away,RecordedGameBox(home:model.court.boxScore(for:.home),away:model.court.boxScore(for:.away)))
+            onCareerFinish?(model.hud.home,model.hud.away,model.court.careerStats)
+        }
+        .onReceive(NotificationCenter.default.publisher(for:UIApplication.willResignActiveNotification)) { _ in
+            resetControlFeedback()
+            model.court.pauseIfActive()
+        }
+    }
+    private func resetControlFeedback() {
+        // An old drag's release must not execute after the controls return.
+        controlEpoch &+= 1
+        stick = .zero; passAim = .zero; moveAim = .zero
+        shooting = false; shotCancel = false; sprinting = false
     }
     private var compactPhoneScoreboard: some View {
         HStack(spacing:5) {
@@ -168,7 +204,11 @@ struct GameView: View {
                     .font(.system(size:10,weight:.bold,design:.monospaced))
                     .foregroundStyle(model.hud.freeThrows == 0 && model.hud.shot <= 5 ? Color.red : Color.orange)
                     .lineLimit(1).minimumScaleFactor(0.75)
-            }.frame(minWidth:70,maxWidth:95)
+            }
+            .frame(minWidth:70,maxWidth:95)
+            .accessibilityElement(children:.ignore)
+            .accessibilityLabel(ScoreboardSpeech.gameClock(period:model.hud.half,seconds:model.hud.seconds))
+            .accessibilityValue(ScoreboardSpeech.possessionClock(seconds:model.hud.shot,freeThrows:model.hud.freeThrows))
             compactPhoneTeam(model.away,score:model.hud.away,possesses:!model.hud.offense,fouls:model.hud.awayFouls,opponentFouls:model.hud.homeFouls)
             if lockedPlayer == nil {
                 Button { model.court.callTimeout() } label: {
@@ -184,7 +224,8 @@ struct GameView: View {
                 Image(systemName:model.hud.paused ? "play.fill" : "pause.fill")
                     .font(.system(size:16,weight:.bold)).frame(width:44,height:44)
             }.buttonStyle(.plain)
-                .accessibilityLabel(model.hud.paused ? "Resume" : "Pause")
+                .disabled(model.hud.finished)
+                .accessibilityLabel(model.hud.pauseActionTitle)
         }
         .padding(.horizontal,8)
         .frame(height:44)
@@ -225,50 +266,74 @@ struct GameView: View {
     }
     @ViewBuilder private func pauseOverlay(compact:Bool) -> some View {
                     if model.hud.paused || model.hud.finished {
-                        ScrollView {
-                        VStack(spacing:12) {
-                            Text(model.hud.finished ? "FINAL" : model.hud.broadcastBreak ?? (model.hud.timeoutActive ? "TEAM TIMEOUT" : "PAUSED")).font(.headline.bold())
-                            if model.hud.broadcastBreak == "STARTING LINEUPS" {
-                                Text(stage.rawValue.uppercased()).font(.caption.bold()).foregroundStyle(.orange)
-                                if let challengeObjective { Text(challengeObjective).font(.subheadline.bold()).foregroundStyle(.pink) }
-                                matchdayPreview
-                                lineupPreview
-                                VStack(alignment:.leading,spacing:4) {
-                                        Label("Drag to move • drag farther to sprint",systemImage:"move.3d")
-                                        Label(model.quickTapShooting ? "Tap shoot • hold for timing • swipe down to cancel" : "Tap to fake • hold to shoot • swipe down to cancel",systemImage:"basketball")
-                                        Label("Swipe pass or switch to aim",systemImage:"hand.draw")
-                                        Label("Tap guard on or off • steal when green",systemImage:"shield")
-                                }.font(.caption2).foregroundStyle(.secondary).frame(maxWidth:.infinity,alignment:.leading)
-                            }
-                            if model.hud.finished {
-                                if let team = model.hud.buzzerTeam {
-                                    Label((team == .home ? model.home.name : model.away.name) + " • BUZZER BEATER!",systemImage:"clock.badge.checkmark")
-                                        .font(.headline.bold()).foregroundStyle(.orange)
+                        VStack(spacing:0) {
+                            if !model.hud.finished {
+                                Button { model.court.togglePause() } label: {
+                                    Text(model.hud.pauseActionTitle)
+                                        .multilineTextAlignment(.center)
+                                        .padding(.horizontal,8)
+                                        .frame(minWidth:44,minHeight:44)
                                 }
-                                finalRecognition
-                                if let challenge = arcadeChallenge {
-                                    let box = RecordedGameBox(home:model.court.boxScore(for:.home),away:model.court.boxScore(for:.away))
-                                    let passed = challenge.completed(home:model.hud.home,away:model.hud.away,box:box)
-                                    VStack(spacing:4) {
-                                        Label(passed ? "CHALLENGE COMPLETE!" : "CHALLENGE INCOMPLETE",systemImage:passed ? "medal.fill" : "arrow.clockwise")
-                                            .font(.headline.bold()).foregroundStyle(passed ? Color.yellow : Color.orange)
-                                        Text(challenge.progress(home:model.hud.home,away:model.hud.away,box:box)).font(.caption)
-                                        if passed { Text(ArcadeMedal(difficulty:arcadeDifficulty).title + " medal result").font(.caption.bold()).foregroundStyle(.yellow) }
-                                    }.padding(8).frame(maxWidth:.infinity)
-                                        .background(Color.white.opacity(0.08),in:RoundedRectangle(cornerRadius:10))
-                                }
+                                .buttonStyle(.borderedProminent)
+                                .padding(.top,compact ? 4 : 8)
+                                .padding(.horizontal,8)
                             }
-                            if model.hud.broadcastBreak == "HALFTIME" || model.hud.finished { teamComparison }
-                            Text(model.hud.status).font(.headline)
-                            if model.hud.timeoutActive { Text("Energy recovered • \(model.hud.homeTimeouts) timeouts left • Set rotations and tactics").font(.caption).foregroundStyle(.orange) }
-                            HStack {
-                                Button("Box score & rotations") { showingBoxScore = true }.buttonStyle(.bordered)
-                                if lockedPlayer == nil && !model.hud.finished { Button("Playbook") { showingPlaybook = true }.buttonStyle(.bordered) }
+                            ScrollView {
+                                VStack(spacing:12) {
+                                    Text(model.hud.finished ? "FINAL" : model.hud.broadcastBreak ?? (model.hud.timeoutActive ? "TEAM TIMEOUT" : "PAUSED")).font(.headline.bold())
+                                        .accessibilityAddTraits(.isHeader)
+                                    if model.hud.broadcastBreak == "STARTING LINEUPS" {
+                                        Text(stage.rawValue.uppercased()).font(.caption.bold()).foregroundStyle(.orange)
+                                        if let challengeObjective { Text(challengeObjective).font(.subheadline.bold()).foregroundStyle(.pink) }
+                                        matchdayPreview
+                                        lineupPreview
+                                        VStack(alignment:.leading,spacing:4) {
+                                                Label("Drag to move • drag farther to sprint",systemImage:"move.3d")
+                                                Label(model.quickTapShooting ? "Tap shoot • hold for timing • swipe down to cancel" : "Tap to fake • hold to shoot • swipe down to cancel",systemImage:"basketball")
+                                                Label("Swipe pass or switch to aim",systemImage:"hand.draw")
+                                                Label("Tap guard on or off • steal when green",systemImage:"shield")
+                                        }.font(.caption2).foregroundStyle(.secondary).frame(maxWidth:.infinity,alignment:.leading)
+                                    }
+                                    if model.hud.finished {
+                                        if let team = model.hud.buzzerTeam {
+                                            Label((team == .home ? model.home.name : model.away.name) + " • BUZZER BEATER!",systemImage:"clock.badge.checkmark")
+                                                .font(.headline.bold()).foregroundStyle(.orange)
+                                        }
+                                        finalRecognition
+                                        if let challenge = arcadeChallenge {
+                                            let box = RecordedGameBox(home:model.court.boxScore(for:.home),away:model.court.boxScore(for:.away))
+                                            let passed = challenge.completed(home:model.hud.home,away:model.hud.away,box:box)
+                                            VStack(spacing:4) {
+                                                Label(passed ? "CHALLENGE COMPLETE!" : "CHALLENGE INCOMPLETE",systemImage:passed ? "medal.fill" : "arrow.clockwise")
+                                                    .font(.headline.bold()).foregroundStyle(passed ? Color.yellow : Color.orange)
+                                                Text(challenge.progress(home:model.hud.home,away:model.hud.away,box:box)).font(.caption)
+                                                if passed { Text(ArcadeMedal(difficulty:arcadeDifficulty).title + " medal result").font(.caption.bold()).foregroundStyle(.yellow) }
+                                            }.padding(8).frame(maxWidth:.infinity)
+                                                .background(Color.white.opacity(0.08),in:RoundedRectangle(cornerRadius:10))
+                                        }
+                                    }
+                                    if model.hud.broadcastBreak == "HALFTIME" || model.hud.finished { teamComparison }
+                                    Text(model.hud.status).font(.headline)
+                                    if model.hud.timeoutActive && !model.hud.opponentTimeout { Text("Energy recovered • \(model.hud.homeTimeouts) timeouts left • Set rotations and tactics").font(.caption).foregroundStyle(.orange) }
+                                    HStack {
+                                        Button("Box score & rotations") { showingBoxScore = true }.buttonStyle(.bordered)
+                                        if lockedPlayer == nil && !model.hud.finished {
+                                            Button("Playbook") { showingPlaybook = true }.buttonStyle(.bordered)
+                                        }
+                                    }
+                                    if lockedPlayer == nil && !model.hud.finished {
+                                        VStack(alignment:.leading,spacing:2) {
+                                            Text("Offense: \(model.court.homeOffense.rawValue)")
+                                            Text("Defense: \(model.court.homeDefense.rawValue)")
+                                        }
+                                        .font(.caption)
+                                        .foregroundStyle(.secondary)
+                                        .accessibilityElement(children:.combine)
+                                    }
+                                    if onFinish == nil && onBoxFinish == nil && onCareerFinish == nil { Button("Rematch") { resetControlFeedback(); model.reset() }.buttonStyle(.bordered) }
+                                    Button(onFinish == nil && onBoxFinish == nil && onCareerFinish == nil ? "Return to teams" : (model.hud.finished ? "Return to hub" : "Abandon match"), action:onExit).buttonStyle(.bordered)
+                                }.padding(compact ? 8 : 16).frame(maxWidth:480)
                             }
-                            if !model.hud.finished { Button(model.hud.broadcastBreak == "STARTING LINEUPS" ? "Tip off" : model.hud.broadcastBreak == "HALFTIME" ? "Start second half" : model.hud.timeoutActive ? "End timeout" : "Resume") { model.court.togglePause() }.buttonStyle(.borderedProminent) }
-                            if onFinish == nil && onBoxFinish == nil && onCareerFinish == nil { Button("Rematch") { model.reset(); stick = .zero; shooting = false; sprinting = false }.buttonStyle(.bordered) }
-                            Button(onFinish == nil && onBoxFinish == nil && onCareerFinish == nil ? "Return to teams" : (model.hud.finished ? "Return to hub" : "Abandon match"), action:onExit).buttonStyle(.bordered)
-                        }.padding(compact ? 8 : 16).frame(maxWidth:480)
                         }.frame(maxWidth:500).background(.black.opacity(0.92),in:RoundedRectangle(cornerRadius:12)).padding(4)
                     }
     }
@@ -393,6 +458,7 @@ struct GameView: View {
         }
     }
     private var phoneSwitchControl: some View {
+        let epoch = controlEpoch
         let enabled = model.hud.canSwitchPlayer && !model.hud.paused && !model.hud.finished
         return controlLabel("SWITCH",icon:"arrow.triangle.2.circlepath")
             .frame(width:64,height:48)
@@ -400,7 +466,7 @@ struct GameView: View {
             .foregroundStyle(enabled ? Color.white : Color.gray)
             .contentShape(Rectangle())
             .gesture(DragGesture(minimumDistance:0).updating($switchHeld) { _, active, _ in active = true }.onEnded { value in
-                guard enabled else { return }
+                guard epoch == controlEpoch, enabled else { return }
                 let dx = Double(value.translation.width), dy = Double(-value.translation.height)
                 model.court.switchPlayer(aim:hypot(dx,dy) > 12 ? Vec(dx,dy).unit : nil)
             })
@@ -431,28 +497,33 @@ struct GameView: View {
         .foregroundStyle(enabled ? Color.white : Color.gray)
     }
     private var phoneMoveControl: some View {
+        let epoch = controlEpoch
         let enabled = model.hud.canCrossover && !model.hud.paused && !model.hud.finished
-        let sideways = abs(moveAim.width) > 12 && abs(moveAim.width) > abs(moveAim.height)*1.2
-        return controlLabel(sideways ? "SPIN" : "CROSS",icon:sideways ? "arrow.clockwise" : "arrow.left.arrow.right")
+        let predictedAim = PhoneControlLayout.swipeAim(Vec(Double(moveAim.width),Double(-moveAim.height)))
+        let spin = enabled && model.court.willSpin(aim:predictedAim)
+        return controlLabel(spin ? "SPIN" : "CROSS",icon:spin ? "arrow.clockwise" : "arrow.left.arrow.right")
             .frame(width:64,height:48)
             .background(controlSurface(Color.cyan,enabled:enabled,pressed:moveHeld)).shadow(color:.black.opacity(0.65),radius:1,x:0,y:1)
             .contentShape(Rectangle())
             .gesture(DragGesture(minimumDistance:0).updating($moveHeld) { _, active, _ in active = true }.onChanged { value in
-                if enabled { moveAim = value.translation }
+                if epoch == controlEpoch && enabled { moveAim = value.translation }
             }.onEnded { value in
+                guard epoch == controlEpoch else { return }
                 moveAim = .zero
                 guard enabled else { return }
                 let dx = Double(value.translation.width), dy = Double(-value.translation.height)
-                model.court.crossover(aim:hypot(dx,dy) > 12 ? Vec(dx,dy).unit : nil)
+                model.court.crossover(aim:PhoneControlLayout.swipeAim(Vec(dx,dy)))
             })
-            .onChange(of:moveHeld) { _, held in if !held { moveAim = .zero } }
-            .onDisappear { moveAim = .zero }
+            .onChange(of:moveHeld) { _, held in if epoch == controlEpoch && !held { moveAim = .zero } }
+            .onDisappear { if epoch == controlEpoch { moveAim = .zero } }
             .foregroundStyle(enabled ? Color.white : Color.gray)
-            .accessibilityLabel("Tap to cross, swipe sideways to spin")
+            .accessibilityLabel(spin ? "Spin move" : "Crossover")
+            .accessibilityHint("Swipe sideways to spin when stamina allows.")
             .accessibilityAddTraits(.isButton)
             .accessibilityAction { if enabled { model.court.crossover() } }
     }
     private var phonePassControl: some View {
+        let epoch = controlEpoch
         let enabled = model.hud.canPass && !model.hud.paused && !model.hud.finished
         return ZStack {
             controlLabel(model.hud.requestPass ? "CALL" : "PASS",icon:"arrow.up.right.circle.fill")
@@ -464,26 +535,28 @@ struct GameView: View {
             .background(controlSurface(Color.blue,enabled:enabled,pressed:passHeld)).shadow(color:.black.opacity(0.65),radius:1,x:0,y:1)
             .contentShape(Rectangle())
             .gesture(DragGesture(minimumDistance:0).updating($passHeld) { _, active, _ in active = true }.onChanged { value in
-                if enabled {
+                if epoch == controlEpoch && enabled {
                     passAim = value.translation
                     let dx = Double(value.translation.width), dy = Double(-value.translation.height)
                     model.court.previewPass(hypot(dx,dy) > 12 ? Vec(dx,dy).unit : nil)
                 }
             }.onEnded { value in
+                guard epoch == controlEpoch else { return }
                 passAim = .zero
                 model.court.clearPassPreview()
                 guard enabled else { return }
                 let dx = Double(value.translation.width), dy = Double(-value.translation.height)
                 model.court.pass(aim:hypot(dx,dy) > 12 ? Vec(dx,dy).unit : nil)
             })
-            .onChange(of:passHeld) { _, held in if !held { passAim = .zero; model.court.clearPassPreview() } }
-            .onDisappear { passAim = .zero; model.court.clearPassPreview() }
+            .onChange(of:passHeld) { _, held in if epoch == controlEpoch && !held { passAim = .zero; model.court.clearPassPreview() } }
+            .onDisappear { if epoch == controlEpoch { passAim = .zero; model.court.clearPassPreview() } }
             .foregroundStyle(enabled ? Color.white : Color.gray)
             .accessibilityLabel(model.hud.requestPass ? "Call for ball" : "Tap to pass, or swipe toward teammate")
             .accessibilityAddTraits(.isButton)
             .accessibilityAction { if enabled { model.court.pass() } }
     }
     private var shootControl: some View {
+        let epoch = controlEpoch
         return ZStack(alignment:.bottom) {
             controlLabel(shotCancel ? "CANCEL" : shooting ? ShotTiming.cue(model.hud.meter ?? 0) : model.hud.shotPoints == 1 ? "FT" : model.hud.closeRangeShot ? "FINISH" : "SHOOT",icon:shotCancel ? "xmark" : "basketball.fill")
                 .padding(.bottom,shooting ? 5 : 0)
@@ -502,10 +575,11 @@ struct GameView: View {
             .foregroundStyle(model.hud.canShoot ? Color.white : Color.gray)
             .contentShape(Rectangle())
             .gesture(DragGesture(minimumDistance:0).updating($shotHeld) { _, active, _ in active = true }.onChanged { value in
-                guard model.hud.canShoot, !model.hud.paused, !model.hud.finished else { return }
+                guard epoch == controlEpoch, model.hud.canShoot, !model.hud.paused, !model.hud.finished, !model.hud.opponentTimeout else { return }
                 if !shooting { shooting = true; shotCancel = false; model.court.beginShot() }
                 shotCancel = value.translation.height > 32
             }.onEnded { _ in
+                guard epoch == controlEpoch else { return }
                 if shooting {
                     shooting = false
                     if shotCancel { model.court.cancelShotInput() }
@@ -513,8 +587,8 @@ struct GameView: View {
                 }
                 shotCancel = false
             })
-            .onChange(of:shotHeld) { _, held in if !held && shooting { shooting = false; shotCancel = false; model.court.cancelShotInput() } }
-            .onDisappear { if shooting { shooting = false; shotCancel = false; model.court.cancelShotInput() } }
+            .onChange(of:shotHeld) { _, held in if epoch == controlEpoch && !held && shooting { shooting = false; shotCancel = false; model.court.cancelShotInput() } }
+            .onDisappear { if epoch == controlEpoch && shooting { shooting = false; shotCancel = false; model.court.cancelShotInput() } }
             .accessibilityLabel(model.hud.shotPoints.map { "Shot, \($0) points" } ?? "Shoot")
             .accessibilityHint(model.quickTapShooting ? "Tap to shoot, hold for timing, swipe down to cancel" : "Tap to fake, hold and release to shoot")
             .accessibilityAddTraits(.isButton)
@@ -636,7 +710,8 @@ struct GameView: View {
         Button(action:perform) { controlLabel(name,icon:icon).frame(width:64,height:48).background(controlSurface(color,enabled:enabled)) }.buttonStyle(CourtActionPressStyle()).disabled(!enabled || model.hud.paused || model.hud.finished).foregroundStyle(enabled ? .white : .gray)
     }
     private func joystick(size:CGFloat)->some View {
-        ZStack {
+        let epoch = controlEpoch
+        return ZStack {
             Circle().fill(.black.opacity(model.strongerControlContrast ? 0.42 : 0.20))
                 .overlay(Circle().strokeBorder(.white.opacity(0.48),lineWidth:1.5))
             Circle().strokeBorder((sprinting ? Color.green : Color.cyan).opacity(thumbDragging ? 0.95 : 0.45),lineWidth:2).padding(5)
@@ -648,16 +723,19 @@ struct GameView: View {
         .gesture(DragGesture(minimumDistance:0,coordinateSpace:.local)
             .updating($thumbDragging) { _, active, _ in active = true }
             .onChanged { value in
-                guard !model.hud.paused, !model.hud.finished else { return }
+                guard epoch == controlEpoch, !model.hud.paused, !model.hud.finished, !model.hud.opponentTimeout else { return }
                 let radius = size*0.32
                 let result = ThumbControl.movement(Vec(Double(value.translation.width),Double(-value.translation.height)),radius:Double(radius)*model.thumbSensitivity.travelMultiplier*0.90,wasSprinting:sprinting)
                 model.court.setInput(result.input)
                 model.court.setSprint(result.sprint)
                 stick = CGSize(width:CGFloat(result.input.x)*radius,height:-CGFloat(result.input.y)*radius)
                 sprinting = result.sprint
-            }.onEnded { _ in stick = .zero; model.court.setInput(.zero); sprinting = false; model.court.setSprint(false) })
+            }.onEnded { _ in
+                guard epoch == controlEpoch else { return }
+                stick = .zero; model.court.setInput(.zero); sprinting = false; model.court.setSprint(false)
+            })
         .onChange(of:thumbDragging) { _, active in
-            if !active { stick = .zero; model.court.setInput(.zero); sprinting = false; model.court.setSprint(false) }
+            if epoch == controlEpoch && !active { stick = .zero; model.court.setInput(.zero); sprinting = false; model.court.setSprint(false) }
         }.accessibilityLabel("Movement joystick, drag from touch point, drag farther to sprint")
     }
 }

@@ -1,6 +1,132 @@
 import XCTest
 @testable import CollegeBasketballCore
 final class PresentationTests: XCTestCase {
+    func testScoreboardSpeechSeparatesGameAndPossessionClocks() {
+        XCTAssertEqual(ScoreboardSpeech.gameClock(period:1,seconds:121), "First half, 2 minutes, 1 second remaining")
+        XCTAssertEqual(ScoreboardSpeech.gameClock(period:2,seconds:60), "Second half, 1 minute remaining")
+        XCTAssertEqual(ScoreboardSpeech.gameClock(period:4,seconds:0), "Overtime 2, 0 seconds remaining")
+        XCTAssertEqual(ScoreboardSpeech.possessionClock(seconds:1,freeThrows:0), "Shot clock, 1 second remaining")
+        XCTAssertEqual(ScoreboardSpeech.possessionClock(seconds:9,freeThrows:1), "1 free throw remaining")
+        XCTAssertEqual(ScoreboardSpeech.possessionClock(seconds:9,freeThrows:2), "2 free throws remaining")
+    }
+    func testInterruptionDropsHeldShotAndMovementWithoutAnAttempt() {
+        var game = Game(seed:42)
+        game.input = Vec(1,0)
+        game.sprinting = true
+        game.beginShot()
+        XCTAssertNotNil(game.shotMeter)
+        let originalAttempts = game.attempts
+
+        game.releaseControlInputs()
+        XCTAssertEqual(game.input,.zero)
+        XCTAssertFalse(game.sprinting)
+        XCTAssertFalse(game.guarding)
+        XCTAssertNil(game.shotMeter)
+        game.releaseShot(quickTap:true)
+        XCTAssertEqual(game.attempts,originalAttempts)
+        game.beginShot()
+        XCTAssertNotNil(game.shotMeter)
+    }
+
+    func testInterruptionDisengagesGuardWithoutChangingPossession() {
+        var game = Game(seed:42)
+        XCTAssertTrue(game.registerOutOfBounds(handler:0))
+        for _ in 0..<120 where game.inboundActive { game.step(0.025) }
+        XCTAssertTrue(game.canGuard)
+        game.setGuard(true)
+        XCTAssertTrue(game.guarding)
+        let possession = game.possession
+        let clock = game.gameClock
+
+        game.releaseControlInputs()
+        XCTAssertFalse(game.guarding)
+        XCTAssertEqual(game.possession,possession)
+        XCTAssertEqual(game.gameClock,clock)
+    }
+
+    func testControlResetDoesNotEndOrChargeAnOpponentTimeout() {
+        var game = Game(seed: 42)
+        XCTAssertTrue(game.registerOutOfBounds(handler: 0))
+        for _ in 0..<120 where game.inboundActive { game.step(0.025) }
+        XCTAssertTrue(game.callOpponentTimeout())
+        let possession = game.possession
+        let remaining = game.awayTimeoutsRemaining
+        let clock = game.gameClock
+        let shotClock = game.shotClock
+
+        game.releaseControlInputs()
+        game.releaseControlInputs()
+        XCTAssertTrue(game.timeoutActive)
+        XCTAssertEqual(game.timeoutTeam, .away)
+        XCTAssertEqual(game.awayTimeoutsRemaining, remaining)
+        XCTAssertEqual(game.possession, possession)
+        XCTAssertEqual(game.gameClock, clock)
+        XCTAssertEqual(game.shotClock, shotClock)
+    }
+
+    func testResumePreservesOpponentTimeoutUntilCountdownFinishes() {
+        var game = Game(seed: 42)
+        XCTAssertTrue(game.registerOutOfBounds(handler:0))
+        for _ in 0..<120 where game.inboundActive { game.step(0.025) }
+        XCTAssertTrue(game.callOpponentTimeout())
+        XCTAssertEqual(game.opponentTimeoutSecondsRemaining,2)
+        for _ in 0..<20 { game.step(0.025) }
+        let clock = game.gameClock
+        let shotClock = game.shotClock
+        let remaining = game.awayTimeoutsRemaining
+
+        game.resumeAfterPause()
+        XCTAssertEqual(game.timeoutTeam,.away)
+        for _ in 0..<40 { game.step(0.025) }
+        XCTAssertTrue(game.timeoutActive)
+        XCTAssertEqual(game.opponentTimeoutSecondsRemaining,1)
+        for _ in 0..<20 where game.timeoutActive { game.step(0.025) }
+        XCTAssertFalse(game.timeoutActive)
+        XCTAssertNil(game.opponentTimeoutSecondsRemaining)
+        XCTAssertEqual(game.awayTimeoutsRemaining,remaining)
+        XCTAssertEqual(game.gameClock,clock)
+        XCTAssertEqual(game.shotClock,shotClock)
+    }
+
+    func testResumeEndsHomeTimeoutWithoutChargingAnother() {
+        var game = Game(seed: 42)
+        XCTAssertTrue(game.callTimeout())
+        XCTAssertEqual(game.timeoutTeam,.home)
+        XCTAssertNil(game.opponentTimeoutSecondsRemaining)
+        let remaining = game.homeTimeoutsRemaining
+        let clock = game.gameClock
+
+        game.resumeAfterPause()
+        XCTAssertFalse(game.timeoutActive)
+        XCTAssertNil(game.timeoutTeam)
+        XCTAssertEqual(game.homeTimeoutsRemaining,remaining)
+        XCTAssertEqual(game.gameClock,clock)
+    }
+
+    func testMovePreviewUsesTheSameSwipeAndStaminaAsTheActualMove() throws {
+        XCTAssertNil(PhoneControlLayout.swipeAim(Vec(12,0)))
+        XCTAssertNil(PhoneControlLayout.swipeAim(Vec(.infinity,0)))
+        let sideways = try XCTUnwrap(PhoneControlLayout.swipeAim(Vec(21,20)))
+        let forward = try XCTUnwrap(PhoneControlLayout.swipeAim(Vec(20,21)))
+        let spin = CourtOrientation.worldInput(sideways,portrait:true)
+        let cross = CourtOrientation.worldInput(forward,portrait:true)
+        var game = Game(seed:42)
+        XCTAssertTrue(game.willSpin(aim:spin))
+        XCTAssertFalse(game.willSpin(aim:cross))
+        game.input = spin
+        XCTAssertTrue(game.willSpin(), "A tap follows current movement")
+        XCTAssertTrue(game.performDribbleMove(aim:spin))
+        XCTAssertTrue(game.spinning)
+        XCTAssertFalse(game.willSpin(aim:spin), "A move on cooldown cannot preview a spin")
+        XCTAssertFalse(game.performDribbleMove(aim:spin))
+
+        var straight = Game(seed:42)
+        XCTAssertFalse(straight.willSpin(aim:cross))
+        XCTAssertTrue(straight.performDribbleMove(aim:cross))
+        XCTAssertFalse(straight.spinning)
+        XCTAssertGreaterThan(straight.crossoverTime,0)
+    }
+
     func testRefereeWhistleUsesEventSequence() {
         let old = MatchPresentation()
         let foul = MatchPresentation(fouls:1,refereeCallSequence:1)

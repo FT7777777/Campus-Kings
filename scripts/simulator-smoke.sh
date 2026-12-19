@@ -1,16 +1,79 @@
 #!/usr/bin/env bash
-# Run only on a macOS runner after the simulator build succeeds.
+# Run after an unsigned simulator build. Local use requires a disposable set.
 set -euo pipefail
+
+simulator_set=""
+requested_udid=""
+if [[ "${GITHUB_ACTIONS:-}" != true || -n "${CAMPUS_SMOKE_DEVICE_SET:-}" || -n "${CAMPUS_SMOKE_UDID:-}" ]]; then
+    candidate_set="${CAMPUS_SMOKE_DEVICE_SET:-}"
+    requested_udid="${CAMPUS_SMOKE_UDID:-}"
+    if [[ "$candidate_set" != /* || ! -d "$candidate_set" ||
+          ! "$requested_udid" =~ ^[[:xdigit:]]{8}-[[:xdigit:]]{4}-[[:xdigit:]]{4}-[[:xdigit:]]{4}-[[:xdigit:]]{12}$ ]]; then
+        echo "Local smoke tests require an absolute disposable simulator set and its device UUID." >&2
+        exit 2
+    fi
+    simulator_set="$(cd "$candidate_set" && pwd -P)"
+    default_set="$HOME/Library/Developer/CoreSimulator/Devices"
+    if [[ -d "$default_set" ]]; then default_set="$(cd "$default_set" && pwd -P)"; fi
+    if [[ "$simulator_set" == "$default_set" ]]; then
+        echo "The standard simulator device set is not allowed for a local smoke test." >&2
+        exit 2
+    fi
+fi
+
+script_dir="$(cd "$(dirname "$0")" && pwd -P)"
+simctl() {
+    local seconds=45 status=0
+    case "$1" in
+        list|listapps) seconds=25 ;;
+        bootstatus)
+            seconds=150
+            # Hosted Intel cold boots can exceed 150s before the app is installed.
+            # Keep a bounded wait and never relax the disposable local-device limit.
+            if [[ "${GITHUB_ACTIONS:-}" == true && "${RUNNER_ARCH:-}" == X64 && -z "$simulator_set" ]]; then
+                seconds=420
+            fi
+            ;;
+        install)
+            # A freshly booted hosted simulator can be slow to install its first app.
+            if [[ "${GITHUB_ACTIONS:-}" == true && -z "$simulator_set" ]]; then
+                seconds=150
+            fi
+            ;;
+    esac
+    if [[ -n "$simulator_set" ]]; then
+        "$script_dir/run-with-deadline.sh" "$seconds" xcrun simctl --set "$simulator_set" "$@" || status=$?
+    else
+        "$script_dir/run-with-deadline.sh" "$seconds" xcrun simctl "$@" || status=$?
+    fi
+    if (( status == 142 )); then
+        printf 'Simulator %s did not respond within %ss; check the installed runtime or try again later.\n' "$1" "$seconds" >&2
+    fi
+    return "$status"
+}
+
 app="${1:?Usage: simulator-smoke.sh APP_PATH OUTPUT_DIRECTORY}"
 out="${2:?Output directory required}"
 mkdir -p "$out"
 test -d "$app"
 bundle="$(/usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$app/Info.plist")"
-xcrun simctl list devices available -j > "$out/simulator-devices.json"
-udid="$(python3 - "$out/simulator-devices.json" <<'PY'
+simctl list devices available -j > "$out/simulator-devices.json"
+udid="$(python3 - "$out/simulator-devices.json" "$requested_udid" <<'PY'
 import json, sys
 with open(sys.argv[1]) as f:
     runtimes = json.load(f)["devices"]
+if sys.argv[2]:
+    devices = [(runtime, device) for runtime, items in runtimes.items() for device in items]
+    if len(devices) != 1:
+        sys.exit("The disposable set must contain exactly one device.")
+    runtime, device = devices[0]
+    if (".iOS-" not in runtime or not device.get("isAvailable", False) or
+        not device.get("name", "").startswith("iPhone") or device.get("state") != "Shutdown" or
+        device.get("udid", "").lower() != sys.argv[2].lower()):
+        sys.exit("The explicitly selected device must be an available, shut-down iPhone in the disposable set.")
+    print(device["udid"])
+    sys.exit(0)
+
 def version(key):
     return tuple(int(x) for x in key.rsplit(".iOS-", 1)[-1].split("-") if x.isdigit())
 for runtime in sorted((k for k in runtimes if ".iOS-" in k), key=version, reverse=True):
@@ -23,8 +86,14 @@ else:
 PY
 )"
 echo "Simulator: $udid; app: $bundle"
+allow_cleanup=false
 cleanup() {
-    xcrun simctl terminate "$udid" "$bundle" >/dev/null 2>&1 || true
+    if [[ "$allow_cleanup" == true ]]; then
+        simctl terminate "$udid" "$bundle" >/dev/null 2>&1 || true
+    fi
+    if [[ -n "$simulator_set" ]]; then
+        simctl shutdown "$udid" >/dev/null 2>&1 || true
+    fi
 }
 report_failure() {
     local status="$?"
@@ -37,12 +106,23 @@ report_failure() {
 }
 trap report_failure EXIT
 stage="simulator boot"
-xcrun simctl bootstatus "$udid" -b
-xcrun simctl status_bar "$udid" override --time "9:41" --dataNetwork wifi --wifiMode active --wifiBars 3 --cellularMode active --cellularBars 4 --batteryState discharging --batteryLevel 100 || true
-xcrun simctl install "$udid" "$app"
-xcrun simctl ui "$udid" appearance dark
+simctl bootstatus "$udid" -b
+if [[ -n "$simulator_set" ]]; then
+    stage="checking installed apps in the disposable simulator"
+    # An unresponsive service cannot be treated as evidence the app is absent.
+    installed_apps="$(simctl listapps "$udid" | /usr/bin/plutil -convert json -o - -)"
+    existing="$(printf '%s' "$installed_apps" | python3 -c 'import json, sys; apps = json.load(sys.stdin); assert isinstance(apps, dict); print("yes" if sys.argv[1] in apps else "no")' "$bundle")"
+    if [[ "$existing" == yes ]]; then
+        echo "Campus Kings is already installed in the selected simulator. Use a fresh disposable device." >&2
+        exit 2
+    fi
+fi
+allow_cleanup=true
+# Decorative status-bar and appearance changes are not needed for gameplay proof.
+stage="app installation"
+simctl install "$udid" "$app"
 stage="initial launch"
-launch="$(xcrun simctl launch --terminate-running-process "$udid" "$bundle")"
+launch="$(simctl launch --terminate-running-process "$udid" "$bundle")"
 printf '%s\n' "$launch" | tee "$out/simulator-launch.log"
 pid="$(printf '%s\n' "$launch" | awk -F ': ' 'END {print $NF}')"
 if ! [[ "$pid" =~ ^[0-9]+$ ]]; then
@@ -52,19 +132,19 @@ fi
 # Ensure the process survives initial loading; screenshot records the real simulator.
 sleep 10
 kill -0 "$pid"
-xcrun simctl io "$udid" screenshot "$out/iphone-launch.png"
+simctl io "$udid" screenshot "$out/iphone-launch.png"
 kill -0 "$pid"
 echo "Initial simulator launch survived 10 seconds." | tee -a "$out/simulator-launch.log"
 
 # Launch a new process in a simulator-only exhibition mode, and prove the game
 # clock advances rather than merely checking that the app process exists.
 stage="exhibition launch"
-xcrun simctl terminate "$udid" "$bundle"
-data_dir="$(xcrun simctl get_app_container "$udid" "$bundle" data)"
+simctl terminate "$udid" "$bundle"
+data_dir="$(simctl get_app_container "$udid" "$bundle" data)"
 marker="$data_dir/tmp/ci-gameplay-running"
 continued="$data_dir/tmp/ci-gameplay-continued"
 rm -f "$marker" "$continued"
-launch="$(xcrun simctl launch --terminate-running-process "$udid" "$bundle" --ci-gameplay-smoke)"
+launch="$(simctl launch --terminate-running-process "$udid" "$bundle" --ci-gameplay-smoke)"
 printf '%s\n' "$launch" | tee -a "$out/simulator-launch.log"
 pid="$(printf '%s\n' "$launch" | awk -F ': ' 'END {print $NF}')"
 [[ "$pid" =~ ^[0-9]+$ ]]
@@ -86,7 +166,7 @@ stage="first exhibition clock advance"
 wait_for_marker "$marker" "first clock advance" 120
 cat "$marker" | tee -a "$out/simulator-launch.log"
 echo
-xcrun simctl io "$udid" screenshot "$out/iphone-gameplay.png"
+simctl io "$udid" screenshot "$out/iphone-gameplay.png"
 kill -0 "$pid"
 echo "Exhibition game clock advanced and gameplay screenshot captured." | tee -a "$out/simulator-launch.log"
 
@@ -95,7 +175,7 @@ stage="continued exhibition play"
 wait_for_marker "$continued" "continued play" 120
 cat "$continued" | tee -a "$out/simulator-launch.log"
 echo
-xcrun simctl io "$udid" screenshot "$out/iphone-gameplay-later.png"
+simctl io "$udid" screenshot "$out/iphone-gameplay-later.png"
 kill -0 "$pid"
 stage="portrait capture verification"
 # Check portrait image dimensions and reject identical gameplay captures.

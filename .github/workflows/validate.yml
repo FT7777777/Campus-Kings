@@ -37,6 +37,7 @@ jobs:
         run: |
           swiftc -frontend -parse App/*.swift Core/*.swift
           bash -n scripts/simulator-smoke.sh
+          bash scripts/test-simulator-smoke-safety.sh
       - name: Swift core tests on Linux
         run: swift test --jobs 4
   core-and-ios:
