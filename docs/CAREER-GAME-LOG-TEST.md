@@ -10,3 +10,5 @@ Use an unsigned Debug build in a disposable portrait iPhone simulator. Do not im
 6. Restart with the same test career. Verify the recorded games and year summaries are unchanged. Delete only the disposable test career and create another; the old filter and results should not carry over.
 
 Record the tested commit, simulator model and OS, text-size setting, and whether VoiceOver was actually used. Label illustrations separately from simulator captures. This checklist is not proof of a passed test.
+
+Check **Closest games first** with year and source filters active: a one-point loss should appear above a three-point win, equal margins should stay newest first, and selecting Wins only should hide losses without changing the sort.

@@ -91,6 +91,17 @@ final class CareerTests: XCTestCase {
         XCTAssertTrue(c.gameLog(inYear:5).isEmpty)
         XCTAssertEqual(c.gameLog(inYear:2, source:.simulated),c.results.filter { $0.year == 2 && $0.simulated }.reversed().map { $0 })
         let newest = c.gameLog(inYear:2, source:.simulated)
+        let closest = c.gameLog(inYear:2, source:.simulated, order:.closest)
+        XCTAssertEqual(Set(closest.map(\.id)),Set(newest.map(\.id)))
+        let margins = newest.map { abs($0.teamPoints - $0.opponentPoints) }
+        XCTAssertEqual(closest.map { abs($0.teamPoints - $0.opponentPoints) },margins.sorted())
+        for margin in Set(margins) {
+            XCTAssertEqual(closest.filter { abs($0.teamPoints - $0.opponentPoints) == margin }.map(\.id),
+                           newest.filter { abs($0.teamPoints - $0.opponentPoints) == margin }.map(\.id))
+        }
+        XCTAssertEqual(c.gameLog(inYear:2, source:.simulated, outcome:.wins, order:.closest),
+                       closest.filter { $0.teamPoints > $0.opponentPoints })
+        XCTAssertTrue(c.gameLog(inYear:5, order:.closest).isEmpty)
         let scoring = c.gameLog(inYear:2, source:.simulated, order:.scoring)
         XCTAssertEqual(c.gameLog(inYear:2, source:.simulated, outcome:.losses, order:.scoring),
                        scoring.filter { $0.teamPoints < $0.opponentPoints })
