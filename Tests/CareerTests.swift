@@ -63,6 +63,15 @@ final class CareerTests: XCTestCase {
             XCTAssertEqual(reloaded.gameLog(inYear:1,source:source),c.gameLog(inYear:1,source:source))
         }
     }
+    func testOpponentSearchNormalizesDashesApostrophesAndAccents() {
+        XCTAssertTrue(CareerOpponentQuery("sao johns").matches("São–John’s"))
+        XCTAssertTrue(CareerOpponentQuery("JOHN’S—SÃO").matches("Sao John's"))
+        XCTAssertTrue(CareerOpponentQuery(" ＳãＯ ").matches("Sao Valley"))
+        XCTAssertTrue(CareerOpponentQuery("  \n ").matches("Any school"))
+        XCTAssertFalse(CareerOpponentQuery("—’").matches("Any school"))
+        XCTAssertFalse(CareerOpponentQuery("sao college").matches("São–John’s"))
+    }
+
     func testCareerGameRecordCountsOnlyTheProvidedRows() {
         func result(_ id: String, _ home: Int, _ away: Int) -> CareerResult {
             CareerResult(id:id,year:1,opponent:"Example",teamPoints:home,opponentPoints:away,

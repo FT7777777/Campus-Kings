@@ -14,3 +14,5 @@ Record the tested commit, simulator model and OS, text-size setting, and whether
 Check **Closest games first** with year and source filters active: a one-point loss should appear above a three-point win, equal margins should stay newest first, and selecting Wins only should hide losses without changing the sort. Check that each non-tied result gives its point margin in this sort and that VoiceOver reads it with the final score. Change sort and confirm the margin line is hidden.
 
 With year, opponent, or source filtering active, confirm the matching win–loss record counts only visible games. Sorting must not change it; none should appear for zero matches. Verify VoiceOver reads wins and losses in full.
+
+Opponent search should match names despite accents, typographic apostrophes, or differences between spaces and dashes. Enter only punctuation and confirm the empty-results state appears rather than showing every game.

@@ -50,6 +50,31 @@ public enum CareerGameOutcome: String, CaseIterable, Sendable {
         }
     }
 }
+struct CareerOpponentQuery {
+    private let words: [String]
+    let isEmpty: Bool
+
+    init(_ input: String) {
+        isEmpty = input.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty
+        words = Self.tokens(input)
+    }
+
+    func matches(_ name: String) -> Bool {
+        guard !isEmpty else { return true }
+        guard !words.isEmpty else { return false }
+        let searchable = Self.tokens(name).joined(separator:" ")
+        return words.allSatisfy { searchable.contains($0) }
+    }
+
+    private static func tokens(_ text: String) -> [String] {
+        let folded = text.folding(options:[.caseInsensitive,.diacriticInsensitive,.widthInsensitive],
+                                  locale:Locale(identifier:"en_US_POSIX"))
+            .replacingOccurrences(of:"’",with:"")
+            .replacingOccurrences(of:"'",with:"")
+        return folded.components(separatedBy:CharacterSet.alphanumerics.inverted).filter { !$0.isEmpty }
+    }
+}
+
 public enum CareerGameOrder: String, CaseIterable, Sendable {
     case newest = "Newest first"
     case closest = "Closest games first"
@@ -150,16 +175,12 @@ public struct PlayerCareer: Codable, Equatable {
     public func gameLog(inYear year: Int? = nil, source: CareerGameSource = .all,
                         outcome: CareerGameOutcome = .all, opponent: String = "",
                         order: CareerGameOrder = .newest) -> [CareerResult] {
-        let locale = Locale(identifier:"en_US_POSIX")
-        let searchOptions: String.CompareOptions = [.caseInsensitive, .diacriticInsensitive]
-        let words = opponent.folding(options:searchOptions,locale:locale).split(whereSeparator:\.isWhitespace)
-        let games = year == nil && source == .all && outcome == .all && words.isEmpty
+        let query = CareerOpponentQuery(opponent)
+        let games = year == nil && source == .all && outcome == .all && query.isEmpty
             ? Array(results.reversed())
             : results.reversed().filter { result in
-                guard (year == nil || result.year == year), source.includes(result), outcome.includes(result) else { return false }
-                guard !words.isEmpty else { return true }
-                let name = result.opponent.folding(options:searchOptions,locale:locale)
-                return words.allSatisfy { name.contains($0) }
+                (year == nil || result.year == year) && source.includes(result) && outcome.includes(result)
+                    && query.matches(result.opponent)
             }
         let statistic = order.statistic
         guard statistic != nil || order == .closest else { return games }
